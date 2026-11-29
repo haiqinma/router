@@ -332,7 +332,7 @@ func TokenAuth() func(c *gin.Context) {
 
 		key := auth
 		key = strings.TrimPrefix(key, "sk-")
-		parts := strings.Split(key, "-")
+		parts := strings.SplitN(key, "-", 2)
 		key = parts[0]
 		token, err := validateUserTokenFunc(key)
 		if token != nil {
@@ -399,6 +399,13 @@ func TokenAuth() func(c *gin.Context) {
 			c.Set(ctxkey.SpecificChannelId, channelId)
 		}
 
+		order, err := model.ListTokenGroupRouteOrder(token.Id)
+		if err != nil {
+			abortWithMessage(c, http.StatusInternalServerError, "读取令牌分组顺序失败")
+			return
+		}
+		c.Set(ctxkey.TokenGroupOrder, order)
+		c.Set(ctxkey.FailoverDisabled, !*token.AutoFailover)
 		logger.Debugf(c.Request.Context(), "[login] token auth success user=%s tokenId=%s", token.UserId, token.Id)
 
 		c.Next()

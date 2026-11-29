@@ -11,7 +11,7 @@ import (
 const TokenGroupRoutesTableName = "api_token_group_routes"
 
 // TokenGroupRoute stores a user-managed preference order. It does not grant
-// access to a group and is not consumed by relay routing in phase one.
+// access to a group.
 type TokenGroupRoute struct {
 	TokenID    string `json:"token_id" gorm:"type:char(36);primaryKey;uniqueIndex:idx_token_group_route_order,priority:1"`
 	GroupID    string `json:"group_id" gorm:"type:char(36);primaryKey"`

@@ -53,5 +53,6 @@ type Error struct {
 
 type ErrorWithStatusCode struct {
 	Error
-	StatusCode int `json:"status_code"`
+	RouterGenerated bool `json:"-"`
+	StatusCode      int  `json:"status_code"`
 }

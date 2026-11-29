@@ -2404,6 +2404,16 @@ func runMainVersionedMigrations(db *gorm.DB) error {
 				return tx.AutoMigrate(&ChannelAlertState{})
 			},
 		},
+		{
+			Version:     "202611281500_token_auto_failover",
+			Description: "default token channel failover to enabled",
+			Up: func(tx *gorm.DB) error {
+				if tx.Migrator().HasColumn(&Token{}, "AutoFailover") {
+					return nil
+				}
+				return tx.Migrator().AddColumn(&Token{}, "AutoFailover")
+			},
+		},
 	}
 	return runVersionedMigrations(db, migrationScopeMain, migrations)
 }
