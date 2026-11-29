@@ -89,6 +89,7 @@ const EditToken = ({ admin = false } = {}) => {
     used_request_count: 0,
     models: [],
     route_policy: 'personal_first',
+    auto_failover: true,
     subnet: '',
     status: 1,
     created_time: 0,
@@ -390,6 +391,15 @@ const EditToken = ({ admin = false } = {}) => {
 
   const renderGroupRouteOrder = (readOnly = false) => (
     <div className='router-token-group-route'>
+      <AppField label={t('token.edit.auto_failover')} hint={t('token.edit.auto_failover_hint')}>
+        <AppSwitch
+          name='auto_failover'
+          aria-label={t('token.edit.auto_failover')}
+          checked={inputs.auto_failover !== false}
+          disabled={readOnly}
+          onChange={handleInputChange}
+        />
+      </AppField>
       <div className='router-form-hint'>{t('token.edit.group_routes_notice')}</div>
       {orderedGroupOptions.length === 0 ? (
         <div className='router-section-message'>{t('token.edit.group_routes_empty')}</div>

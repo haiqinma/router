@@ -257,8 +257,16 @@ func CreateWithGroupRouteOrder(token *model.Token, groupIDs []string) error {
 	})
 }
 
+func tokenUpdateFields(token *model.Token) []string {
+	fields := []string{"name", "status", "expired_time", "remain_quota", "unlimited_quota", "remain_request_count", "unlimited_request_count", "models", "route_policy", "subnet", "updated_time"}
+	if token.AutoFailover != nil {
+		fields = append(fields, "auto_failover")
+	}
+	return fields
+}
+
 func Update(token *model.Token) error {
-	if err := model.DB.Model(token).Select("name", "status", "expired_time", "remain_quota", "unlimited_quota", "remain_request_count", "unlimited_request_count", "models", "route_policy", "subnet", "updated_time").Updates(token).Error; err != nil {
+	if err := model.DB.Model(token).Select(tokenUpdateFields(token)).Updates(token).Error; err != nil {
 		return err
 	}
 	return invalidateTokenCacheFn(token.Key)
@@ -266,7 +274,7 @@ func Update(token *model.Token) error {
 
 func UpdateWithGroupRouteOrder(token *model.Token, groupIDs []string) error {
 	if err := model.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(token).Select("name", "status", "expired_time", "remain_quota", "unlimited_quota", "remain_request_count", "unlimited_request_count", "models", "route_policy", "subnet", "updated_time").Updates(token).Error; err != nil {
+		if err := tx.Model(token).Select(tokenUpdateFields(token)).Updates(token).Error; err != nil {
 			return err
 		}
 		return model.ReplaceTokenGroupRouteOrderWithDB(tx, token.Id, groupIDs, token.UpdatedTime)

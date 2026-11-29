@@ -3,6 +3,7 @@ package controller
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -111,12 +112,13 @@ func Relay(c *gin.Context) {
 	if policy.RetryScope == routing.RetryScopeNone {
 		retryAllRemainingCandidates = false
 	}
+	transportRetries := 0
 	retryCount := 0
 	retryable := shouldRetry(c, bizErr)
 	// A personal-first selection intentionally does not require a community
 	// entitlement up front. Once that private upstream fails, resolve the
 	// community side lazily and continue through its normal candidate set.
-	if retryable && allowFallbackForError && personalRoutePolicy == dbmodel.PersonalRoutePolicyPersonalFirst &&
+	if retryable && retryAllRemainingCandidates && personalRoutePolicy == dbmodel.PersonalRoutePolicyPersonalFirst &&
 		dbmodel.IsPersonalChannelCandidateID(channelId) && !isPinnedResponsesRequest(c) &&
 		isPersonalProviderTextRelay(c) {
 		fallbackGroup, fallbackSource, entitlementErr := dbmodel.ResolveUserEntitlementGroupForModel(ctx, userId, originalModel)
@@ -129,6 +131,9 @@ func Relay(c *gin.Context) {
 					c.Set(ctxkey.EntitlementSourceType, selectedSource.SourceType)
 					c.Set(ctxkey.EntitlementSourceId, selectedSource.SourceID)
 					c.Set(ctxkey.EntitlementSourceName, selectedSource.SourceName)
+				}
+				if isExplicitUpstreamTransportError(bizErr) {
+					transportRetries++
 				}
 				retryCount++
 				c.Set(ctxkey.RelayRetryCount, retryCount)
@@ -193,7 +198,25 @@ func Relay(c *gin.Context) {
 		retryAllRemainingCandidates = false
 	}
 	for retryAllRemainingCandidates {
+		if isExplicitUpstreamTransportError(bizErr) && transportRetries >= config.RetryTimes {
+			break
+		}
 		channel, selectionStats, err := dbmodel.CacheSelectRandomSatisfiedChannelForRequestExcluding(group, originalModel, requestPath, false, failedChannelIDs)
+		if errors.Is(err, dbmodel.ErrNoChannelCandidate) && len(c.GetStringSlice(ctxkey.RemainingRouteGroups)) > 0 {
+			next, nextErr := middleware.NextEntitlementGroupChannel(c, originalModel, func(candidate *dbmodel.ChannelCandidate) bool {
+				_, alreadyFailed := failedChannelIDs[candidate.Id]
+				return !alreadyFailed && retryProviderAllowed(policy, initialProvider, lastProvider, channelProvider(candidate, originalModel))
+			})
+			if nextErr != nil {
+				logger.RelayErrorf(ctx, "cannot load next entitlement group: %v", nextErr)
+				break
+			}
+			if next != nil {
+				channel = next
+				group = c.GetString(ctxkey.Group)
+				err = nil
+			}
+		}
 		if err != nil {
 			fields := relaylogging.NewFields("RETRY").
 				String("decision", "select_failed").
@@ -221,6 +244,9 @@ func Relay(c *gin.Context) {
 			failedChannelIDs[strings.TrimSpace(channel.Id)] = struct{}{}
 			continue
 		}
+		if isExplicitUpstreamTransportError(bizErr) {
+			transportRetries++
+		}
 		retryCount++
 		c.Set(ctxkey.RelayRetryCount, retryCount)
 		logger.RelayWarnf(ctx, relaylogging.NewFields("RETRY").
@@ -241,7 +267,10 @@ func Relay(c *gin.Context) {
 			Int("failed_channels", len(failedChannelIDs)).
 			Build())
 		middleware.SetupContextForSelectedChannel(c, channel, originalModel)
-		requestBody, err := common.GetRequestBody(c)
+		requestBody, bodyErr := common.GetRequestBody(c)
+		if bodyErr != nil {
+			break
+		}
 		c.Request.Body = io.NopCloser(bytes.NewBuffer(requestBody))
 		relayMode = getEffectiveRelayMode(c)
 		bizErr = relayHelper(c, relayMode)
@@ -268,12 +297,15 @@ func Relay(c *gin.Context) {
 	// after all eligible community channels fail with a retryable upstream error,
 	// a stateless text request may use the user's own matching connection.
 	if bizErr != nil && personalRoutePolicy == dbmodel.PersonalRoutePolicyCommunityFirst &&
-		shouldRetry(c, bizErr) && shouldRetryRemainingCandidates(bizErr) && !isPinnedResponsesRequest(c) &&
+		shouldRetry(c, bizErr) && shouldRetryRemainingCandidates(bizErr) && (!isExplicitUpstreamTransportError(bizErr) || transportRetries < config.RetryTimes) && !dbmodel.IsCommunityOfferChannelID(channelId) && policy.RetryScope != routing.RetryScopeNone && !isPinnedResponsesRequest(c) &&
 		isPersonalProviderTextRelay(c) {
 		personalChannels, personalErr := dbmodel.ListPersonalChannelCandidatesForModel(userId, originalModel)
 		if personalErr == nil && len(personalChannels) > 0 {
 			personalChannel := personalChannels[0]
 			if _, failed := failedChannelIDs[strings.TrimSpace(personalChannel.Id)]; !failed {
+				if isExplicitUpstreamTransportError(bizErr) {
+					transportRetries++
+				}
 				retryCount++
 				c.Set(ctxkey.RelayRetryCount, retryCount)
 				middleware.SetupContextForSelectedChannel(c, personalChannel, originalModel)
@@ -291,7 +323,9 @@ func Relay(c *gin.Context) {
 		}
 	}
 	if bizErr != nil {
-		normalizeFinalRelayError(bizErr)
+		if !c.GetBool(ctxkey.FailoverDisabled) || isResponsesStateIncompatibleError(bizErr) {
+			normalizeFinalRelayError(bizErr)
+		}
 		c.Set(ctxkey.RelayError, bizErr.Error.Message)
 		c.Set(ctxkey.RelayErrorType, bizErr.Error.Type)
 		c.Set(ctxkey.RelayErrorCode, errorCodeString(bizErr.Error.Code))
@@ -381,6 +415,7 @@ func appendFallbackFailureAttempt(c *gin.Context, attempt int, bizErr *model.Err
 	}
 	routeobs.AppendFallbackAttempt(c, routeobs.FallbackAttempt{
 		Attempt:     attempt,
+		GroupID:     c.GetString(ctxkey.Group),
 		ChannelID:   c.GetString(ctxkey.ChannelId),
 		ChannelName: c.GetString(ctxkey.ChannelName),
 		Model:       c.GetString(ctxkey.OriginalModel),
@@ -435,7 +470,7 @@ func shouldRetry(c *gin.Context, bizErr *model.ErrorWithStatusCode) bool {
 	if bizErr == nil {
 		return false
 	}
-	if c != nil && c.Writer != nil && c.Writer.Written() {
+	if c != nil && (c.GetBool(ctxkey.FailoverDisabled) || c.Request.Context().Err() != nil || (c.Writer != nil && c.Writer.Written())) {
 		return false
 	}
 	switch getEffectiveRelayMode(c) {
@@ -457,7 +492,7 @@ func shouldRetry(c *gin.Context, bizErr *model.ErrorWithStatusCode) bool {
 	// User/token balance failures are local policy decisions and retrying them
 	// against another channel cannot succeed. Provider account quota failures,
 	// however, are channel-scoped and should select another eligible channel.
-	if isLocalQuotaRelayError(bizErr) {
+	if isLocalPolicyError(bizErr) || isLocalQuotaRelayError(bizErr) {
 		return false
 	}
 	if isUpstreamQuotaRelayError(bizErr) {
@@ -566,6 +601,10 @@ func isClientAbortRelayError(err *model.ErrorWithStatusCode) bool {
 	return false
 }
 
+func isLocalPolicyError(err *model.ErrorWithStatusCode) bool {
+	return err.RouterGenerated && !isExplicitUpstreamTransportError(err) && !isRelayCapabilityError(err)
+}
+
 func normalizeFinalRelayError(err *model.ErrorWithStatusCode) {
 	if err == nil {
 		return
@@ -577,7 +616,7 @@ func normalizeFinalRelayError(err *model.ErrorWithStatusCode) {
 		err.Error.Message = "当前 Responses 会话与所选上游不兼容，请新建会话后重试"
 		return
 	}
-	if isLocalQuotaRelayError(err) {
+	if isLocalPolicyError(err) || isLocalQuotaRelayError(err) {
 		return
 	}
 	if isUpstreamQuotaRelayError(err) {
@@ -737,6 +776,10 @@ func channelProvider(channel *dbmodel.ChannelCandidate, requestModel string) str
 
 func retryProviderAllowed(policy routing.ProviderRoutingPolicy, initialProvider string, lastProvider string, selectedProvider string) bool {
 	if policy.RetryScope == routing.RetryScopeNone {
+		return false
+	}
+	listed := providerOrderIndex(policy.ProviderScope.Providers, selectedProvider) >= 0
+	if policy.ProviderScope.Mode == routing.ProviderScopeAllowList && !listed || policy.ProviderScope.Mode == routing.ProviderScopeDenyList && listed {
 		return false
 	}
 	if selectedProvider == "" {

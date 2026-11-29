@@ -533,12 +533,12 @@ func IsAdmin(userId string) bool {
 		return false
 	}
 	var user model.User
-	err := model.DB.Where("id = ?", userId).Select("role").Find(&user).Error
+	err := model.DB.Where("id = ?", userId).Select("role", "wallet_address").Find(&user).Error
 	if err != nil {
 		logger.SysError("no such user " + err.Error())
 		return false
 	}
-	return user.Role >= model.RoleAdminUser
+	return model.EffectiveRole(&user) >= model.RoleAdminUser
 }
 
 func IsUserEnabled(userId string) (bool, error) {

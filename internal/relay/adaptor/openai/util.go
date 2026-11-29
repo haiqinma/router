@@ -11,7 +11,8 @@ func ErrorWrapper(err error, code string, statusCode int) *model.ErrorWithStatus
 		Code:    code,
 	}
 	return &model.ErrorWithStatusCode{
-		Error:      Error,
-		StatusCode: statusCode,
+		RouterGenerated: true,
+		Error:           Error,
+		StatusCode:      statusCode,
 	}
 }

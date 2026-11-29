@@ -379,6 +379,7 @@ func AddToken(c *gin.Context) {
 		RemainRequestCount:    token.RemainRequestCount,
 		UnlimitedRequestCount: token.UnlimitedRequestCount,
 		Models:                token.Models,
+		AutoFailover:          token.AutoFailover,
 		RoutePolicy:           model.NormalizePersonalRoutePolicy(token.RoutePolicy),
 		Subnet:                token.Subnet,
 	}
@@ -501,14 +502,24 @@ func UpdateToken(c *gin.Context) {
 		cleanToken.RemainRequestCount = token.RemainRequestCount
 		cleanToken.UnlimitedRequestCount = token.UnlimitedRequestCount
 		cleanToken.Models = token.Models
+		if token.AutoFailover != nil {
+			cleanToken.AutoFailover = token.AutoFailover
+		}
 		cleanToken.RoutePolicy = model.NormalizePersonalRoutePolicy(token.RoutePolicy)
 		cleanToken.Subnet = token.Subnet
 		cleanToken.UpdatedTime = helper.GetTimestamp()
 	}
+	// An older client or a status-only update must not overwrite a concurrent
+	// edit of the failover preference with the value read above.
+	update := *cleanToken
+	update.AutoFailover = nil
+	if statusOnly == "" {
+		update.AutoFailover = token.AutoFailover
+	}
 	if statusOnly == "" && token.GroupRouteOrder != nil {
-		err = tokensvc.UpdateWithGroupRouteOrder(cleanToken, token.GroupRouteOrder)
+		err = tokensvc.UpdateWithGroupRouteOrder(&update, token.GroupRouteOrder)
 	} else {
-		err = tokensvc.Update(cleanToken)
+		err = tokensvc.Update(&update)
 	}
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{
