@@ -115,7 +115,7 @@ curl http://localhost:3011/api/v1/public/status
 2. [系统概览](./docs/系统总览/系统概览.md)
 3. [部署手册](./docs/部署运维/部署手册.md)
 4. [钱包身份登录方案](./docs/身份登录/钱包身份登录方案.md)
-5. [模型路由架构](./docs/模型路由/模型路由架构.md)
+5. [模型路由方案](./docs/模型路由/模型路由方案.md)
 6. [计费架构](./docs/商业计费/计费架构.md)
 7. [问题排查](./docs/部署运维/问题排查.md)
 8. [OpenAPI](./docs/接口契约/router.openapi.yaml)
