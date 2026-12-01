@@ -177,6 +177,18 @@ func resolveSelectedModelDirectTextEndpointSupport(meta *meta.Meta, row adminmod
 	}
 	endpointMap := adminmodel.CacheGetChannelModelEndpointSupport(meta.ChannelId, modelCandidates...)
 	if len(endpointMap) == 0 {
+		if adminmodel.IsPersonalChannelCandidateID(meta.ChannelId) {
+			for _, endpoint := range row.Endpoints {
+				switch adminmodel.NormalizeChannelModelEndpoint(row.Type, endpoint) {
+				case adminmodel.ChannelModelEndpointChat:
+					supportsChat = true
+				case adminmodel.ChannelModelEndpointResponses:
+					supportsResponses = true
+				case adminmodel.ChannelModelEndpointMessages:
+					supportsMessages = true
+				}
+			}
+		}
 		return supportsChat, supportsResponses, supportsMessages
 	}
 	if enabled, ok := endpointMap[adminmodel.ChannelModelEndpointChat]; ok && enabled {

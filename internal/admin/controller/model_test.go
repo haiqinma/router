@@ -37,6 +37,106 @@ func TestOpenRouterCapabilitiesMergeEndpoints(t *testing.T) {
 	}
 }
 
+func TestAddPersonalChannelModelsToRequest(t *testing.T) {
+	resolved := requestAvailableModels{
+		ModelNames: []string{"community-model"},
+		ProviderByModel: map[string]string{
+			"community-model": "openai",
+		},
+		SourceGroupsByModel: map[string][]string{
+			"community-model": {"community"},
+		},
+	}
+	connections := []model.PersonalChannel{
+		{
+			Protocol: "openai",
+			Models:   []string{"personal-openai", "not-in-token"},
+			Status:   model.PersonalChannelStatusEnabled,
+		},
+		{
+			Protocol: "anthropic",
+			Models:   []string{"personal-claude"},
+			Status:   model.PersonalChannelStatusEnabled,
+		},
+		{
+			Protocol: "openai",
+			Models:   []string{"disabled-model"},
+			Status:   model.PersonalChannelStatusDisabled,
+		},
+	}
+
+	got := addPersonalChannelModels(resolved, connections, []string{"personal-openai", "personal-claude"})
+	if len(got.ModelNames) != 3 {
+		t.Fatalf("model names = %#v, want community and two allowed personal models", got.ModelNames)
+	}
+	if got.ProviderByModel["personal-openai"] != "openai" {
+		t.Fatalf("personal-openai provider = %q, want openai", got.ProviderByModel["personal-openai"])
+	}
+	if got.ProviderByModel["personal-claude"] != "anthropic" {
+		t.Fatalf("personal-claude provider = %q, want anthropic", got.ProviderByModel["personal-claude"])
+	}
+	if endpoints := got.PersonalEndpointsByModel["personal-openai"]; len(endpoints) != 1 || endpoints[0] != model.ChannelModelEndpointResponses {
+		t.Fatalf("personal-openai endpoints = %#v, want responses", endpoints)
+	}
+	if endpoints := got.PersonalEndpointsByModel["personal-claude"]; len(endpoints) != 1 || endpoints[0] != model.ChannelModelEndpointMessages {
+		t.Fatalf("personal-claude endpoints = %#v, want messages", endpoints)
+	}
+	if _, exists := got.ProviderByModel["disabled-model"]; exists {
+		t.Fatal("disabled personal model was included")
+	}
+	if _, exists := got.ProviderByModel["not-in-token"]; exists {
+		t.Fatal("personal model outside token scope was included")
+	}
+}
+
+func TestLoadRequestSupportedEndpointsUsesPersonalProtocolWithoutGroup(t *testing.T) {
+	original := loadGroupModelSupportedEndpointsFn
+	calls := 0
+	loadGroupModelSupportedEndpointsFn = func(groupID string, modelNames []string) (map[string][]string, error) {
+		calls++
+		return nil, nil
+	}
+	t.Cleanup(func() { loadGroupModelSupportedEndpointsFn = original })
+
+	resolved := requestAvailableModels{
+		ModelNames:          []string{"personal-model"},
+		SourceGroupsByModel: map[string][]string{},
+		PersonalEndpointsByModel: map[string][]string{
+			"personal-model": {model.ChannelModelEndpointResponses},
+		},
+	}
+	got, err := loadRequestSupportedEndpoints(resolved)
+	if err != nil {
+		t.Fatalf("loadRequestSupportedEndpoints returned error: %v", err)
+	}
+	if calls != 0 {
+		t.Fatalf("group endpoint lookup calls = %d, want 0", calls)
+	}
+	if endpoints := got["personal-model"]; len(endpoints) != 1 || endpoints[0] != model.ChannelModelEndpointResponses {
+		t.Fatalf("personal-model endpoints = %#v, want responses", endpoints)
+	}
+}
+
+func TestPersonalProviderEndpointsMatchRuntimeChannelDefaults(t *testing.T) {
+	tests := []struct {
+		name     string
+		protocol string
+		model    string
+		want     string
+	}{
+		{name: "OpenAI text model", protocol: "openai", model: "gpt-5.6-sol", want: model.ChannelModelEndpointResponses},
+		{name: "Anthropic text model", protocol: "anthropic", model: "claude-sonnet-4-6", want: model.ChannelModelEndpointMessages},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			got := personalProviderEndpoints(testCase.protocol, testCase.model)
+			if len(got) != 1 || got[0] != testCase.want {
+				t.Fatalf("personalProviderEndpoints() = %#v, want [%s]", got, testCase.want)
+			}
+		})
+	}
+}
+
 func TestBuildOpenAIModelsForRequestOwnedByFromProviderStats(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	recorder := httptest.NewRecorder()

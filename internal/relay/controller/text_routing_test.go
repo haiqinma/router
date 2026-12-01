@@ -111,6 +111,31 @@ func TestResolveChannelTextUpstreamOpenAIDirectChatWithoutEndpointTruthRejected(
 	}
 }
 
+func TestResolveChannelTextUpstreamPersonalResponsesUsesRuntimeEndpointMetadata(t *testing.T) {
+	meta := &meta.Meta{
+		ChannelId:      "personal:connection-id",
+		Mode:           relaymode.Responses,
+		RequestURLPath: adminmodel.ChannelModelEndpointResponses,
+		ChannelModelConfigs: []adminmodel.ChannelModel{{
+			Model:          "gpt-5.6-sol",
+			Type:           adminmodel.ProviderModelTypeText,
+			Selected:       true,
+			Endpoint:       adminmodel.ChannelModelEndpointResponses,
+			Endpoints:      []string{adminmodel.ChannelModelEndpointResponses},
+			PublishEnabled: true,
+			PublishStatus:  adminmodel.ChannelModelPublishStatusPublished,
+		}},
+	}
+
+	mode, endpoint, err := resolveChannelTextUpstream(meta, "gpt-5.6-sol", "gpt-5.6-sol")
+	if err != nil {
+		t.Fatalf("resolveChannelTextUpstream() error = %v", err)
+	}
+	if mode != relaymode.Responses || endpoint != adminmodel.ChannelModelEndpointResponses {
+		t.Fatalf("resolveChannelTextUpstream() = mode %d endpoint %q, want Responses %q", mode, endpoint, adminmodel.ChannelModelEndpointResponses)
+	}
+}
+
 func TestResolveChannelTextUpstreamOpenAIChatOnlyModelDownstreamResponsesRejected(t *testing.T) {
 	meta := &meta.Meta{
 		Mode:           relaymode.Responses,

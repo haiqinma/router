@@ -230,10 +230,11 @@ func openRouterCapabilities(spec *model.ProviderModelSpecification) (*OpenRouter
 }
 
 type requestAvailableModels struct {
-	ModelNames          []string
-	PrimaryGroup        string
-	ProviderByModel     map[string]string
-	SourceGroupsByModel map[string][]string
+	ModelNames               []string
+	PrimaryGroup             string
+	ProviderByModel          map[string]string
+	SourceGroupsByModel      map[string][]string
+	PersonalEndpointsByModel map[string][]string
 }
 
 func ginRequestContext(c *gin.Context) context.Context {
@@ -445,9 +446,10 @@ func buildEntitlementAvailableModels(payload model.UserEntitlementModelsPayload,
 		modelOrder = model.NormalizeChannelModelIDsPreserveOrder(requestedModels)
 	}
 	resolved := requestAvailableModels{
-		ModelNames:          []string{},
-		ProviderByModel:     make(map[string]string),
-		SourceGroupsByModel: make(map[string][]string),
+		ModelNames:               []string{},
+		ProviderByModel:          make(map[string]string),
+		SourceGroupsByModel:      make(map[string][]string),
+		PersonalEndpointsByModel: make(map[string][]string),
 	}
 	for _, modelName := range modelOrder {
 		item, ok := itemByModel[modelName]
@@ -470,11 +472,77 @@ func buildEntitlementAvailableModels(payload model.UserEntitlementModelsPayload,
 	return resolved
 }
 
+func personalProviderEndpoints(protocol string, modelName string) []string {
+	channel := model.PlatformChannel{Protocol: protocol}
+	channelModels := model.BuildDefaultChannelModelsWithProtocol(
+		[]string{modelName},
+		channel.GetChannelProtocol(),
+	)
+	if len(channelModels) == 0 {
+		return []string{}
+	}
+	return append([]string(nil), channelModels[0].Endpoints...)
+}
+
+func addPersonalChannelModels(
+	resolved requestAvailableModels,
+	connections []model.PersonalChannel,
+	requestedModels []string,
+) requestAvailableModels {
+	if resolved.ProviderByModel == nil {
+		resolved.ProviderByModel = make(map[string]string)
+	}
+	if resolved.SourceGroupsByModel == nil {
+		resolved.SourceGroupsByModel = make(map[string][]string)
+	}
+	if resolved.PersonalEndpointsByModel == nil {
+		resolved.PersonalEndpointsByModel = make(map[string][]string)
+	}
+
+	requested := make(map[string]struct{}, len(requestedModels))
+	for _, name := range model.NormalizeChannelModelIDsPreserveOrder(requestedModels) {
+		requested[name] = struct{}{}
+	}
+	seen := make(map[string]struct{}, len(resolved.ModelNames))
+	for _, name := range resolved.ModelNames {
+		seen[name] = struct{}{}
+	}
+
+	for _, connection := range connections {
+		if connection.Status != model.PersonalChannelStatusEnabled {
+			continue
+		}
+		provider := model.NormalizeGroupModelProviderValue(connection.Protocol)
+		if provider == "" {
+			continue
+		}
+		for _, name := range model.NormalizeChannelModelIDsPreserveOrder(connection.Models) {
+			if len(requested) > 0 {
+				if _, allowed := requested[name]; !allowed {
+					continue
+				}
+			}
+			if _, exists := seen[name]; !exists {
+				resolved.ModelNames = append(resolved.ModelNames, name)
+				seen[name] = struct{}{}
+			}
+			if _, exists := resolved.ProviderByModel[name]; !exists {
+				resolved.ProviderByModel[name] = provider
+			}
+			if len(resolved.SourceGroupsByModel[name]) == 0 && len(resolved.PersonalEndpointsByModel[name]) == 0 {
+				resolved.PersonalEndpointsByModel[name] = personalProviderEndpoints(connection.Protocol, name)
+			}
+		}
+	}
+	return resolved
+}
+
 func resolveRequestAvailableModels(c *gin.Context) (requestAvailableModels, error) {
 	resolved := requestAvailableModels{
-		ModelNames:          []string{},
-		ProviderByModel:     make(map[string]string),
-		SourceGroupsByModel: make(map[string][]string),
+		ModelNames:               []string{},
+		ProviderByModel:          make(map[string]string),
+		SourceGroupsByModel:      make(map[string][]string),
+		PersonalEndpointsByModel: make(map[string][]string),
 	}
 	userID := strings.TrimSpace(c.GetString(ctxkey.Id))
 	availableModelsRaw := strings.TrimSpace(c.GetString(ctxkey.AvailableModels))
@@ -490,14 +558,23 @@ func resolveRequestAvailableModels(c *gin.Context) (requestAvailableModels, erro
 	if err != nil {
 		return requestAvailableModels{}, err
 	}
-	return buildEntitlementAvailableModels(payload, requestedModels), nil
+	resolved = buildEntitlementAvailableModels(payload, requestedModels)
+	connections := []model.PersonalChannel{}
+	if model.DB != nil && model.DB.Migrator().HasTable(&model.PersonalChannel{}) {
+		connections, err = model.ListPersonalChannels(userID)
+		if err != nil {
+			return requestAvailableModels{}, err
+		}
+	}
+	return addPersonalChannelModels(resolved, connections, requestedModels), nil
 }
 
 func buildPublishedModelStatusAvailableModels(ctx context.Context) (requestAvailableModels, error) {
 	resolved := requestAvailableModels{
-		ModelNames:          []string{},
-		ProviderByModel:     make(map[string]string),
-		SourceGroupsByModel: make(map[string][]string),
+		ModelNames:               []string{},
+		ProviderByModel:          make(map[string]string),
+		SourceGroupsByModel:      make(map[string][]string),
+		PersonalEndpointsByModel: make(map[string][]string),
 	}
 	if model.DB == nil {
 		return resolved, nil
@@ -565,12 +642,26 @@ func buildPublishedModelStatusAvailableModels(ctx context.Context) (requestAvail
 }
 
 func loadRequestProviderMap(resolved requestAvailableModels) (map[string]string, error) {
-	if len(resolved.ProviderByModel) == 0 {
-		return loadGroupModelProvidersFn(resolved.PrimaryGroup, resolved.ModelNames)
-	}
 	providerByModel := make(map[string]string, len(resolved.ProviderByModel))
 	for modelName, provider := range resolved.ProviderByModel {
 		providerByModel[modelName] = provider
+	}
+	missingModels := make([]string, 0)
+	for _, modelName := range resolved.ModelNames {
+		if strings.TrimSpace(providerByModel[modelName]) == "" {
+			missingModels = append(missingModels, modelName)
+		}
+	}
+	if len(missingModels) > 0 {
+		groupProviders, err := loadGroupModelProvidersFn(resolved.PrimaryGroup, missingModels)
+		if err != nil {
+			return nil, err
+		}
+		for modelName, provider := range groupProviders {
+			if _, exists := providerByModel[modelName]; !exists {
+				providerByModel[modelName] = provider
+			}
+		}
 	}
 	return providerByModel, nil
 }
@@ -585,19 +676,40 @@ func sourceGroupsForModel(resolved requestAvailableModels, modelName string) []s
 
 func loadRequestSupportedEndpoints(resolved requestAvailableModels) (map[string][]string, error) {
 	hasSourceGroups := false
-	for _, groupIDs := range resolved.SourceGroupsByModel {
-		if len(groupIDs) > 0 {
+	hasPersonalEndpoints := false
+	for _, name := range resolved.ModelNames {
+		if len(resolved.SourceGroupsByModel[name]) > 0 {
 			hasSourceGroups = true
-			break
+		}
+		if len(resolved.PersonalEndpointsByModel[name]) > 0 {
+			hasPersonalEndpoints = true
 		}
 	}
-	if !hasSourceGroups {
+	if !hasSourceGroups && !hasPersonalEndpoints {
 		return loadGroupModelSupportedEndpointsFn(resolved.PrimaryGroup, resolved.ModelNames)
 	}
+
 	endpointsByModel := make(map[string][]string, len(resolved.ModelNames))
 	for _, modelName := range resolved.ModelNames {
+		groupIDs := model.NormalizeChannelModelIDsPreserveOrder(resolved.SourceGroupsByModel[modelName])
+		if len(groupIDs) == 0 {
+			if len(resolved.PersonalEndpointsByModel[modelName]) > 0 {
+				endpointsByModel[modelName] = sortModelEndpoints(resolved.PersonalEndpointsByModel[modelName])
+				continue
+			}
+			if groupID := strings.TrimSpace(resolved.PrimaryGroup); groupID != "" {
+				next, err := loadGroupModelSupportedEndpointsFn(groupID, []string{modelName})
+				if err != nil {
+					return nil, err
+				}
+				endpointsByModel[modelName] = sortModelEndpoints(next[modelName])
+				continue
+			}
+			endpointsByModel[modelName] = []string{}
+			continue
+		}
 		endpointSet := make(map[string]struct{})
-		for _, groupID := range sourceGroupsForModel(resolved, modelName) {
+		for _, groupID := range groupIDs {
 			next, err := loadGroupModelSupportedEndpointsFn(groupID, []string{modelName})
 			if err != nil {
 				return nil, err
