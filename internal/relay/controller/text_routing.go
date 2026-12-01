@@ -155,10 +155,9 @@ func resolveSelectedModelDirectTextEndpointSupport(meta *meta.Meta, row adminmod
 	if meta == nil {
 		return supportsChat, supportsResponses, supportsMessages
 	}
-	// Community offers are transient channels. Their endpoint declaration is
-	// reviewed with the offer and has no row in the administrator channel cache.
-	// Treat only that exact declaration as endpoint truth.
-	if strings.TrimSpace(meta.CommunityOfferID) != "" {
+	// Personal connections and community offers carry their endpoint
+	// declarations on the transient candidate.
+	if strings.TrimSpace(meta.CommunityOfferID) != "" || strings.TrimSpace(meta.PersonalChannelID) != "" {
 		switch adminmodel.NormalizeRequestedChannelModelEndpoint(row.Endpoint) {
 		case adminmodel.ChannelModelEndpointChat:
 			return true, false, false

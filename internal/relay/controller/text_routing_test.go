@@ -130,6 +130,25 @@ func TestResolveChannelTextUpstreamOpenAIChatOnlyModelDownstreamResponsesRejecte
 	}
 }
 
+func TestResolveChannelTextUpstreamUsesPersonalConnectionEndpoint(t *testing.T) {
+	request := &meta.Meta{
+		Mode: relaymode.Responses, RequestURLPath: adminmodel.ChannelModelEndpointResponses,
+		PersonalChannelID:   "owner-connection",
+		ChannelModelConfigs: adminmodel.BuildDefaultChannelModelsWithProtocol([]string{"gpt-5.6-sol"}, relaychannel.OpenAI),
+	}
+	request.ChannelModelConfigs[0].PublishEnabled = true
+	request.ChannelModelConfigs[0].PublishStatus = adminmodel.ChannelModelPublishStatusPublished
+
+	mode, endpoint, err := resolveChannelTextUpstream(request, "gpt-5.6-sol", "gpt-5.6-sol")
+	if mode != relaymode.Responses || endpoint != adminmodel.ChannelModelEndpointResponses || err != nil {
+		t.Fatalf("personal Responses route = (%d, %q, %v)", mode, endpoint, err)
+	}
+	request.RequestURLPath = adminmodel.ChannelModelEndpointMessages
+	if _, _, err := resolveChannelTextUpstream(request, "gpt-5.6-sol", "gpt-5.6-sol"); err == nil {
+		t.Fatal("personal OpenAI connection accepted an undeclared Messages endpoint")
+	}
+}
+
 func TestResolveChannelTextUpstreamCommunityOfferEmbeddingsUsesDeclaredEndpoint(t *testing.T) {
 	meta := &meta.Meta{
 		Mode:             relaymode.Embeddings,
