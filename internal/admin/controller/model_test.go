@@ -391,6 +391,58 @@ func TestListModelsIntersectsTokenScopeWithUserEntitlements(t *testing.T) {
 	}
 }
 
+func TestListModelsScopesPersonalConnectionsToTheTokenOwner(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { sqlDB.Close() })
+	if err := db.AutoMigrate(&model.PersonalChannel{}, &model.PersonalChannelModelRoute{}); err != nil {
+		t.Fatal(err)
+	}
+	connections := []model.PersonalChannel{
+		{Id: "a", UserId: "owner", Status: model.PersonalChannelStatusEnabled,
+			Protocol: "anthropic", ModelsJSON: `["claude-sonnet-4-6","another-model"]`},
+		{Id: "b", UserId: "other-owner", Status: model.PersonalChannelStatusEnabled,
+			Protocol: "openai", ModelsJSON: `["other-owner-model"]`},
+		{Id: "c", UserId: "owner", Status: model.PersonalChannelStatusDisabled,
+			Protocol: "openai", ModelsJSON: `["disabled-model"]`},
+	}
+	if err := db.Create(&connections).Error; err != nil {
+		t.Fatal(err)
+	}
+	previousDB := model.DB
+	model.DB = db
+	t.Cleanup(func() { model.DB = previousDB })
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Set(ctxkey.Id, "owner")
+	c.Set(ctxkey.AvailableModels, "claude-sonnet-4-6,other-owner-model,disabled-model")
+	c.Set(ctxkey.PersonalRoutePolicy, model.PersonalRoutePolicyPersonalOnly)
+
+	ListModels(c)
+	if recorder.Code != 200 {
+		t.Fatalf("status code = %d, want 200: %s", recorder.Code, recorder.Body.String())
+	}
+	payload := struct {
+		Data []OpenAIModels `json:"data"`
+	}{}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if len(payload.Data) != 1 || payload.Data[0].Id != "claude-sonnet-4-6" ||
+		payload.Data[0].OwnedBy != "anthropic" ||
+		len(payload.Data[0].SupportedEndpoints) != 1 ||
+		payload.Data[0].SupportedEndpoints[0] != model.ChannelModelEndpointMessages {
+		t.Fatalf("unexpected personal model catalog: %#v", payload.Data)
+	}
+}
+
 func TestListGroupModelSupportedEndpointsUsesUpstreamModelMapping(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{})
 	if err != nil {

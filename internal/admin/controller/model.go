@@ -617,7 +617,75 @@ func loadRequestSupportedEndpoints(resolved requestAvailableModels) (map[string]
 	return endpointsByModel, nil
 }
 
+// Personal connections do not have a community group. Build their catalog
+// from the same channel defaults used by the relay and apply the token scope.
+func personalModelsForRequest(c *gin.Context) ([]OpenAIModels, error) {
+	userID := strings.TrimSpace(c.GetString(ctxkey.Id))
+	policy := model.NormalizePersonalRoutePolicy(c.GetString(ctxkey.PersonalRoutePolicy))
+	if userID == "" || policy == model.PersonalRoutePolicyCommunityOnly ||
+		model.DB == nil || !model.DB.Migrator().HasTable(&model.PersonalChannel{}) {
+		return nil, nil
+	}
+
+	connections, err := model.ListPersonalChannels(userID)
+	if err != nil {
+		return nil, err
+	}
+	scope := make(map[string]bool)
+	for _, modelID := range model.NormalizeChannelModelIDsPreserveOrder(strings.Split(c.GetString(ctxkey.AvailableModels), ",")) {
+		scope[modelID] = true
+	}
+
+	items := make([]OpenAIModels, 0)
+	index := make(map[string]int)
+	for _, connection := range connections {
+		if connection.Status != model.PersonalChannelStatusEnabled {
+			continue
+		}
+		protocol := relaychannel.TypeByProtocol(connection.Protocol)
+		for _, row := range model.BuildDefaultChannelModelsWithProtocol(connection.Models, protocol) {
+			if len(scope) > 0 && !scope[row.Model] {
+				continue
+			}
+			if itemIndex, ok := index[row.Model]; ok {
+				endpoints := append(items[itemIndex].SupportedEndpoints, row.Endpoints...)
+				items[itemIndex].SupportedEndpoints = sortModelEndpoints(endpoints)
+				continue
+			}
+			effectivePolicy := model.ResolvePersonalRoutePolicy(userID, &model.Token{RoutePolicy: policy}, row.Model)
+			if effectivePolicy == model.PersonalRoutePolicyCommunityOnly {
+				continue
+			}
+			index[row.Model] = len(items)
+			items = append(items, OpenAIModels{
+				Id:                 row.Model,
+				Object:             "model",
+				Created:            int(connection.CreatedAt),
+				OwnedBy:            commonutils.NormalizeProvider(connection.Protocol),
+				SupportedEndpoints: sortModelEndpoints(row.Endpoints),
+				Permission:         cloneDefaultModelPermissions(),
+				Root:               row.Model,
+			})
+		}
+	}
+	return items, nil
+}
+
 func buildOpenAIModelsForRequest(c *gin.Context) ([]OpenAIModels, map[string]OpenAIModels, error) {
+	personal, err := personalModelsForRequest(c)
+	if err != nil {
+		return nil, nil, err
+	}
+	if model.NormalizePersonalRoutePolicy(c.GetString(ctxkey.PersonalRoutePolicy)) == model.PersonalRoutePolicyPersonalOnly {
+		itemMap := make(map[string]OpenAIModels, len(personal))
+		for _, item := range personal {
+			itemMap[item.Id] = item
+		}
+		if personal == nil {
+			personal = []OpenAIModels{}
+		}
+		return personal, itemMap, nil
+	}
 	resolved, err := resolveRequestAvailableModels(c)
 	if err != nil {
 		return nil, nil, err
@@ -698,6 +766,12 @@ func buildOpenAIModelsForRequest(c *gin.Context) ([]OpenAIModels, map[string]Ope
 	}
 	if len(missingProviderModels) > 0 {
 		return nil, nil, fmt.Errorf("provider mapping missing for group=%s models=%s", strings.TrimSpace(resolved.PrimaryGroup), strings.Join(missingProviderModels, ","))
+	}
+	for _, item := range personal {
+		if _, exists := itemMap[item.Id]; !exists {
+			items = append(items, item)
+			itemMap[item.Id] = item
+		}
 	}
 	return items, itemMap, nil
 }
