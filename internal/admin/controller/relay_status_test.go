@@ -246,7 +246,7 @@ func TestInsufficientUserQuotaIsUpstreamChannelError(t *testing.T) {
 	}
 }
 
-func TestUpstreamQuotaEndpointDisableReasonIncludesProviderMessage(t *testing.T) {
+func TestUpstreamQuotaChannelDisableReasonIncludesProviderMessage(t *testing.T) {
 	err := relaymodel.ErrorWithStatusCode{
 		StatusCode: http.StatusPaymentRequired,
 		Error: relaymodel.Error{
@@ -256,8 +256,8 @@ func TestUpstreamQuotaEndpointDisableReasonIncludesProviderMessage(t *testing.T)
 		},
 	}
 
-	got := upstreamQuotaEndpointDisableReason(err)
-	if got != "上游额度不足，运行时禁用该模型端点：每日额度超限：当前 $50.1702 USD" {
+	got := upstreamQuotaChannelDisableReason(err)
+	if got != "上游额度不足，运行时禁用渠道：每日额度超限：当前 $50.1702 USD" {
 		t.Fatalf("unexpected reason: %q", got)
 	}
 }

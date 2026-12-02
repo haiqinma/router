@@ -49,7 +49,7 @@ Authorization: Bearer <JWT>
 - admin 管理侧：`AdminAuth`（管理员 JWT）
 - root 配置：`RootAuth`（Root JWT）
 
-OpenAI 兼容调用（`/api/v1/public/*`）使用 `TokenAuth + Distribute`，与旧 `/v1/*` 行为一致。
+模型 API 调用使用 `TokenAuth + Distribute`。OpenAI 兼容端点位于 `/v1/*`，历史兼容路径为 `/dashboard/*`。
 
 ## 4) 兼容性与版本策略
 接口变更需要判断是否 **向下兼容**：
@@ -71,7 +71,7 @@ OpenAI 兼容调用（`/api/v1/public/*`）使用 `TokenAuth + Distribute`，与
 - OpenAI 兼容：`internal/transport/http/router/relay.go`
 
 新增/改动 API 时，请同步更新文档：
-- `docs/接口文档.md`（统一 API 文档）
+- `docs/openapi/router.openapi.yaml`（统一 API 契约）
 
 ## 7) 迁移与禁用开关（供运维/发布）
 本仓库支持环境变量：

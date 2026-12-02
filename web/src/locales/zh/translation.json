@@ -752,8 +752,8 @@
         "add": "新增模型",
         "search_placeholder": "搜索模型明细...",
         "model": "模型",
-        "status": "状态",
-        "status_all": "全部状态",
+        "status": "官方生命周期",
+        "status_all": "全部生命周期",
         "status_active": "正常",
         "status_deprecated": "已弃用",
         "description": "描述",
@@ -4771,9 +4771,32 @@
       "critical": "异常",
       "unknown": "未知"
     },
+    "lifecycle": {
+      "active": "官方正常",
+      "deprecated": "官方弃用"
+    },
+    "availability": {
+      "available": "当前可用",
+      "no_channel": "无可用渠道",
+      "no_endpoint": "无可用端点",
+      "not_configured": "未配置"
+    },
+    "observation": {
+      "observed": "样本充分",
+      "insufficient": "样本不足",
+      "stale": "数据已过期",
+      "none": "暂无样本"
+    },
+    "fault_scope": {
+      "channel": "渠道故障",
+      "model": "模型故障",
+      "endpoint": "端点故障"
+    },
+    "runtime_faults": "运行时故障 {{count}} 个",
     "source": {
       "traffic": "真实调用",
       "probe": "渠道检测",
+      "mixed": "调用与检测",
       "none": "暂无信号"
     },
     "history": {

@@ -147,6 +147,94 @@ func TestRecordInsufficientBalanceChannelCircuitBreakerRecoveredUpdatesCanceledS
 	}
 }
 
+func TestRecordInsufficientBalanceChannelCircuitBreakerStoresRecoveryTarget(t *testing.T) {
+	db := newChannelCircuitBreakerTestDB(t)
+	if err := recordInsufficientBalanceChannelCircuitBreakerWithDB(db, "channel-1", "gpt-5", "vendor-gpt-5", "/v1/responses", "quota exhausted"); err != nil {
+		t.Fatalf("record insufficient balance state failed: %v", err)
+	}
+	row, err := getChannelCircuitBreakerStateWithDB(db, "channel-1")
+	if err != nil {
+		t.Fatalf("get state failed: %v", err)
+	}
+	if !IsInsufficientBalanceCircuitBreakerState(row) {
+		t.Fatalf("state should be recognized as insufficient balance: %+v", row)
+	}
+	if row.ReasonCode != ChannelCircuitBreakerReasonCodeInsufficientBalance || row.FailureModel != "gpt-5" || row.FailureUpstreamModel != "vendor-gpt-5" || row.FailureEndpoint != "/v1/responses" {
+		t.Fatalf("unexpected recovery target: %+v", row)
+	}
+}
+
+func TestRestoreInsufficientBalanceChannelIfAutoDisabledProtectsManualDisable(t *testing.T) {
+	db := newChannelCircuitBreakerTestDB(t)
+	if err := db.AutoMigrate(&PlatformChannel{}); err != nil {
+		t.Fatalf("AutoMigrate platform channel: %v", err)
+	}
+	channel := PlatformChannel{Id: "channel-1", Name: "test-channel", Status: ChannelStatusAutoDisabled}
+	if err := db.Create(&channel).Error; err != nil {
+		t.Fatalf("create channel: %v", err)
+	}
+	if err := recordInsufficientBalanceChannelCircuitBreakerWithDB(db, channel.Id, "gpt-5", "gpt-5", "/v1/responses", "quota exhausted"); err != nil {
+		t.Fatalf("record insufficient balance: %v", err)
+	}
+	restored, err := restoreInsufficientBalanceChannelIfAutoDisabledWithDB(db, channel.Id)
+	if err != nil || !restored {
+		t.Fatalf("restore channel result=%t err=%v, want restored", restored, err)
+	}
+	if err := db.Model(&PlatformChannel{}).Where("id = ?", channel.Id).Update("status", ChannelStatusManuallyDisabled).Error; err != nil {
+		t.Fatalf("manually disable channel: %v", err)
+	}
+	if err := recordInsufficientBalanceChannelCircuitBreakerWithDB(db, channel.Id, "gpt-5", "gpt-5", "/v1/responses", "quota exhausted"); err != nil {
+		t.Fatalf("record second insufficient balance: %v", err)
+	}
+	restored, err = restoreInsufficientBalanceChannelIfAutoDisabledWithDB(db, channel.Id)
+	if err != nil || restored {
+		t.Fatalf("manual-disabled channel restore result=%t err=%v, want skipped", restored, err)
+	}
+	var stored PlatformChannel
+	if err := db.First(&stored, "id = ?", channel.Id).Error; err != nil {
+		t.Fatalf("load channel: %v", err)
+	}
+	if stored.Status != ChannelStatusManuallyDisabled {
+		t.Fatalf("channel status=%d, want manually disabled", stored.Status)
+	}
+}
+
+func TestDisableInsufficientBalanceChannelRecordsTargetAndPreservesManualDisable(t *testing.T) {
+	db := newChannelCircuitBreakerTestDB(t)
+	if err := db.AutoMigrate(&PlatformChannel{}); err != nil {
+		t.Fatalf("AutoMigrate platform channel: %v", err)
+	}
+	channel := PlatformChannel{Id: "channel-1", Name: "test-channel", Status: ChannelStatusEnabled}
+	if err := db.Create(&channel).Error; err != nil {
+		t.Fatalf("create channel: %v", err)
+	}
+	disabled, err := disableInsufficientBalanceChannelWithDB(db, channel.Id, "gpt-5", "vendor-gpt-5", "/v1/responses", "quota exhausted")
+	if err != nil || !disabled {
+		t.Fatalf("disable channel result=%t err=%v, want disabled", disabled, err)
+	}
+	state, err := getChannelCircuitBreakerStateWithDB(db, channel.Id)
+	if err != nil {
+		t.Fatalf("load circuit breaker state: %v", err)
+	}
+	if !IsInsufficientBalanceCircuitBreakerState(state) || state.FailureModel != "gpt-5" || state.FailureUpstreamModel != "vendor-gpt-5" || state.FailureEndpoint != "/v1/responses" {
+		t.Fatalf("unexpected insufficient-balance state: %+v", state)
+	}
+	if err := db.Model(&PlatformChannel{}).Where("id = ?", channel.Id).Update("status", ChannelStatusManuallyDisabled).Error; err != nil {
+		t.Fatalf("manually disable channel: %v", err)
+	}
+	disabled, err = disableInsufficientBalanceChannelWithDB(db, channel.Id, "gpt-4.1", "gpt-4.1", "/v1/chat/completions", "quota exhausted")
+	if err != nil || disabled {
+		t.Fatalf("manually disabled channel result=%t err=%v, want no change", disabled, err)
+	}
+	state, err = getChannelCircuitBreakerStateWithDB(db, channel.Id)
+	if err != nil {
+		t.Fatalf("reload circuit breaker state: %v", err)
+	}
+	if state.FailureModel != "gpt-5" {
+		t.Fatalf("manual disable replaced prior recovery target: %+v", state)
+	}
+}
+
 func TestRecordChannelCircuitBreakerRecoveredUpdatesHalfOpenState(t *testing.T) {
 	db := newChannelCircuitBreakerTestDB(t)
 

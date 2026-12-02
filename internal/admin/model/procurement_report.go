@@ -290,7 +290,7 @@ func ListProcurementReportWithDB(db *gorm.DB, query ProcurementReportQuery) (Pro
 		Scan(&rows).Error; err != nil {
 		return summary, err
 	}
-	// YYC is the accounting unit (see docs/商业计费/成本与盈利核算标准.md §2). Cost/
+	// YYC is the accounting unit (see docs/business/商业计费/成本与盈利核算标准.md §2). Cost/
 	// profit are stored as CNY base amounts; express them in YYC too so cost/profit
 	// share the same unit as revenue (router_consumed_yyc). Rate = YYC per 1 CNY.
 	cnyChargeRate := procurementReportCNYChargeRate()

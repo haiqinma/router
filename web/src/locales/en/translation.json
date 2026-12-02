@@ -752,8 +752,8 @@
         "add": "Add Model",
         "search_placeholder": "Search model details...",
         "model": "Model",
-        "status": "Status",
-        "status_all": "All statuses",
+        "status": "Official lifecycle",
+        "status_all": "All lifecycle states",
         "status_active": "Active",
         "status_deprecated": "Deprecated",
         "description": "Description",
@@ -4771,9 +4771,32 @@
       "critical": "Critical",
       "unknown": "Unknown"
     },
+    "lifecycle": {
+      "active": "Officially active",
+      "deprecated": "Officially deprecated"
+    },
+    "availability": {
+      "available": "Available",
+      "no_channel": "No available channel",
+      "no_endpoint": "No available endpoint",
+      "not_configured": "Not configured"
+    },
+    "observation": {
+      "observed": "Sufficient samples",
+      "insufficient": "Insufficient samples",
+      "stale": "Stale data",
+      "none": "No samples"
+    },
+    "fault_scope": {
+      "channel": "Channel fault",
+      "model": "Model fault",
+      "endpoint": "Endpoint fault"
+    },
+    "runtime_faults": "{{count}} runtime fault(s)",
     "source": {
       "traffic": "Live traffic",
       "probe": "Channel probe",
+      "mixed": "Traffic and probes",
       "none": "No signal"
     },
     "history": {

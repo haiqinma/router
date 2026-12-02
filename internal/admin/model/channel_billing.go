@@ -692,7 +692,7 @@ func GetLatestChannelBillingSnapshotByChannelIDWithDB(db *gorm.DB, channelID str
 // GetLatestChannelBillingSnapshotBySourceWithDB returns the latest snapshot of a
 // specific source type (e.g. api for adapter-refreshed balance). Balance/entitlement
 // display must use the api source only: manual snapshots are procurement cost
-// records, not an upstream balance (see docs/商业计费/成本与盈利核算标准.md §6).
+// records, not an upstream balance (see docs/business/商业计费/成本与盈利核算标准.md §6).
 func GetLatestChannelBillingSnapshotBySourceWithDB(db *gorm.DB, channelID string, sourceType string) (ChannelBillingSnapshot, error) {
 	if db == nil {
 		return ChannelBillingSnapshot{}, fmt.Errorf("database handle is nil")

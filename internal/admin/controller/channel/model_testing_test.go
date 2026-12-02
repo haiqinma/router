@@ -12,6 +12,32 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestHasSuccessfulChannelRecoveryTargetTestMatchesUpstreamMapping(t *testing.T) {
+	state := adminmodel.ChannelCircuitBreakerState{
+		FailureModel:         "logical-model",
+		FailureUpstreamModel: "upstream-model",
+		FailureEndpoint:      adminmodel.ChannelModelEndpointResponses,
+	}
+	results := []adminmodel.ChannelTest{{
+		ChannelId:     "channel-1",
+		Model:         "upstream-model",
+		UpstreamModel: "upstream-model",
+		Type:          adminmodel.ProviderModelTypeText,
+		Endpoint:      adminmodel.ChannelModelEndpointResponses,
+		Source:        "channel_recovery",
+		Status:        adminmodel.ChannelTestStatusSupported,
+		Supported:     true,
+	}}
+
+	if !hasSuccessfulChannelRecoveryTargetTest(results, state) {
+		t.Fatal("successful probe for the recorded upstream model should restore the channel")
+	}
+	results[0].Endpoint = adminmodel.ChannelModelEndpointChat
+	if hasSuccessfulChannelRecoveryTargetTest(results, state) {
+		t.Fatal("successful probe for a different endpoint must not restore the channel")
+	}
+}
+
 func TestBuildResponsesTextModelTestRequestBody_Stream_NoStreamOptions(t *testing.T) {
 	body := buildResponsesTextModelTestRequestBody("gpt-5.4", true)
 	if len(body) == 0 {

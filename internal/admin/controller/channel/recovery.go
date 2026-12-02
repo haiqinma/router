@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/yeying-community/router/common/logger"
 	"github.com/yeying-community/router/internal/admin/model"
@@ -58,6 +59,9 @@ func EnqueueInsufficientBalanceChannelRecoveryTests(limit int) (int, error) {
 				}
 				logInsufficientBalanceRecoveryProbe("skip_state_mismatch", channelID, "", "state/channel status does not require recovery probe", status)
 			}
+			continue
+		}
+		if state.NextProbeAt > time.Now().Unix() {
 			continue
 		}
 		logInsufficientBalanceRecoveryProbe("probe_candidate", channelID, "", state.Reason, fmt.Sprintf("recover_after=%d", state.RecoverAfter))

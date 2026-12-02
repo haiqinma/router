@@ -115,11 +115,11 @@ func TestDetermineBillingItemStatusExpiresPastPeriodicReset(t *testing.T) {
 	}
 }
 
-func TestShouldRefreshChannelBillingInBatchSkipsInsufficientBalanceAutoDisabled(t *testing.T) {
+func TestShouldRefreshChannelBillingInBatchIncludesAutoDisabledForReconciliation(t *testing.T) {
 	channel := &model.PlatformChannel{Id: "channel-1", Status: model.ChannelStatusAutoDisabled}
 
-	if shouldRefreshChannelBillingInBatch(channel) {
-		t.Fatalf("insufficient-balance auto-disabled channel should not be refreshed in billing batch")
+	if !shouldRefreshChannelBillingInBatch(channel) {
+		t.Fatalf("auto-disabled channel should be included in billing reconciliation")
 	}
 }
 
@@ -136,13 +136,5 @@ func TestShouldRefreshChannelBillingInBatchSkipsManualDisabled(t *testing.T) {
 
 	if shouldRefreshChannelBillingInBatch(channel) {
 		t.Fatalf("manually disabled channel should not be auto-refreshed")
-	}
-}
-
-func TestShouldRefreshChannelBillingInBatchSkipsOtherAutoDisabled(t *testing.T) {
-	channel := &model.PlatformChannel{Id: "channel-1", Status: model.ChannelStatusAutoDisabled}
-
-	if shouldRefreshChannelBillingInBatch(channel) {
-		t.Fatalf("non-insufficient-balance auto-disabled channel should not be refreshed")
 	}
 }
