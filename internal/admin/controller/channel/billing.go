@@ -74,7 +74,7 @@ func shouldRefreshChannelBillingInBatch(channel *model.PlatformChannel) bool {
 	if channel == nil {
 		return false
 	}
-	return channel.Status == model.ChannelStatusEnabled
+	return channel.Status == model.ChannelStatusEnabled || channel.Status == model.ChannelStatusAutoDisabled
 }
 
 func AutomaticallyRefreshChannelBilling(frequency int) {

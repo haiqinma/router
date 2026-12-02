@@ -144,6 +144,33 @@ func DisableChannel(channelId string, channelName string, reason string) {
 	_ = notifyRootUser(subject, content)
 }
 
+// DisableChannelForInsufficientBalance records a normalized channel-level
+// balance failure and the exact request target used for recovery probing.
+func DisableChannelForInsufficientBalance(channelID string, channelName string, modelName string, upstreamModel string, endpoint string, reason string) (bool, error) {
+	disabled, err := model.DisableInsufficientBalanceChannel(channelID, modelName, upstreamModel, endpoint, reason)
+	if err != nil || !disabled {
+		return disabled, err
+	}
+	logger.SysLog(fmt.Sprintf("channel #%s has been disabled for insufficient balance: %s", channelID, reason))
+	subject := "渠道余额不足，已自动禁用"
+	content := message.EmailTemplate(
+		subject,
+		fmt.Sprintf(`
+			<p>您好！</p>
+			<p>发生时间：%s</p>
+			<p>渠道：<strong>%s</strong></p>
+			<p>标识：%s</p>
+			<p>提示：该渠道因上游余额或额度不足已被系统自动禁用。</p>
+			<p>最近失败模型：<strong>%s</strong></p>
+			<p>最近失败端点：<strong>%s</strong></p>
+			<p>禁用原因：</p>
+			<p style="background-color: #f8f8f8; padding: 10px; border-radius: 4px;">%s</p>
+		`, notificationOccurredAt(), notificationValue(channelName), notificationValue(channelID), notificationValue(modelName), notificationValue(endpoint), notificationValue(reason)),
+	)
+	_ = notifyRootUser(subject, content)
+	return true, nil
+}
+
 // NotifyChannelBalanceWarning records an upstream balance warning without
 // disabling the whole channel. Balance errors may be scoped to one account or
 // model and are not sufficient evidence for a channel-wide route change.

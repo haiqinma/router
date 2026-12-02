@@ -665,7 +665,7 @@ func ListUserBalanceLotsPageWithDB(db *gorm.DB, userID string, sourceType string
 		return nil, 0, err
 	}
 	rows := make([]UserBalanceLot, 0, pageSize)
-	orderExpr := "CASE WHEN expires_at = 0 THEN 1 ELSE 0 END asc, expires_at asc, created_at desc, id desc"
+	orderExpr := "COALESCE(NULLIF(granted_at, 0), created_at) desc, created_at desc, id desc"
 	if err := query.Order(orderExpr).Limit(pageSize).Offset((page - 1) * pageSize).Find(&rows).Error; err != nil {
 		return nil, 0, err
 	}

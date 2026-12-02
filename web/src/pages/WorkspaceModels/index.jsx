@@ -47,6 +47,13 @@ const HEALTH_TAG_COLORS = {
   unknown: 'grey',
 };
 
+const AVAILABILITY_TAG_COLORS = {
+  available: 'green',
+  no_channel: 'orange',
+  no_endpoint: 'orange',
+  not_configured: 'grey',
+};
+
 const SORT_OPTIONS = ['health', 'name', 'latency', 'pass_rate'];
 const FILTER_OPTIONS = ['all', 'healthy', 'warning', 'critical', 'unknown'];
 
@@ -128,12 +135,20 @@ const normalizePayload = (payload) => {
       ...item,
       model: String(item?.model || '').trim(),
       provider: String(item?.provider || '').trim(),
-      status: String(item?.status || 'unknown').trim().toLowerCase(),
+      lifecycle_status: String(item?.lifecycle_status || 'active')
+        .trim()
+        .toLowerCase(),
+      availability_status: String(item?.availability_status || 'available')
+        .trim()
+        .toLowerCase(),
       health_level: String(item?.health_level || 'unknown').trim().toLowerCase(),
       health_score: toNumber(item?.health_score),
-      health_source: ['traffic', 'probe', 'none'].includes(item?.health_source)
+      health_source: ['traffic', 'probe', 'mixed', 'none'].includes(item?.health_source)
         ? item.health_source
         : 'none',
+      observation_state: String(item?.observation_state || 'none')
+        .trim()
+        .toLowerCase(),
       channel_count: toNumber(item?.channel_count),
       channel_ids: Array.isArray(item?.channel_ids)
         ? item.channel_ids
@@ -147,6 +162,19 @@ const normalizePayload = (payload) => {
       pass_rate: toNumber(item?.pass_rate),
       avg_latency_ms: toNumber(item?.avg_latency_ms),
       last_signal_at: toNumber(item?.last_signal_at),
+      runtime_fault_count: toNumber(item?.runtime_fault_count),
+      runtime_faults: Array.isArray(item?.runtime_faults)
+        ? item.runtime_faults.map((fault) => ({
+            ...fault,
+            channel_id: String(fault?.channel_id || '').trim(),
+            scope: String(fault?.scope || '').trim().toLowerCase(),
+            model: String(fault?.model || '').trim(),
+            endpoint: String(fault?.endpoint || '').trim(),
+            reason: String(fault?.reason || '').trim(),
+            reason_code: String(fault?.reason_code || '').trim(),
+            disabled_at: toNumber(fault?.disabled_at),
+          }))
+        : [],
       supported_endpoints: Array.isArray(item?.supported_endpoints)
         ? item.supported_endpoints
         : [],
@@ -464,6 +492,67 @@ const WorkspaceModels = () => {
     </AppTag>
   );
 
+  const renderAvailabilityTag = (status) => (
+    <AppTag
+      color={AVAILABILITY_TAG_COLORS[status] || AVAILABILITY_TAG_COLORS.not_configured}
+      className='router-tag workspace-model-source-tag'
+    >
+      {t(`workspace_models.availability.${status}`, {
+        defaultValue: t('workspace_models.availability.not_configured'),
+      })}
+    </AppTag>
+  );
+
+  const renderLifecycleTag = (status) => (
+    <AppTag className='router-tag workspace-model-source-tag'>
+      {t(`workspace_models.lifecycle.${status}`, {
+        defaultValue: t('workspace_models.lifecycle.active'),
+      })}
+    </AppTag>
+  );
+
+  const renderObservationTag = (state) => (
+    <AppTag className='router-tag workspace-model-source-tag'>
+      {t(`workspace_models.observation.${state || 'none'}`, {
+        defaultValue: t('workspace_models.observation.none'),
+      })}
+    </AppTag>
+  );
+
+  const renderRuntimeFaults = (item) => {
+    if (item.runtime_fault_count <= 0) return null;
+    return (
+      <AppPopover
+        trigger='click'
+        content={(
+          <div className='workspace-model-channel-popover'>
+            {item.runtime_faults.map((fault, index) => (
+              <div key={`${fault.channel_id}-${fault.scope}-${fault.endpoint}-${index}`}>
+                {hasAdminAccess ? (
+                  <AppButton
+                    type='link'
+                    onClick={() => goPublishChannel(fault.channel_id)}
+                  >
+                    {fault.channel_id}
+                  </AppButton>
+                ) : (
+                  <strong>{fault.channel_id}</strong>
+                )}
+                <span>{t(`workspace_models.fault_scope.${fault.scope}`, { defaultValue: fault.scope })}</span>
+                {fault.endpoint ? <span>{fault.endpoint}</span> : null}
+                {fault.reason ? <small>{fault.reason}</small> : null}
+              </div>
+            ))}
+          </div>
+        )}
+      >
+        <AppTag color='red' className='router-tag workspace-model-source-tag'>
+          {t('workspace_models.runtime_faults', { count: item.runtime_fault_count })}
+        </AppTag>
+      </AppPopover>
+    );
+  };
+
   const summary = payload.summary || EMPTY_PAYLOAD.summary;
 
   return (
@@ -675,8 +764,12 @@ const WorkspaceModels = () => {
                           </div>
                         </div>
                         <div className='workspace-model-card-status'>
+                          {renderAvailabilityTag(item.availability_status)}
+                          {renderLifecycleTag(item.lifecycle_status)}
                           {renderHealthTag(item.health_level)}
+                          {renderObservationTag(item.observation_state)}
                           {renderHealthSource(item.health_source)}
+                          {renderRuntimeFaults(item)}
                           <AppTooltip title={t('log.drilldown.view')}>
                             <AppButton
                               type='button'

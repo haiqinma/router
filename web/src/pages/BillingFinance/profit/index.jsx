@@ -92,7 +92,7 @@ const recentRange = () => {
 
 // Threshold comes from the configured pricing policy (target_margin) so the
 // state legend reflects the operator's intent; falls back to 0.1 when unset.
-// See docs/商业计费/成本与盈利核算标准.md §5.
+// See docs/business/商业计费/成本与盈利核算标准.md §5.
 const DEFAULT_LOW_MARGIN_THRESHOLD = 0.1;
 
 const pricingState = (row, targetMargin = DEFAULT_LOW_MARGIN_THRESHOLD) => {

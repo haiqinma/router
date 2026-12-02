@@ -858,7 +858,7 @@ func processChannelRelayError(ctx context.Context, userId string, groupID string
 		return
 	}
 	if isUpstreamQuotaRelayError(&err) {
-		disableUpstreamQuotaChannelModelEndpoint(ctx, channelId, channelName, requestModel, requestPath, err)
+		disableUpstreamQuotaChannel(ctx, groupID, channelId, channelName, requestModel, requestPath, err)
 		return
 	}
 	if shouldDisableChannelModelRequestEndpointCapability(&err) {
@@ -893,27 +893,57 @@ func processChannelRelayError(ctx context.Context, userId string, groupID string
 	}
 }
 
-func disableUpstreamQuotaChannelModelEndpoint(ctx context.Context, channelId string, channelName string, requestModel string, requestPath string, err model.ErrorWithStatusCode) {
+func disableUpstreamQuotaChannel(ctx context.Context, groupID string, channelId string, channelName string, requestModel string, requestPath string, err model.ErrorWithStatusCode) {
 	normalizedEndpoint := dbmodel.NormalizeRequestedChannelModelEndpoint(requestPath)
-	reason := upstreamQuotaEndpointDisableReason(err)
-	disabled, disableErr := dbmodel.DisableChannelModelRequestEndpointCapabilityWithReason(channelId, requestModel, normalizedEndpoint, reason, "runtime")
-	logChannelModelRequestEndpointDisableResult(ctx, channelId, channelName, requestModel, normalizedEndpoint, err, disabled, disableErr)
-	if disableErr != nil {
-		monitor.Emit(channelId, false)
+	reason := upstreamQuotaChannelDisableReason(err)
+	upstreamModel := strings.TrimSpace(dbmodel.CacheGetGroupModelMapping(groupID, requestModel, channelId)[requestModel])
+	if normalizedEndpoint == "" {
+		if _, disableErr := monitor.DisableChannelForInsufficientBalance(channelId, channelName, requestModel, upstreamModel, requestPath, reason); disableErr != nil {
+			logger.RelayWarnf(ctx, relaylogging.NewFields("CHANNEL_BALANCE_DISABLE_FAILED").
+				String("channel_id", channelId).
+				String("error", disableErr.Error()).
+				Build())
+		}
 		return
 	}
-	if disabled {
-		monitor.NotifyChannelModelEndpointCapabilityDisabled(channelId, channelName, requestModel, normalizedEndpoint, reason)
-		enqueueChannelModelCapabilityRecoveryTest(ctx, channelId, requestModel, normalizedEndpoint)
+	disabled, disableErr := monitor.DisableChannelForInsufficientBalance(channelId, channelName, requestModel, upstreamModel, normalizedEndpoint, reason)
+	if disableErr != nil {
+		logger.RelayWarnf(ctx, relaylogging.NewFields("CHANNEL_BALANCE_DISABLE_FAILED").
+			String("channel_id", channelId).
+			String("model", requestModel).
+			String("endpoint", normalizedEndpoint).
+			String("error", disableErr.Error()).
+			Build())
+		return
+	}
+	if !disabled {
+		return
+	}
+	created, enqueueErr := adminchannel.EnqueueInsufficientBalanceChannelRecoveryTestForTarget(channelId, requestModel, normalizedEndpoint)
+	if enqueueErr != nil {
+		logger.RelayWarnf(ctx, relaylogging.NewFields("CHANNEL_RECOVERY_TEST_ENQUEUE_FAILED").
+			String("channel_id", channelId).
+			String("model", requestModel).
+			String("endpoint", normalizedEndpoint).
+			String("error", enqueueErr.Error()).
+			Build())
+		return
+	}
+	if created {
+		logger.RelayWarnf(ctx, relaylogging.NewFields("CHANNEL_RECOVERY_TEST_ENQUEUED").
+			String("channel_id", channelId).
+			String("model", requestModel).
+			String("endpoint", normalizedEndpoint).
+			Build())
 	}
 }
 
-func upstreamQuotaEndpointDisableReason(err model.ErrorWithStatusCode) string {
+func upstreamQuotaChannelDisableReason(err model.ErrorWithStatusCode) string {
 	message := strings.TrimSpace(err.Message)
 	if message == "" {
 		message = "上游返回额度或余额不足"
 	}
-	return "上游额度不足，运行时禁用该模型端点：" + message
+	return "上游额度不足，运行时禁用渠道：" + message
 }
 
 func shouldRuntimeDisableChannelModelEndpointAfterRepeatedFailures(ctx context.Context, channelId string, channelName string, requestModel string, requestPath string, err model.ErrorWithStatusCode) bool {

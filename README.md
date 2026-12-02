@@ -112,13 +112,15 @@ curl http://localhost:3011/api/v1/public/status
 ## 文档入口
 
 1. [文档索引](./docs/README.md)
-2. [系统概览](./docs/系统总览/系统概览.md)
-3. [部署手册](./docs/部署运维/部署手册.md)
-4. [钱包身份登录方案](./docs/身份登录/钱包身份登录方案.md)
-5. [模型路由方案](./docs/模型路由/模型路由方案.md)
-6. [计费架构](./docs/商业计费/计费架构.md)
-7. [问题排查](./docs/部署运维/问题排查.md)
-8. [OpenAPI](./docs/接口契约/router.openapi.yaml)
+2. [核心概念](./docs/architecture/核心概念.md)
+3. [系统架构](./docs/architecture/系统架构.md)
+4. [数据结构](./docs/architecture/数据结构.md)
+5. [部署手册](./docs/operations/部署手册.md)
+6. [钱包身份登录方案](./docs/identity/钱包身份登录方案.md)
+7. [模型路由方案](./docs/business/模型路由/模型路由方案.md)
+8. [计费架构](./docs/business/商业计费/计费架构.md)
+9. [问题排查](./docs/operations/问题排查.md)
+10. [OpenAPI](./docs/openapi/router.openapi.yaml)
 
 ## 验证
 

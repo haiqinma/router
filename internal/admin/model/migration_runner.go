@@ -139,6 +139,13 @@ func renameChannelPersistenceTables(tx *gorm.DB) error {
 func runMainVersionedMigrations(db *gorm.DB) error {
 	migrations := []versionedMigration{
 		{
+			Version:     "202612011000_channel_circuit_breaker_recovery_target",
+			Description: "persist normalized insufficient-balance recovery target and probe state",
+			Up: func(tx *gorm.DB) error {
+				return tx.AutoMigrate(&ChannelCircuitBreakerState{}, &ChannelCircuitBreakerEvent{})
+			},
+		},
+		{
 			Version:     "202611151200_explicit_channel_persistence_names",
 			Description: "rename legacy platform and personal channel tables without copying records",
 			Up: func(tx *gorm.DB) error {

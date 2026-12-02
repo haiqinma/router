@@ -3,7 +3,9 @@ package model
 import (
 	"fmt"
 	"strings"
+	"time"
 
+	"github.com/yeying-community/router/common/config"
 	"github.com/yeying-community/router/common/helper"
 	"gorm.io/gorm"
 )
@@ -14,29 +16,44 @@ const (
 	ChannelCircuitBreakerStateRecovered = "recovered"
 	ChannelCircuitBreakerStateCanceled  = "canceled"
 
-	ChannelCircuitBreakerReasonInsufficientBalance = "insufficient balance"
+	ChannelCircuitBreakerReasonInsufficientBalance     = "insufficient balance"
+	ChannelCircuitBreakerReasonCodeInsufficientBalance = "insufficient_balance"
 )
 
 type ChannelCircuitBreakerState struct {
-	ChannelId    string  `json:"channel_id" gorm:"type:varchar(64);primaryKey;autoIncrement:false"`
-	State        string  `json:"state" gorm:"type:varchar(32);not null;default:'open';index"`
-	Reason       string  `json:"reason" gorm:"type:text"`
-	SuccessRate  float64 `json:"success_rate" gorm:"type:double precision;default:0"`
-	DisabledAt   int64   `json:"disabled_at" gorm:"bigint;index"`
-	RecoverAfter int64   `json:"recover_after" gorm:"bigint;index"`
-	RecoveredAt  int64   `json:"recovered_at" gorm:"bigint;index"`
-	UpdatedAt    int64   `json:"updated_at" gorm:"bigint;index"`
+	ChannelId            string  `json:"channel_id" gorm:"type:varchar(64);primaryKey;autoIncrement:false"`
+	State                string  `json:"state" gorm:"type:varchar(32);not null;default:'open';index"`
+	Reason               string  `json:"reason" gorm:"type:text"`
+	ReasonCode           string  `json:"reason_code" gorm:"type:varchar(64);default:'';index"`
+	SuccessRate          float64 `json:"success_rate" gorm:"type:double precision;default:0"`
+	DisabledAt           int64   `json:"disabled_at" gorm:"bigint;index"`
+	RecoverAfter         int64   `json:"recover_after" gorm:"bigint;index"`
+	RecoveredAt          int64   `json:"recovered_at" gorm:"bigint;index"`
+	UpdatedAt            int64   `json:"updated_at" gorm:"bigint;index"`
+	FailureModel         string  `json:"failure_model" gorm:"type:varchar(255);default:''"`
+	FailureUpstreamModel string  `json:"failure_upstream_model" gorm:"type:varchar(255);default:''"`
+	FailureEndpoint      string  `json:"failure_endpoint" gorm:"type:varchar(255);default:''"`
+	FailureAt            int64   `json:"failure_at" gorm:"bigint;index"`
+	LastProbeAt          int64   `json:"last_probe_at" gorm:"bigint;index"`
+	NextProbeAt          int64   `json:"next_probe_at" gorm:"bigint;index"`
+	LastProbeResult      string  `json:"last_probe_result" gorm:"type:varchar(32);default:''"`
 }
 
 type ChannelCircuitBreakerEvent struct {
-	ID           uint    `json:"id" gorm:"primaryKey"`
-	ChannelId    string  `json:"channel_id" gorm:"type:varchar(64);not null;index"`
-	Event        string  `json:"event" gorm:"type:varchar(32);not null;index"`
-	State        string  `json:"state" gorm:"type:varchar(32);not null;default:'';index"`
-	Reason       string  `json:"reason" gorm:"type:text"`
-	SuccessRate  float64 `json:"success_rate" gorm:"type:double precision;default:0"`
-	RecoverAfter int64   `json:"recover_after" gorm:"bigint;index"`
-	CreatedAt    int64   `json:"created_at" gorm:"bigint;index"`
+	ID                   uint    `json:"id" gorm:"primaryKey"`
+	ChannelId            string  `json:"channel_id" gorm:"type:varchar(64);not null;index"`
+	Event                string  `json:"event" gorm:"type:varchar(32);not null;index"`
+	State                string  `json:"state" gorm:"type:varchar(32);not null;default:'';index"`
+	Reason               string  `json:"reason" gorm:"type:text"`
+	ReasonCode           string  `json:"reason_code" gorm:"type:varchar(64);default:'';index"`
+	SuccessRate          float64 `json:"success_rate" gorm:"type:double precision;default:0"`
+	RecoverAfter         int64   `json:"recover_after" gorm:"bigint;index"`
+	CreatedAt            int64   `json:"created_at" gorm:"bigint;index"`
+	FailureModel         string  `json:"failure_model" gorm:"type:varchar(255);default:''"`
+	FailureUpstreamModel string  `json:"failure_upstream_model" gorm:"type:varchar(255);default:''"`
+	FailureEndpoint      string  `json:"failure_endpoint" gorm:"type:varchar(255);default:''"`
+	FailureAt            int64   `json:"failure_at" gorm:"bigint;index"`
+	LastProbeResult      string  `json:"last_probe_result" gorm:"type:varchar(32);default:''"`
 }
 
 func (ChannelCircuitBreakerState) TableName() string {
@@ -59,6 +76,10 @@ func RecordInsufficientBalanceChannelCircuitBreakerRecovered(channelID string) e
 	return recordInsufficientBalanceChannelCircuitBreakerRecoveredWithDB(DB, channelID)
 }
 
+func RestoreInsufficientBalanceChannelIfAutoDisabled(channelID string) (bool, error) {
+	return restoreInsufficientBalanceChannelIfAutoDisabledWithDB(DB, channelID)
+}
+
 func RecordChannelCircuitBreakerHalfOpen(channelID string) error {
 	return updateChannelCircuitBreakerStateWithDB(DB, channelID, ChannelCircuitBreakerStateHalfOpen, "")
 }
@@ -67,8 +88,37 @@ func RecordChannelCircuitBreakerCanceled(channelID string, reason string) error 
 	return updateChannelCircuitBreakerStateWithDB(DB, channelID, ChannelCircuitBreakerStateCanceled, reason)
 }
 
+func RecordInsufficientBalanceChannelCircuitBreaker(channelID string, modelName string, upstreamModel string, endpoint string, reason string) error {
+	return recordInsufficientBalanceChannelCircuitBreakerWithDB(DB, channelID, modelName, upstreamModel, endpoint, reason)
+}
+
+func DisableInsufficientBalanceChannel(channelID string, modelName string, upstreamModel string, endpoint string, reason string) (bool, error) {
+	disabled, err := disableInsufficientBalanceChannelWithDB(DB, channelID, modelName, upstreamModel, endpoint, reason)
+	if err != nil || !disabled {
+		return disabled, err
+	}
+	channel, err := GetChannelById(strings.TrimSpace(channelID))
+	if err != nil {
+		return true, err
+	}
+	if err := channel.UpdateGroupModelChannels(); err != nil {
+		return true, err
+	}
+	if config.MemoryCacheEnabled {
+		InitChannelCache()
+	}
+	return true, nil
+}
+
+func RecordInsufficientBalanceProbeResult(channelID string, result string) error {
+	return recordInsufficientBalanceProbeResultWithDB(DB, channelID, result)
+}
+
 func IsInsufficientBalanceCircuitBreakerState(row ChannelCircuitBreakerState) bool {
-	return strings.TrimSpace(strings.ToLower(row.State)) == ChannelCircuitBreakerStateCanceled &&
+	if strings.TrimSpace(strings.ToLower(row.State)) != ChannelCircuitBreakerStateCanceled {
+		return false
+	}
+	return strings.TrimSpace(strings.ToLower(row.ReasonCode)) == ChannelCircuitBreakerReasonCodeInsufficientBalance ||
 		strings.TrimSpace(strings.ToLower(row.Reason)) == ChannelCircuitBreakerReasonInsufficientBalance
 }
 
@@ -246,6 +296,125 @@ func updateChannelCircuitBreakerStateWithDB(db *gorm.DB, channelID string, state
 	})
 }
 
+func recordInsufficientBalanceChannelCircuitBreakerWithDB(db *gorm.DB, channelID string, modelName string, upstreamModel string, endpoint string, reason string) error {
+	if db == nil {
+		return fmt.Errorf("database handle is nil")
+	}
+	normalizedChannelID := strings.TrimSpace(channelID)
+	if normalizedChannelID == "" {
+		return nil
+	}
+	now := helper.GetTimestamp()
+	row := ChannelCircuitBreakerState{
+		ChannelId:            normalizedChannelID,
+		State:                ChannelCircuitBreakerStateCanceled,
+		Reason:               strings.TrimSpace(reason),
+		ReasonCode:           ChannelCircuitBreakerReasonCodeInsufficientBalance,
+		DisabledAt:           now,
+		FailureModel:         strings.TrimSpace(modelName),
+		FailureUpstreamModel: strings.TrimSpace(upstreamModel),
+		FailureEndpoint:      strings.TrimSpace(endpoint),
+		FailureAt:            now,
+		LastProbeResult:      "",
+		UpdatedAt:            now,
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Save(&row).Error; err != nil {
+			return err
+		}
+		return createChannelCircuitBreakerEventWithDB(tx, ChannelCircuitBreakerEvent{
+			ChannelId:            normalizedChannelID,
+			Event:                ChannelCircuitBreakerStateCanceled,
+			State:                ChannelCircuitBreakerStateCanceled,
+			Reason:               row.Reason,
+			ReasonCode:           row.ReasonCode,
+			FailureModel:         row.FailureModel,
+			FailureUpstreamModel: row.FailureUpstreamModel,
+			FailureEndpoint:      row.FailureEndpoint,
+			FailureAt:            row.FailureAt,
+			CreatedAt:            now,
+		})
+	})
+}
+
+func disableInsufficientBalanceChannelWithDB(db *gorm.DB, channelID string, modelName string, upstreamModel string, endpoint string, reason string) (bool, error) {
+	if db == nil {
+		return false, fmt.Errorf("database handle is nil")
+	}
+	normalizedChannelID := strings.TrimSpace(channelID)
+	if normalizedChannelID == "" {
+		return false, nil
+	}
+	now := helper.GetTimestamp()
+	disabled := false
+	row := ChannelCircuitBreakerState{
+		ChannelId:            normalizedChannelID,
+		State:                ChannelCircuitBreakerStateCanceled,
+		Reason:               strings.TrimSpace(reason),
+		ReasonCode:           ChannelCircuitBreakerReasonCodeInsufficientBalance,
+		DisabledAt:           now,
+		FailureModel:         strings.TrimSpace(modelName),
+		FailureUpstreamModel: strings.TrimSpace(upstreamModel),
+		FailureEndpoint:      strings.TrimSpace(endpoint),
+		FailureAt:            now,
+		UpdatedAt:            now,
+	}
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		channelUpdate := tx.Model(&PlatformChannel{}).
+			Where("id = ? AND status IN ?", normalizedChannelID, []int{ChannelStatusEnabled, ChannelStatusHalfOpen, ChannelStatusAutoDisabled}).
+			Updates(map[string]any{"status": ChannelStatusAutoDisabled, "updated_at": now})
+		if channelUpdate.Error != nil {
+			return channelUpdate.Error
+		}
+		if channelUpdate.RowsAffected == 0 {
+			return nil
+		}
+		disabled = true
+		if err := tx.Save(&row).Error; err != nil {
+			return err
+		}
+		return createChannelCircuitBreakerEventWithDB(tx, ChannelCircuitBreakerEvent{
+			ChannelId:            normalizedChannelID,
+			Event:                ChannelCircuitBreakerStateCanceled,
+			State:                ChannelCircuitBreakerStateCanceled,
+			Reason:               row.Reason,
+			ReasonCode:           row.ReasonCode,
+			FailureModel:         row.FailureModel,
+			FailureUpstreamModel: row.FailureUpstreamModel,
+			FailureEndpoint:      row.FailureEndpoint,
+			FailureAt:            row.FailureAt,
+			CreatedAt:            now,
+		})
+	}); err != nil {
+		return false, err
+	}
+	return disabled, nil
+}
+
+func recordInsufficientBalanceProbeResultWithDB(db *gorm.DB, channelID string, result string) error {
+	if db == nil {
+		return fmt.Errorf("database handle is nil")
+	}
+	normalizedChannelID := strings.TrimSpace(channelID)
+	if normalizedChannelID == "" {
+		return nil
+	}
+	normalizedResult := strings.TrimSpace(strings.ToLower(result))
+	if normalizedResult == "" {
+		normalizedResult = "failed"
+	}
+	now := helper.GetTimestamp()
+	nextProbeAt := now + int64((10 * time.Minute).Seconds())
+	return db.Model(&ChannelCircuitBreakerState{}).
+		Where("channel_id = ? AND state = ? AND (reason_code = ? OR LOWER(TRIM(reason)) = ?)", normalizedChannelID, ChannelCircuitBreakerStateCanceled, ChannelCircuitBreakerReasonCodeInsufficientBalance, ChannelCircuitBreakerReasonInsufficientBalance).
+		Updates(map[string]any{
+			"last_probe_at":     now,
+			"next_probe_at":     nextProbeAt,
+			"last_probe_result": normalizedResult,
+			"updated_at":        now,
+		}).Error
+}
+
 func recordInsufficientBalanceChannelCircuitBreakerRecoveredWithDB(db *gorm.DB, channelID string) error {
 	if db == nil {
 		return fmt.Errorf("database handle is nil")
@@ -256,13 +425,15 @@ func recordInsufficientBalanceChannelCircuitBreakerRecoveredWithDB(db *gorm.DB, 
 	}
 	now := helper.GetTimestamp()
 	updates := map[string]any{
-		"state":        ChannelCircuitBreakerStateRecovered,
-		"recovered_at": now,
-		"updated_at":   now,
+		"state":             ChannelCircuitBreakerStateRecovered,
+		"recovered_at":      now,
+		"updated_at":        now,
+		"last_probe_at":     now,
+		"last_probe_result": "success",
 	}
 	return db.Transaction(func(tx *gorm.DB) error {
 		updateResult := tx.Model(&ChannelCircuitBreakerState{}).
-			Where("channel_id = ? AND state = ? AND LOWER(TRIM(reason)) = ?", normalizedChannelID, ChannelCircuitBreakerStateCanceled, ChannelCircuitBreakerReasonInsufficientBalance).
+			Where("channel_id = ? AND state = ? AND (reason_code = ? OR LOWER(TRIM(reason)) = ?)", normalizedChannelID, ChannelCircuitBreakerStateCanceled, ChannelCircuitBreakerReasonCodeInsufficientBalance, ChannelCircuitBreakerReasonInsufficientBalance).
 			Updates(updates)
 		if updateResult.Error != nil {
 			return updateResult.Error
@@ -271,13 +442,71 @@ func recordInsufficientBalanceChannelCircuitBreakerRecoveredWithDB(db *gorm.DB, 
 			return nil
 		}
 		return createChannelCircuitBreakerEventWithDB(tx, ChannelCircuitBreakerEvent{
-			ChannelId: normalizedChannelID,
-			Event:     ChannelCircuitBreakerStateRecovered,
-			State:     ChannelCircuitBreakerStateRecovered,
-			Reason:    ChannelCircuitBreakerReasonInsufficientBalance,
-			CreatedAt: now,
+			ChannelId:  normalizedChannelID,
+			Event:      ChannelCircuitBreakerStateRecovered,
+			State:      ChannelCircuitBreakerStateRecovered,
+			Reason:     ChannelCircuitBreakerReasonInsufficientBalance,
+			ReasonCode: ChannelCircuitBreakerReasonCodeInsufficientBalance,
+			CreatedAt:  now,
 		})
 	})
+}
+
+func restoreInsufficientBalanceChannelIfAutoDisabledWithDB(db *gorm.DB, channelID string) (bool, error) {
+	if db == nil {
+		return false, fmt.Errorf("database handle is nil")
+	}
+	normalizedChannelID := strings.TrimSpace(channelID)
+	if normalizedChannelID == "" {
+		return false, nil
+	}
+	now := helper.GetTimestamp()
+	restored := false
+	err := db.Transaction(func(tx *gorm.DB) error {
+		channelUpdate := tx.Model(&PlatformChannel{}).
+			Where("id = ? AND status = ?", normalizedChannelID, ChannelStatusAutoDisabled).
+			Updates(map[string]any{"status": ChannelStatusEnabled, "updated_at": now})
+		if channelUpdate.Error != nil {
+			return channelUpdate.Error
+		}
+		if channelUpdate.RowsAffected == 0 {
+			return nil
+		}
+		stateUpdate := tx.Model(&ChannelCircuitBreakerState{}).
+			Where("channel_id = ? AND state = ? AND (reason_code = ? OR LOWER(TRIM(reason)) = ?)", normalizedChannelID, ChannelCircuitBreakerStateCanceled, ChannelCircuitBreakerReasonCodeInsufficientBalance, ChannelCircuitBreakerReasonInsufficientBalance).
+			Updates(map[string]any{
+				"state":             ChannelCircuitBreakerStateRecovered,
+				"recovered_at":      now,
+				"updated_at":        now,
+				"last_probe_at":     now,
+				"last_probe_result": "success",
+			})
+		if stateUpdate.Error != nil {
+			return stateUpdate.Error
+		}
+		if stateUpdate.RowsAffected == 0 {
+			return fmt.Errorf("channel %s has no active insufficient-balance state", normalizedChannelID)
+		}
+		if err := createChannelCircuitBreakerEventWithDB(tx, ChannelCircuitBreakerEvent{
+			ChannelId:  normalizedChannelID,
+			Event:      ChannelCircuitBreakerStateRecovered,
+			State:      ChannelCircuitBreakerStateRecovered,
+			Reason:     ChannelCircuitBreakerReasonInsufficientBalance,
+			ReasonCode: ChannelCircuitBreakerReasonCodeInsufficientBalance,
+			CreatedAt:  now,
+		}); err != nil {
+			return err
+		}
+		restored = true
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	if restored && config.MemoryCacheEnabled {
+		InitChannelCache()
+	}
+	return restored, nil
 }
 
 func createChannelCircuitBreakerEventWithDB(db *gorm.DB, event ChannelCircuitBreakerEvent) error {

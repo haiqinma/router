@@ -237,7 +237,8 @@ func TestListUserBalanceLotsPageWithDBAllowsAllHistoricalStatuses(t *testing.T) 
 			TotalAmount:     100,
 			RemainingAmount: 20,
 			Status:          UserBalanceLotStatusActive,
-			CreatedAt:       3,
+			GrantedAt:       30,
+			CreatedAt:       300,
 		},
 		{
 			Id:          "lot-exhausted",
@@ -247,7 +248,8 @@ func TestListUserBalanceLotsPageWithDBAllowsAllHistoricalStatuses(t *testing.T) 
 			TotalAmount: 100,
 			UsedAmount:  100,
 			Status:      UserBalanceLotStatusExhaust,
-			CreatedAt:   2,
+			GrantedAt:   20,
+			CreatedAt:   200,
 		},
 		{
 			Id:          "lot-expired",
@@ -257,7 +259,8 @@ func TestListUserBalanceLotsPageWithDBAllowsAllHistoricalStatuses(t *testing.T) 
 			TotalAmount: 50,
 			UsedAmount:  50,
 			Status:      UserBalanceLotStatusExpired,
-			CreatedAt:   1,
+			GrantedAt:   40,
+			CreatedAt:   100,
 		},
 	}
 	if err := db.Create(&rows).Error; err != nil {
@@ -270,6 +273,9 @@ func TestListUserBalanceLotsPageWithDBAllowsAllHistoricalStatuses(t *testing.T) 
 	}
 	if total != 3 || len(allRows) != 3 {
 		t.Fatalf("all status rows=%d total=%d, want 3/3", len(allRows), total)
+	}
+	if allRows[0].Id != "lot-expired" || allRows[1].Id != "lot-active" || allRows[2].Id != "lot-exhausted" {
+		t.Fatalf("balance lots ordered by grant time=%v, want newest to oldest", []string{allRows[0].Id, allRows[1].Id, allRows[2].Id})
 	}
 
 	expiredRows, expiredTotal, err := ListUserBalanceLotsPageWithDB(db, "user-1", "", UserBalanceLotStatusExpired, 1, 20, false)

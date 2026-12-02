@@ -27,7 +27,7 @@ database:
   sql_dsn: "postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable"
   # 日志库 DSN（承载 event_logs 热表）；留空则复用 sql_dsn，
   # 即业务写路径与监控大盘/账务报表/日志列表共用同一连接池。
-  # 大盘卡顿或写路径抢连接时拆独立库，见 docs/部署运维/日志库拆分.md
+  # 大盘卡顿或写路径抢连接时拆独立库，见 docs/operations/日志库拆分.md
   log_sql_dsn: ""
   # 连接池：空闲连接上限（每实例每库）。
   max_idle_conns: 25

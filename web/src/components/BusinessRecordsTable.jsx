@@ -162,16 +162,6 @@ const BusinessRecordsTable = ({
     // 仅在挂载时读取一次;后续以组件内 state 为准。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const listContextKey = useMemo(
-    () =>
-      JSON.stringify({
-        kind,
-        endpoint: config.endpoint,
-        requestParams,
-      }),
-    [config.endpoint, kind, requestParams],
-  );
-  const previousListContextKeyRef = useRef(listContextKey);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [activePage, setActivePage] = useState(initialListQuery.page);
@@ -724,6 +714,17 @@ const BusinessRecordsTable = ({
     searchPlaceholder,
     t,
   ]);
+
+  const listContextKey = useMemo(
+    () =>
+      JSON.stringify({
+        kind,
+        endpoint: config.endpoint,
+        requestParams,
+      }),
+    [config.endpoint, kind, requestParams],
+  );
+  const previousListContextKeyRef = useRef(listContextKey);
 
   const visibleColumns = useMemo(
     () =>

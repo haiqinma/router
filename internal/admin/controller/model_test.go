@@ -24,6 +24,40 @@ func TestOpenRouterPricingConvertsPerThousandTokens(t *testing.T) {
 	}
 }
 
+func TestLoadProviderModelLifecycleMapUsesOfficialCatalogStatus(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if err := db.AutoMigrate(&model.ProviderModel{}); err != nil {
+		t.Fatalf("migrate provider models: %v", err)
+	}
+	if err := db.Create(&model.ProviderModel{Provider: "openai", Model: "gpt-5.4", Status: model.ProviderModelStatusDeprecated}).Error; err != nil {
+		t.Fatalf("create provider model: %v", err)
+	}
+	originalDB := model.DB
+	model.DB = db
+	t.Cleanup(func() { model.DB = originalDB })
+	got, err := loadProviderModelLifecycleMap(map[string]string{"gpt-5.4": "openai"}, []string{"gpt-5.4", "gpt-5.5"})
+	if err != nil {
+		t.Fatalf("load lifecycle map: %v", err)
+	}
+	if got["gpt-5.4"] != model.ProviderModelStatusDeprecated || got["gpt-5.5"] != model.ProviderModelStatusActive {
+		t.Fatalf("lifecycle map = %#v", got)
+	}
+	encoded, err := json.Marshal(UserModelStatusItem{Model: "gpt-5.4", LifecycleStatus: got["gpt-5.4"], HealthLevel: "unknown"})
+	if err != nil {
+		t.Fatalf("marshal model status item: %v", err)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(encoded, &payload); err != nil {
+		t.Fatalf("unmarshal model status item: %v", err)
+	}
+	if _, ok := payload["status"]; ok {
+		t.Fatalf("ambiguous status field should not be returned: %s", encoded)
+	}
+}
+
 func TestOpenRouterCapabilitiesMergeEndpoints(t *testing.T) {
 	architecture, parameters := openRouterCapabilities(&model.ProviderModelSpecification{Endpoints: map[string]model.ProviderModelEndpointSpecification{
 		"/v1/chat/completions": {InputModalities: []string{"text", "image"}, OutputModalities: []string{"text"}, Parameters: map[string]model.ProviderModelParameterSpecification{"tools": {Type: "array"}}},
@@ -940,6 +974,9 @@ func TestBuildUserModelStatusPayloadAggregatesGroupModels(t *testing.T) {
 	if gpt.ChannelCount != 2 {
 		t.Fatalf("gpt channel count = %d, want 2", gpt.ChannelCount)
 	}
+	if gpt.AvailabilityStatus != userModelAvailabilityAvailable || gpt.ObservationState != userModelObservationInsufficient {
+		t.Fatalf("gpt availability/observation=%s/%s, want available/insufficient", gpt.AvailabilityStatus, gpt.ObservationState)
+	}
 	if len(gpt.ChannelIDs) != 2 || gpt.ChannelIDs[0] != "channel-1" || gpt.ChannelIDs[1] != "channel-2" {
 		t.Fatalf("gpt channel ids = %#v, want [channel-1 channel-2]", gpt.ChannelIDs)
 	}
@@ -1028,7 +1065,7 @@ func TestCalcUserModelStatusTreatsStaleProbeAsUnknown(t *testing.T) {
 		SupportedCount: 1,
 	}
 	calcUserModelStatus(&item)
-	if item.HealthLevel != userModelHealthLevelUnknown || item.Status != userModelStatusUnknown || item.HealthScore != 0 {
-		t.Fatalf("stale probe health=%s status=%s score=%d, want unknown/unknown/0", item.HealthLevel, item.Status, item.HealthScore)
+	if item.HealthLevel != userModelHealthLevelUnknown || item.HealthScore != 0 || item.ObservationState != userModelObservationStale {
+		t.Fatalf("stale probe health=%s observation=%s score=%d, want unknown/stale/0", item.HealthLevel, item.ObservationState, item.HealthScore)
 	}
 }
