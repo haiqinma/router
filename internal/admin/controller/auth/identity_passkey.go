@@ -322,6 +322,13 @@ func completeIdentityPasskeyLogin(c *gin.Context, row *model.IdentityPasskeyLogi
 			logger.SysError("sync identity avatar failed: " + err.Error())
 		}
 	}
+	refreshed, err := model.GetUserById(user.Id, false)
+	if err != nil {
+		failIdentityPasskeyLogin(row, "无法读取 Router 账户信息")
+		identityPasskeyLoginError(c, "无法读取 Router 账户信息")
+		return
+	}
+	user = refreshed
 	if err := model.DB.Model(row).Updates(map[string]any{"status": model.IdentityPasskeyLoginSessionStatusComplete, "user_id": user.Id, "code": "", "code_verifier": ""}).Error; err != nil {
 		identityPasskeyLoginError(c, "无法完成登录")
 		return
@@ -466,6 +473,7 @@ func completeIdentityPasskeyUserResponse(c *gin.Context, user *model.User) {
 			"user": gin.H{
 				"id":                  user.Id,
 				"username":            user.Username,
+				"email":               user.Email,
 				"display_name":        user.DisplayName,
 				"avatar_url":          user.AvatarURL,
 				"role":                model.ExposedRole(user),
