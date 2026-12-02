@@ -6,11 +6,11 @@ import (
 	"github.com/yeying-community/router/internal/admin/model"
 )
 
-func TestShouldAutoRefreshChannelBillingSkipsInsufficientBalanceAutoDisabled(t *testing.T) {
+func TestShouldAutoRefreshChannelBillingIncludesAutoDisabledForReconciliation(t *testing.T) {
 	channel := &model.PlatformChannel{Id: "channel-1", Status: model.ChannelStatusAutoDisabled}
 
-	if shouldAutoRefreshChannelBilling(channel) {
-		t.Fatalf("insufficient-balance auto-disabled channel should not be auto-refreshed")
+	if !shouldAutoRefreshChannelBilling(channel) {
+		t.Fatalf("auto-disabled channel should be included in billing reconciliation")
 	}
 }
 
@@ -27,13 +27,6 @@ func TestShouldAutoRefreshChannelBillingSkipsManualDisabled(t *testing.T) {
 
 	if shouldAutoRefreshChannelBilling(channel) {
 		t.Fatalf("manually disabled channel should not be auto-refreshed")
-	}
-}
-
-func TestShouldAutoRefreshChannelBillingSkipsOtherAutoDisabled(t *testing.T) {
-	channel := &model.PlatformChannel{Id: "channel-1", Status: model.ChannelStatusAutoDisabled}
-	if shouldAutoRefreshChannelBilling(channel) {
-		t.Fatalf("non-insufficient-balance auto-disabled channel should not be auto-refreshed")
 	}
 }
 

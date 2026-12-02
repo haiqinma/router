@@ -13,29 +13,28 @@ func ReturnPreConsumedQuota(ctx context.Context, preConsumedQuota int64, tokenId
 	if preConsumedQuota == 0 {
 		return
 	}
-	go func(ctx context.Context) {
-		if strings.TrimSpace(tokenId) != "" {
-			var err error
-			if chargeUserBalance {
-				err = model.PostConsumeTokenQuota(tokenId, -preConsumedQuota)
-			} else {
-				err = model.PostConsumeTokenRemainQuota(tokenId, -preConsumedQuota)
-			}
-			if err != nil {
-				logger.Errorf(ctx, "billing rollback failed code=return_pre_consumed_quota_failed user_id=%s token_id=%s charge_user_balance=%t rollback_quota=%d err=%q", strings.TrimSpace(userId), strings.TrimSpace(tokenId), chargeUserBalance, preConsumedQuota, err.Error())
-			}
-			if chargeUserBalance {
-				_ = model.CacheUpdateUserQuota(ctx, userId)
-				_ = model.CacheUpdateUserQuotaForGroup(ctx, userId, groupID)
-			}
-			return
+	// Restore the reservation before another candidate checks the same balance.
+	if strings.TrimSpace(tokenId) != "" {
+		var err error
+		if chargeUserBalance {
+			err = model.PostConsumeTokenQuota(tokenId, -preConsumedQuota)
+		} else {
+			err = model.PostConsumeTokenRemainQuota(tokenId, -preConsumedQuota)
 		}
-		if !chargeUserBalance {
-			return
+		if err != nil {
+			logger.Errorf(ctx, "billing rollback failed code=return_pre_consumed_quota_failed user_id=%s token_id=%s charge_user_balance=%t rollback_quota=%d err=%q", strings.TrimSpace(userId), strings.TrimSpace(tokenId), chargeUserBalance, preConsumedQuota, err.Error())
 		}
-		_ = model.CacheUpdateUserQuota(ctx, userId)
-		_ = model.CacheUpdateUserQuotaForGroup(ctx, userId, groupID)
-	}(ctx)
+		if chargeUserBalance {
+			_ = model.CacheUpdateUserQuota(ctx, userId)
+			_ = model.CacheUpdateUserQuotaForGroup(ctx, userId, groupID)
+		}
+		return
+	}
+	if !chargeUserBalance {
+		return
+	}
+	_ = model.CacheUpdateUserQuota(ctx, userId)
+	_ = model.CacheUpdateUserQuotaForGroup(ctx, userId, groupID)
 }
 
 type LogRouteObserver func(entry *model.Log)

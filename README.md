@@ -106,19 +106,21 @@ curl http://localhost:3011/api/v1/public/status
 8. `ucan.aud`：公网部署或域名/端口非默认值时建议显式配置。
 9. `ucan.trusted_issuer_dids`：使用 Node 中心化 TOTP/UCAN 登录时必须配置 Node 当前 issuer DID。
 10. `bootstrap.root_wallet_address`：按需配置系统级用户管理钱包地址。
-11. `identity.trust_dir`：Node 信任包目录，默认 `/data/node`；插件钱包身份登录用它本地校验钱包身份 presentation 和 JWT-VC 凭证，不实时调用 Node。
-12. `identity.node_url`、`identity.app_id`：仅用于无钱包插件时的钱包身份授权码登录。`identity.callback_url` 可选，用于 Router 对外回调地址与 `server.public_url` 不同时。留空时使用 `/api/v1/public/oauth/identity/callback`。该回调地址必须与 Node 应用的 `redirectUris` 精确一致。契约不使用 Passport assertion 或 `subjectId`。
+11. `identity.node_url`：固定的 Node origin，用于无插件授权码登录，以及发现 JWT-VC issuer metadata/JWKS、查询凭证状态。生产必须使用 HTTPS；metadata/JWKS 缓存 5 分钟，凭证状态按 Node 的 `nextUpdateAt` 缓存，上限 5 分钟。Node 暂时不可用时只使用时限内的缓存，无需本地 trust 目录或 manifest 签名密钥。
+12. `identity.app_id` 和可选的 `identity.callback_url`：仅用于无钱包插件时的钱包身份授权码登录。回调地址留空时使用 `/api/v1/public/oauth/identity/callback`，且必须与 Node 应用的 `redirectUris` 精确一致。契约不使用 Passport assertion 或 `subjectId`。
 
 ## 文档入口
 
 1. [文档索引](./docs/README.md)
-2. [系统概览](./docs/系统总览/系统概览.md)
-3. [部署手册](./docs/部署运维/部署手册.md)
-4. [钱包身份登录方案](./docs/身份登录/钱包身份登录方案.md)
-5. [模型路由架构](./docs/模型路由/模型路由架构.md)
-6. [计费架构](./docs/商业计费/计费架构.md)
-7. [问题排查](./docs/部署运维/问题排查.md)
-8. [OpenAPI](./docs/接口契约/router.openapi.yaml)
+2. [核心概念](./docs/architecture/核心概念.md)
+3. [系统架构](./docs/architecture/系统架构.md)
+4. [数据结构](./docs/architecture/数据结构.md)
+5. [部署手册](./docs/operations/部署手册.md)
+6. [钱包身份登录方案](./docs/identity/钱包身份登录方案.md)
+7. [模型路由方案](./docs/business/模型路由/模型路由方案.md)
+8. [计费架构](./docs/business/商业计费/计费架构.md)
+9. [问题排查](./docs/operations/问题排查.md)
+10. [OpenAPI](./docs/openapi/router.openapi.yaml)
 
 ## 验证
 

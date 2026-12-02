@@ -43,7 +43,7 @@ type ChannelModel struct {
 	Currency       string   `json:"currency,omitempty" gorm:"type:varchar(16);default:''"`
 	// TargetMargin overrides the global pricing target margin (0..0.95) for this
 	// channel+model. Nil falls back to the operator-configured global policy. See
-	// docs/商业计费/成本与盈利核算标准.md §5 — per-model granularity for the
+	// docs/business/商业计费/成本与盈利核算标准.md §5 — per-model granularity for the
 	// pricing closed loop.
 	TargetMargin         *float64                            `json:"target_margin,omitempty" gorm:"type:double precision"`
 	PriceComponents      []ProviderModelPriceComponentDetail `json:"price_components,omitempty" gorm:"-"`

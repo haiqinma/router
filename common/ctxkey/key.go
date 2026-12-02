@@ -43,6 +43,11 @@ const (
 	ProviderRoutingPolicy       = "provider_routing_policy"
 	PersonalChannelID           = "personal_provider_id"
 	PersonalChannelName         = "personal_provider_name"
+	TokenGroupOrder             = "token_group_order"
+	FailoverDisabled            = "token_failover_disabled"
+	OrderedGroupRouting         = "ordered_group_routing"
+	RemainingRouteGroups        = "remaining_route_groups"
+	RouteGroupSwitches          = "route_group_switches"
 	PersonalRoutePolicy         = "personal_route_policy"
 	CommunityOfferID            = "community_offer_id"
 )

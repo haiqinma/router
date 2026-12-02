@@ -21,6 +21,7 @@ import (
 
 	"github.com/yeying-community/router/common/client"
 	"github.com/yeying-community/router/common/config"
+	"github.com/yeying-community/router/common/logger"
 	"github.com/yeying-community/router/internal/admin/model"
 	"github.com/yeying-community/router/internal/admin/monitor"
 	channelsvc "github.com/yeying-community/router/internal/admin/service/channel"
@@ -132,10 +133,13 @@ func persistChannelModelTests(channelID string, taskID string, results []model.C
 	// Health probes are observational signals. They must not change endpoint
 	// configuration or runtime routing capabilities used by manual tests.
 	isHealthProbe := false
+	isInsufficientBalanceRecoveryProbe := false
 	for _, item := range results {
 		if strings.TrimSpace(item.Source) == "automatic_probe" {
 			isHealthProbe = true
-			break
+		}
+		if strings.TrimSpace(item.Source) == "channel_recovery" {
+			isInsufficientBalanceRecoveryProbe = true
 		}
 	}
 	if isHealthProbe {
@@ -147,6 +151,9 @@ func persistChannelModelTests(channelID string, taskID string, results []model.C
 	shouldRestoreChannel, err := shouldRestoreInsufficientBalanceChannelAfterSuccessfulTests(normalizedChannelID, results)
 	if err != nil {
 		return err
+	}
+	if isInsufficientBalanceRecoveryProbe && !shouldRestoreChannel {
+		_ = model.RecordInsufficientBalanceProbeResult(normalizedChannelID, "failed")
 	}
 	err = model.DB.Transaction(func(tx *gorm.DB) error {
 		if _, err := model.AppendChannelTestsForModelsWithDB(tx, normalizedChannelID, targetModels, results); err != nil {
@@ -176,14 +183,21 @@ func persistChannelModelTests(channelID string, taskID string, results []model.C
 		return err
 	}
 	if shouldRestoreChannel {
-		channelRow, err := channelsvc.GetByID(normalizedChannelID)
+		restored, err := model.RestoreInsufficientBalanceChannelIfAutoDisabled(normalizedChannelID)
 		if err != nil {
 			return err
 		}
-		if err := model.RecordInsufficientBalanceChannelCircuitBreakerRecovered(normalizedChannelID); err != nil {
-			return err
+		if restored {
+			channelRow, err := channelsvc.GetByID(normalizedChannelID)
+			if err != nil {
+				return err
+			}
+			if err := channelRow.UpdateGroupModelChannels(); err != nil {
+				return err
+			}
+			logger.SysLog(fmt.Sprintf("channel #%s recovered after insufficient-balance probe", normalizedChannelID))
+			monitor.NotifyRootUser("渠道已通过欠费恢复探测", fmt.Sprintf("渠道 %s（%s）通过最近失败端点的探测，已恢复启用。", channelRow.DisplayName(), normalizedChannelID))
 		}
-		return monitor.EnableChannel(normalizedChannelID, channelRow.DisplayName())
 	}
 	return nil
 }
@@ -191,9 +205,6 @@ func persistChannelModelTests(channelID string, taskID string, results []model.C
 func shouldRestoreInsufficientBalanceChannelAfterSuccessfulTests(channelID string, results []model.ChannelTest) (bool, error) {
 	normalizedChannelID := strings.TrimSpace(channelID)
 	if normalizedChannelID == "" {
-		return false, nil
-	}
-	if !hasSuccessfulChannelModelTest(results) {
 		return false, nil
 	}
 	channelRow, err := channelsvc.GetByID(normalizedChannelID)
@@ -213,7 +224,36 @@ func shouldRestoreInsufficientBalanceChannelAfterSuccessfulTests(channelID strin
 		}
 		return false, err
 	}
-	return model.IsInsufficientBalanceCircuitBreakerState(state), nil
+	if !model.IsInsufficientBalanceCircuitBreakerState(state) {
+		return false, nil
+	}
+	return hasSuccessfulChannelRecoveryTargetTest(results, state), nil
+}
+
+func hasSuccessfulChannelRecoveryTargetTest(results []model.ChannelTest, state model.ChannelCircuitBreakerState) bool {
+	modelName := strings.TrimSpace(state.FailureModel)
+	upstreamModel := strings.TrimSpace(state.FailureUpstreamModel)
+	endpoint := model.NormalizeRequestedChannelModelEndpoint(state.FailureEndpoint)
+	if (modelName == "" && upstreamModel == "") || endpoint == "" {
+		return false
+	}
+	for _, result := range model.NormalizeChannelTestRows(results) {
+		if strings.TrimSpace(result.Source) != "channel_recovery" ||
+			model.NormalizeRequestedChannelModelEndpoint(result.Endpoint) != endpoint {
+			continue
+		}
+		resultModel := strings.TrimSpace(result.Model)
+		resultUpstreamModel := strings.TrimSpace(result.UpstreamModel)
+		matchesModel := modelName != "" && (resultModel == modelName || resultUpstreamModel == modelName)
+		matchesUpstreamModel := upstreamModel != "" && (resultModel == upstreamModel || resultUpstreamModel == upstreamModel)
+		if !matchesModel && !matchesUpstreamModel {
+			continue
+		}
+		if result.Supported && model.NormalizeChannelTestStatus(result.Status) == model.ChannelTestStatusSupported {
+			return true
+		}
+	}
+	return false
 }
 
 func hasSuccessfulChannelModelTest(results []model.ChannelTest) bool {

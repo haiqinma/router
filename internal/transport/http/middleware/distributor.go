@@ -19,6 +19,7 @@ import (
 	"github.com/yeying-community/router/common/logger"
 	"github.com/yeying-community/router/internal/admin/model"
 	relaychannel "github.com/yeying-community/router/internal/relay/channel"
+	"github.com/yeying-community/router/internal/relay/relaymode"
 	"github.com/yeying-community/router/internal/relay/responsestate"
 	"github.com/yeying-community/router/internal/relay/routeobs"
 	"github.com/yeying-community/router/internal/relay/routing"
@@ -274,9 +275,90 @@ func responseItemIDsFromContext(c *gin.Context) []string {
 	return ids
 }
 
-// SelectEntitlementChannelForRequest selects a community channel from the
-// user's package and balance entitlements. It is also used by relay retry when
-// a personal-first request needs to fall back after its private upstream fails.
+// A saved order ranks groups, while current entitlements determine membership.
+func orderEntitlementSources(sources []model.UserEntitlementSource, order []string) []model.UserEntitlementSource {
+	ranks := make(map[string]int, len(order))
+	for i, id := range order {
+		ranks[id] = i + 1
+	}
+	sorted := append([]model.UserEntitlementSource(nil), sources...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		a, b := sorted[i], sorted[j]
+		left, right := ranks[a.GroupID], ranks[b.GroupID]
+		if left != right {
+			return left != 0 && (right == 0 || left < right)
+		}
+		if a.Priority != b.Priority {
+			return a.Priority < b.Priority
+		}
+		if a.GroupName != b.GroupName {
+			return a.GroupName < b.GroupName
+		}
+		return a.GroupID < b.GroupID
+	})
+	seen := make(map[string]bool, len(sorted))
+	unique := sorted[:0]
+	for _, source := range sorted {
+		if !seen[source.GroupID] {
+			seen[source.GroupID] = true
+			unique = append(unique, source)
+		}
+	}
+	return unique
+}
+
+// Recheck the remaining groups against live entitlements before entering them.
+// Keep the initial group and channel on the context until a candidate is selected.
+func NextEntitlementGroupChannel(c *gin.Context, requestModel string, allowed func(*model.ChannelCandidate) bool) (*model.ChannelCandidate, error) {
+	remaining := c.GetStringSlice(ctxkey.RemainingRouteGroups)
+	if len(remaining) == 0 {
+		return nil, nil
+	}
+	payload, err := model.BuildUserEntitlementModels(c.Request.Context(), c.GetString(ctxkey.Id))
+	if err != nil {
+		return nil, err
+	}
+	byGroup := make(map[string]model.UserEntitlementSource)
+	for _, s := range payload.ByModel[requestModel] {
+		if previous, ok := byGroup[s.GroupID]; !ok || previous.Priority > s.Priority {
+			byGroup[s.GroupID] = s
+		}
+	}
+	policyValue, _ := c.Get(ctxkey.ProviderRoutingPolicy)
+	policy, _ := policyValue.(routing.ProviderRoutingPolicy)
+	for index, groupID := range remaining {
+		source, ok := byGroup[groupID]
+		if !ok {
+			continue
+		}
+		candidates, _, err := model.CacheListSatisfiedChannelsForRequestWithStats(groupID, requestModel, c.Request.URL.Path)
+		if errors.Is(err, model.ErrNoChannelCandidate) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		candidates, _ = applyProviderRoutingPolicy(candidates, requestModel, policy)
+		eligible := make([]*model.ChannelCandidate, 0, len(candidates))
+		for _, candidate := range candidates {
+			if allowed(candidate) {
+				eligible = append(eligible, candidate)
+			}
+		}
+		if channel := pickChannelByPolicy(eligible, policy); channel != nil {
+			c.Set(ctxkey.RemainingRouteGroups, remaining[index+1:])
+			c.Set(ctxkey.Group, groupID)
+			c.Set(ctxkey.EntitlementSourceType, source.SourceType)
+			c.Set(ctxkey.EntitlementSourceId, source.SourceID)
+			c.Set(ctxkey.EntitlementSourceName, source.SourceName)
+			c.Set(ctxkey.RouteGroupSwitches, c.GetInt(ctxkey.RouteGroupSwitches)+1)
+			return channel, nil
+		}
+	}
+	c.Set(ctxkey.RemainingRouteGroups, []string(nil))
+	return nil, nil
+}
+
 func SelectEntitlementChannelForRequest(ctx context.Context, c *gin.Context, userID string, initialGroup string, initialSource *model.UserEntitlementSource, requestModel string) (*model.ChannelCandidate, string, *model.UserEntitlementSource, error) {
 	requestPath := c.Request.URL.Path
 	if responseStateConflict(c) {
@@ -288,41 +370,38 @@ func SelectEntitlementChannelForRequest(ctx context.Context, c *gin.Context, use
 	if pinnedChannel, ok := selectPinnedResponsesChannel(c, userID, initialGroup, requestModel, requestPath); ok {
 		return pinnedChannel, initialGroup, initialSource, nil
 	}
-	type candidateSource struct {
-		groupID string
-		source  *model.UserEntitlementSource
+	candidateSources := []model.UserEntitlementSource{{GroupID: initialGroup}}
+	if initialSource != nil {
+		candidateSources[0] = *initialSource
 	}
-	candidateSources := []candidateSource{{groupID: initialGroup, source: initialSource}}
 	if strings.TrimSpace(requestModel) != "" {
-		if payload, err := model.BuildUserEntitlementModels(ctx, userID); err == nil {
-			candidateSources = candidateSources[:0]
-			for _, source := range payload.ByModel[strings.TrimSpace(requestModel)] {
-				next := source
-				candidateSources = append(candidateSources, candidateSource{
-					groupID: strings.TrimSpace(source.GroupID),
-					source:  &next,
-				})
-			}
-		} else {
-			logger.RelayWarnf(ctx, "DISTRIBUTE entitlement source reload failed user_id=%s model=%s endpoint=%s error=%q", userID, requestModel, requestPath, err.Error())
+		payload, err := model.BuildUserEntitlementModels(ctx, userID)
+		if err != nil {
+			return nil, "", nil, err
 		}
+		candidateSources = payload.ByModel[strings.TrimSpace(requestModel)]
 	}
-	if len(candidateSources) == 0 {
-		candidateSources = append(candidateSources, candidateSource{groupID: initialGroup, source: initialSource})
+	ordered := c.GetBool(ctxkey.OrderedGroupRouting)
+	if ordered {
+		candidateSources = orderEntitlementSources(candidateSources, c.GetStringSlice(ctxkey.TokenGroupOrder))
 	}
 	var lastStats model.ChannelCandidateStats
 	var lastErr error
-	for _, candidate := range candidateSources {
-		groupID := strings.TrimSpace(candidate.groupID)
+	for index := range candidateSources {
+		source := &candidateSources[index]
+		groupID := strings.TrimSpace(source.GroupID)
 		if groupID == "" {
 			continue
 		}
 		if pinnedChannel, ok := selectPinnedResponsesChannel(c, userID, groupID, requestModel, requestPath); ok {
-			return pinnedChannel, groupID, candidate.source, nil
+			return pinnedChannel, groupID, source, nil
 		}
 		candidates, stats, err := model.CacheListSatisfiedChannelsForRequestWithStats(groupID, requestModel, requestPath)
 		lastStats = stats
 		if err != nil {
+			if !errors.Is(err, model.ErrNoChannelCandidate) {
+				return nil, "", nil, err
+			}
 			lastErr = err
 			logger.RelayWarnf(ctx, "DISTRIBUTE decision=skip reason=list_candidates_failed user_id=%s group=%s model=%s endpoint=%s listed_candidates=%d endpoint_filtered_candidates=%d error=%q", userID, groupID, requestModel, requestPath, stats.ListedCount, stats.EndpointFilteredCount, err.Error())
 			continue
@@ -330,6 +409,14 @@ func SelectEntitlementChannelForRequest(ctx context.Context, c *gin.Context, use
 		policyValue, _ := c.Get(ctxkey.ProviderRoutingPolicy)
 		policy, policyOK := policyValue.(routing.ProviderRoutingPolicy)
 		policyFiltered := []model.ChannelCandidateFilter(nil)
+		if id := c.GetString(ctxkey.SpecificChannelId); id != "" {
+			for _, candidate := range candidates {
+				if candidate.Id == id {
+					return candidate, groupID, source, nil
+				}
+			}
+			continue
+		}
 		if policyOK {
 			candidates, policyFiltered = applyProviderRoutingPolicy(candidates, requestModel, policy)
 			stats.FilteredCandidates = append(stats.FilteredCandidates, policyFiltered...)
@@ -339,8 +426,15 @@ func SelectEntitlementChannelForRequest(ctx context.Context, c *gin.Context, use
 			logger.RelayWarnf(ctx, "DISTRIBUTE decision=skip reason=no_available_channel user_id=%s group=%s model=%s endpoint=%s listed_candidates=%d endpoint_filtered_candidates=%d", userID, groupID, requestModel, requestPath, stats.ListedCount, stats.EndpointFilteredCount)
 			continue
 		}
+		if ordered {
+			remaining := make([]string, 0, len(candidateSources)-index-1)
+			for _, next := range candidateSources[index+1:] {
+				remaining = append(remaining, next.GroupID)
+			}
+			c.Set(ctxkey.RemainingRouteGroups, remaining)
+		}
 		recordRouteDecision(c, "automatic", groupID, requestModel, requestPath, candidates, stats.FilteredCandidates, channel, "priority_random")
-		return channel, groupID, candidate.source, nil
+		return channel, groupID, source, nil
 	}
 	message := fmt.Sprintf("当前权益下对于模型 %s 无可用渠道", requestModel)
 	if strings.TrimSpace(initialGroup) != "" {
@@ -434,6 +528,11 @@ func Distribute() func(c *gin.Context) {
 		} else {
 			c.Set(ctxkey.ProviderRoutingPolicy, policy)
 		}
+		mode := relaymode.GetByPath(c.Request.URL.Path)
+		switch mode {
+		case relaymode.ChatCompletions, relaymode.Completions, relaymode.Messages, relaymode.Embeddings, relaymode.Moderations, relaymode.Edits, relaymode.ImagesGenerations, relaymode.ImagesEdits, relaymode.AudioSpeech, relaymode.AudioTranscription, relaymode.AudioTranslation, relaymode.Responses:
+			c.Set(ctxkey.OrderedGroupRouting, !c.GetBool(ctxkey.ResponsesStatefulRequest))
+		}
 		userId := c.GetString(ctxkey.Id)
 		requestModel := c.GetString(ctxkey.RequestModel)
 		userGroup := ""
@@ -492,6 +591,17 @@ func Distribute() func(c *gin.Context) {
 				logger.RelayWarnf(ctx, "DISTRIBUTE decision=abort reason=specific_channel_disabled user_id=%s group=%s channel_id=%s channel_name=%s endpoint=%s", userId, userGroup, id, channel.DisplayName(), c.Request.URL.Path)
 				abortWithMessage(c, http.StatusForbidden, "该渠道已被禁用")
 				return
+			}
+			if c.GetBool(ctxkey.OrderedGroupRouting) {
+				channel, userGroup, entitlementSource, err = SelectEntitlementChannelForRequest(ctx, c, userId, userGroup, entitlementSource, requestModel)
+				if err != nil {
+					abortWithMessage(c, http.StatusServiceUnavailable, err.Error())
+					return
+				}
+				c.Set(ctxkey.Group, userGroup)
+				c.Set(ctxkey.EntitlementSourceType, entitlementSource.SourceType)
+				c.Set(ctxkey.EntitlementSourceId, entitlementSource.SourceID)
+				c.Set(ctxkey.EntitlementSourceName, entitlementSource.SourceName)
 			}
 			recordRouteDecision(c, "specific_channel", userGroup, requestModel, c.Request.URL.Path, []*model.ChannelCandidate{channel}, nil, channel, "explicit")
 		} else {
@@ -595,7 +705,10 @@ func Distribute() func(c *gin.Context) {
 					}
 				} else if channel, userGroup, entitlementSource, err = SelectEntitlementChannelForRequest(ctx, c, userId, userGroup, entitlementSource, requestModel); err != nil {
 					if personalPolicy == model.PersonalRoutePolicyCommunityFirst && personalSupported {
-						channel, err = selectPersonalChannel("personal_provider_fallback", "community_first_fallback")
+						personal, personalErr := selectPersonalChannel("personal_provider_fallback", "community_first_fallback")
+						if personalErr != nil || personal != nil {
+							channel, err = personal, personalErr
+						}
 					}
 					if err != nil {
 						statusCode := http.StatusServiceUnavailable

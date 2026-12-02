@@ -347,6 +347,8 @@ func resolveRuntimeChannelPriority(channel *ChannelCandidate, priority int64) in
 	return priority
 }
 
+var ErrNoChannelCandidate = errors.New("channel not found")
+
 func CacheListSatisfiedChannels(group string, model string) ([]*ChannelCandidate, error) {
 	if !config.MemoryCacheEnabled {
 		channels, err := ListSatisfiedChannels(group, model)
@@ -359,7 +361,7 @@ func CacheListSatisfiedChannels(group string, model string) ([]*ChannelCandidate
 	defer channelSyncLock.RUnlock()
 	channels := group2model2channels[group][model]
 	if len(channels) == 0 {
-		return nil, errors.New("channel not found")
+		return nil, ErrNoChannelCandidate
 	}
 	result := make([]*ChannelCandidate, 0, len(channels))
 	result = append(result, channels...)
@@ -379,6 +381,9 @@ type ChannelCandidateFilter struct {
 
 func CacheListSatisfiedChannelsForRequestWithStats(group string, model string, requestPath string) ([]*ChannelCandidate, ChannelCandidateStats, error) {
 	channels, managedErr := CacheListSatisfiedChannels(group, model)
+	if managedErr != nil && !errors.Is(managedErr, ErrNoChannelCandidate) {
+		return nil, ChannelCandidateStats{}, managedErr
+	}
 	if managedErr != nil {
 		channels = []*ChannelCandidate{}
 	}
@@ -410,7 +415,7 @@ func CacheListSatisfiedChannelsForRequestWithStats(group string, model string, r
 			eligible[strings.TrimSpace(channel.Id)] = struct{}{}
 		}
 	}
-	filteredCandidates := make([]ChannelCandidateFilter, 0, len(channels)-len(filtered))
+	filteredCandidates := make([]ChannelCandidateFilter, 0)
 	for _, channel := range channels {
 		if channel == nil {
 			continue
@@ -720,7 +725,7 @@ func CacheSelectRandomSatisfiedChannelExcluding(group string, model string, igno
 		}
 		channel, stats := SelectRandomSatisfiedChannelWithStats(channels, ignoreFirstPriority, excludedChannelIDs)
 		if channel == nil {
-			return nil, stats, errors.New("channel not found")
+			return nil, stats, ErrNoChannelCandidate
 		}
 		return channel, stats, nil
 	}
@@ -728,11 +733,11 @@ func CacheSelectRandomSatisfiedChannelExcluding(group string, model string, igno
 	defer channelSyncLock.RUnlock()
 	channels := group2model2channels[group][model]
 	if len(channels) == 0 {
-		return nil, SatisfiedChannelSelectionStats{}, errors.New("channel not found")
+		return nil, SatisfiedChannelSelectionStats{}, ErrNoChannelCandidate
 	}
 	channel, stats := SelectRandomSatisfiedChannelWithStats(channels, ignoreFirstPriority, excludedChannelIDs)
 	if channel == nil {
-		return nil, stats, errors.New("channel not found")
+		return nil, stats, ErrNoChannelCandidate
 	}
 	return channel, stats, nil
 }
@@ -744,7 +749,7 @@ func CacheSelectRandomSatisfiedChannelForRequestExcluding(group string, model st
 	}
 	channel, stats := SelectRandomSatisfiedChannelWithStats(channels, ignoreFirstPriority, excludedChannelIDs)
 	if channel == nil {
-		return nil, stats, errors.New("channel not found")
+		return nil, stats, ErrNoChannelCandidate
 	}
 	return channel, stats, nil
 }

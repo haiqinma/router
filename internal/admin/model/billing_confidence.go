@@ -1,7 +1,7 @@
 package model
 
 // Billing confidence semantics — the single source of truth for "how trustworthy
-// is this cost?" See docs/商业计费/成本与盈利核算标准.md §4.
+// is this cost?" See docs/business/商业计费/成本与盈利核算标准.md §4.
 //
 // The procurement/billing layer historically graded trust with several overlapping
 // enums (cost_source, cost_status, readiness, attribution status, settlement truth

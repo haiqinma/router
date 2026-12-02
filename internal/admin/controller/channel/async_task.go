@@ -345,6 +345,11 @@ func scheduleChannelModelVerification(channelID string, modelID string, endpoint
 			context.Background(), channelID, source, normalizedModelID, []string{normalizedModelID},
 			[]channelModelTestTargetItem{{Model: normalizedModelID, Endpoint: normalizedEndpoint}}, "", "", "",
 		); err != nil {
+			if strings.TrimSpace(source) == "channel_recovery" {
+				if recordErr := model.RecordInsufficientBalanceProbeResult(channelID, "failed"); recordErr != nil {
+					logger.SysError(fmt.Sprintf("failed to record channel recovery probe failure: channel=%s model=%s endpoint=%s error=%s", channelID, normalizedModelID, normalizedEndpoint, recordErr.Error()))
+				}
+			}
 			logger.SysError(fmt.Sprintf("channel model verification failed: channel=%s model=%s endpoint=%s source=%s error=%s", channelID, normalizedModelID, normalizedEndpoint, source, err.Error()))
 		}
 	}()
@@ -353,6 +358,16 @@ func scheduleChannelModelVerification(channelID string, modelID string, endpoint
 
 func EnqueueChannelModelEndpointRecoveryTest(channelID string, modelID string, endpoint string, traceID string) (bool, error) {
 	return scheduleChannelModelVerification(channelID, modelID, endpoint, "runtime")
+}
+
+func EnqueueInsufficientBalanceChannelRecoveryTestForTarget(channelID string, modelID string, endpoint string) (bool, error) {
+	normalizedChannelID := strings.TrimSpace(channelID)
+	normalizedModelID := strings.TrimSpace(modelID)
+	normalizedEndpoint := model.NormalizeRequestedChannelModelEndpoint(endpoint)
+	if normalizedChannelID == "" || normalizedModelID == "" || normalizedEndpoint == "" {
+		return false, nil
+	}
+	return scheduleChannelModelVerification(normalizedChannelID, normalizedModelID, normalizedEndpoint, "channel_recovery")
 }
 
 func enqueueInsufficientBalanceRecoveryTest(channelRow *model.PlatformChannel, traceID string) (bool, error) {
@@ -373,20 +388,28 @@ func enqueueInsufficientBalanceRecoveryTest(channelRow *model.PlatformChannel, t
 		logInsufficientBalanceRecoveryProbe("skip_channel_status", channelID, "", "channel is no longer auto disabled", fmt.Sprintf("status=%d", fullChannelRow.Status))
 		return false, nil
 	}
-	targetRows := resolveChannelTestTargetModels(fullChannelRow, channelModelTestModeSingle, "", nil)
-	if len(targetRows) == 0 {
-		logInsufficientBalanceRecoveryProbe("skip_no_test_target", channelID, "", "no selected testable channel model", fmt.Sprintf("channel_models=%d selected_models=%d test_model=%s", len(fullChannelRow.ChannelModels), len(fullChannelRow.SelectedModelIDs()), strings.TrimSpace(fullChannelRow.TestModel)))
-		return false, nil
-	}
-	target := targetRows[0]
-	modelID := strings.TrimSpace(target.Model)
-	endpoint, err := resolveChannelModelTestEndpointForRow(target)
+	state, err := model.GetChannelCircuitBreakerState(channelID)
 	if err != nil {
-		logInsufficientBalanceRecoveryProbe("skip_invalid_endpoint", channelID, modelID, err.Error(), "")
 		return false, err
 	}
+	modelID := strings.TrimSpace(state.FailureModel)
+	endpoint := model.NormalizeRequestedChannelModelEndpoint(state.FailureEndpoint)
+	if modelID == "" || endpoint == "" {
+		targetRows := resolveChannelTestTargetModels(fullChannelRow, channelModelTestModeSingle, "", nil)
+		if len(targetRows) == 0 {
+			logInsufficientBalanceRecoveryProbe("skip_no_test_target", channelID, "", "no recorded recovery target", fmt.Sprintf("channel_models=%d selected_models=%d test_model=%s", len(fullChannelRow.ChannelModels), len(fullChannelRow.SelectedModelIDs()), strings.TrimSpace(fullChannelRow.TestModel)))
+			return false, nil
+		}
+		modelID = strings.TrimSpace(targetRows[0].Model)
+		endpoint, err = resolveChannelModelTestEndpointForRow(targetRows[0])
+		if err != nil {
+			logInsufficientBalanceRecoveryProbe("skip_invalid_endpoint", channelID, modelID, err.Error(), "")
+			return false, err
+		}
+		logInsufficientBalanceRecoveryProbe("legacy_recovery_target", channelID, modelID, "missing recorded failure target", fmt.Sprintf("endpoint=%s", endpoint))
+	}
 	logInsufficientBalanceRecoveryProbe("create_test_task", channelID, modelID, "", fmt.Sprintf("endpoint=%s", endpoint))
-	created, err := scheduleChannelModelVerification(channelID, modelID, endpoint, "channel_recovery")
+	created, err := EnqueueInsufficientBalanceChannelRecoveryTestForTarget(channelID, modelID, endpoint)
 	if err != nil {
 		logInsufficientBalanceRecoveryProbe("create_test_task_failed", channelID, modelID, err.Error(), fmt.Sprintf("endpoint=%s", endpoint))
 		return false, err

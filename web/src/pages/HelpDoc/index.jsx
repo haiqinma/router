@@ -1,13 +1,13 @@
 import React, { useMemo, useRef } from 'react';
 import { marked } from 'marked';
 import { useTranslation } from 'react-i18next';
-import clientGuideMarkdown from '../../../../docs/客户端/README.md?raw';
+import clientGuideMarkdown from '../../../../docs/clients/README.md?raw';
 import { AppFilterHeader } from '../../router-ui';
 import useCopyableCodeBlocks from './useCopyableCodeBlocks';
 import './HelpDoc.css';
 
 const API_BASE = typeof window !== 'undefined' ? window.location.origin : '';
-const clientGuideImages = import.meta.glob('../../../../docs/客户端/images/*', {
+const clientGuideImages = import.meta.glob('../../../../docs/clients/images/*', {
   eager: true,
   query: '?url',
   import: 'default',
@@ -22,7 +22,7 @@ function buildClientGuide(markdown) {
   };
   renderer.image = (href, imageTitle, text) => {
     const relativePath = decodeURIComponent(href).replace(/^\.\//, '');
-    const imageUrl = clientGuideImages[`../../../../docs/客户端/${relativePath}`];
+    const imageUrl = clientGuideImages[`../../../../docs/clients/${relativePath}`];
     if (!imageUrl) return false;
     const titleAttribute = imageTitle ? ` title="${imageTitle}"` : '';
     return `<img src="${imageUrl}" alt="${text}"${titleAttribute}>`;

@@ -10,6 +10,7 @@ import (
 )
 
 type FallbackAttempt struct {
+	GroupID     string `json:"group_id,omitempty"`
 	Attempt     int    `json:"attempt"`
 	ChannelID   string `json:"channel_id"`
 	ChannelName string `json:"channel_name,omitempty"`

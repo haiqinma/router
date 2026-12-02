@@ -108,24 +108,38 @@ type UserModelStatusPoint = healthtrend.Point
 const userModelStatusFreshnessSeconds int64 = 2 * 60 * 60
 
 type UserModelStatusItem struct {
-	Model               string                 `json:"model"`
-	Provider            string                 `json:"provider"`
-	Tags                []string               `json:"tags"`
-	SupportedEndpoints  []string               `json:"supported_endpoints"`
-	Status              string                 `json:"status"`
-	HealthLevel         string                 `json:"health_level"`
-	HealthScore         int                    `json:"health_score"`
-	HealthSource        string                 `json:"health_source"`
-	ChannelCount        int                    `json:"channel_count"`
-	ChannelIDs          []string               `json:"channel_ids"`
-	TestedChannelCount  int                    `json:"tested_channel_count"`
-	TestedEndpointCount int                    `json:"tested_endpoint_count"`
-	SupportedCount      int                    `json:"supported_count"`
-	UnsupportedCount    int                    `json:"unsupported_count"`
-	PassRate            float64                `json:"pass_rate"`
-	AvgLatencyMs        int64                  `json:"avg_latency_ms"`
-	LastSignalAt        int64                  `json:"last_signal_at"`
-	HealthPoints        []UserModelStatusPoint `json:"health_points"`
+	Model               string                  `json:"model"`
+	Provider            string                  `json:"provider"`
+	Tags                []string                `json:"tags"`
+	SupportedEndpoints  []string                `json:"supported_endpoints"`
+	LifecycleStatus     string                  `json:"lifecycle_status"`
+	AvailabilityStatus  string                  `json:"availability_status"`
+	HealthLevel         string                  `json:"health_level"`
+	HealthScore         int                     `json:"health_score"`
+	HealthSource        string                  `json:"health_source"`
+	ObservationState    string                  `json:"observation_state"`
+	ChannelCount        int                     `json:"channel_count"`
+	ChannelIDs          []string                `json:"channel_ids"`
+	TestedChannelCount  int                     `json:"tested_channel_count"`
+	TestedEndpointCount int                     `json:"tested_endpoint_count"`
+	SupportedCount      int                     `json:"supported_count"`
+	UnsupportedCount    int                     `json:"unsupported_count"`
+	PassRate            float64                 `json:"pass_rate"`
+	AvgLatencyMs        int64                   `json:"avg_latency_ms"`
+	LastSignalAt        int64                   `json:"last_signal_at"`
+	RuntimeFaultCount   int                     `json:"runtime_fault_count"`
+	RuntimeFaults       []UserModelRuntimeFault `json:"runtime_faults"`
+	HealthPoints        []UserModelStatusPoint  `json:"health_points"`
+}
+
+type UserModelRuntimeFault struct {
+	ChannelID  string `json:"channel_id"`
+	Scope      string `json:"scope"`
+	Model      string `json:"model,omitempty"`
+	Endpoint   string `json:"endpoint,omitempty"`
+	Reason     string `json:"reason"`
+	ReasonCode string `json:"reason_code,omitempty"`
+	DisabledAt int64  `json:"disabled_at"`
 }
 
 type UserModelStatusSummary struct {
@@ -230,10 +244,11 @@ func openRouterCapabilities(spec *model.ProviderModelSpecification) (*OpenRouter
 }
 
 type requestAvailableModels struct {
-	ModelNames          []string
-	PrimaryGroup        string
-	ProviderByModel     map[string]string
-	SourceGroupsByModel map[string][]string
+	ModelNames               []string
+	PrimaryGroup             string
+	ProviderByModel          map[string]string
+	SourceGroupsByModel      map[string][]string
+	PersonalEndpointsByModel map[string][]string
 }
 
 func ginRequestContext(c *gin.Context) context.Context {
@@ -244,14 +259,18 @@ func ginRequestContext(c *gin.Context) context.Context {
 }
 
 const (
-	userModelHealthLevelHealthy  = "healthy"
-	userModelHealthLevelWarning  = "warning"
-	userModelHealthLevelCritical = "critical"
-	userModelHealthLevelUnknown  = "unknown"
-	userModelStatusNormal        = "normal"
-	userModelStatusWarning       = "warning"
-	userModelStatusUnsupported   = "unsupported"
-	userModelStatusUnknown       = "unknown"
+	userModelHealthLevelHealthy        = "healthy"
+	userModelHealthLevelWarning        = "warning"
+	userModelHealthLevelCritical       = "critical"
+	userModelHealthLevelUnknown        = "unknown"
+	userModelAvailabilityAvailable     = "available"
+	userModelAvailabilityNoChannel     = "no_channel"
+	userModelAvailabilityNoEndpoint    = "no_endpoint"
+	userModelAvailabilityNotConfigured = "not_configured"
+	userModelObservationObserved       = "observed"
+	userModelObservationInsufficient   = "insufficient"
+	userModelObservationStale          = "stale"
+	userModelObservationNone           = "none"
 )
 
 var endpointSortOrder = map[string]int{
@@ -445,9 +464,10 @@ func buildEntitlementAvailableModels(payload model.UserEntitlementModelsPayload,
 		modelOrder = model.NormalizeChannelModelIDsPreserveOrder(requestedModels)
 	}
 	resolved := requestAvailableModels{
-		ModelNames:          []string{},
-		ProviderByModel:     make(map[string]string),
-		SourceGroupsByModel: make(map[string][]string),
+		ModelNames:               []string{},
+		ProviderByModel:          make(map[string]string),
+		SourceGroupsByModel:      make(map[string][]string),
+		PersonalEndpointsByModel: make(map[string][]string),
 	}
 	for _, modelName := range modelOrder {
 		item, ok := itemByModel[modelName]
@@ -470,11 +490,77 @@ func buildEntitlementAvailableModels(payload model.UserEntitlementModelsPayload,
 	return resolved
 }
 
+func personalProviderEndpoints(protocol string, modelName string) []string {
+	channel := model.PlatformChannel{Protocol: protocol}
+	channelModels := model.BuildDefaultChannelModelsWithProtocol(
+		[]string{modelName},
+		channel.GetChannelProtocol(),
+	)
+	if len(channelModels) == 0 {
+		return []string{}
+	}
+	return append([]string(nil), channelModels[0].Endpoints...)
+}
+
+func addPersonalChannelModels(
+	resolved requestAvailableModels,
+	connections []model.PersonalChannel,
+	requestedModels []string,
+) requestAvailableModels {
+	if resolved.ProviderByModel == nil {
+		resolved.ProviderByModel = make(map[string]string)
+	}
+	if resolved.SourceGroupsByModel == nil {
+		resolved.SourceGroupsByModel = make(map[string][]string)
+	}
+	if resolved.PersonalEndpointsByModel == nil {
+		resolved.PersonalEndpointsByModel = make(map[string][]string)
+	}
+
+	requested := make(map[string]struct{}, len(requestedModels))
+	for _, name := range model.NormalizeChannelModelIDsPreserveOrder(requestedModels) {
+		requested[name] = struct{}{}
+	}
+	seen := make(map[string]struct{}, len(resolved.ModelNames))
+	for _, name := range resolved.ModelNames {
+		seen[name] = struct{}{}
+	}
+
+	for _, connection := range connections {
+		if connection.Status != model.PersonalChannelStatusEnabled {
+			continue
+		}
+		provider := model.NormalizeGroupModelProviderValue(connection.Protocol)
+		if provider == "" {
+			continue
+		}
+		for _, name := range model.NormalizeChannelModelIDsPreserveOrder(connection.Models) {
+			if len(requested) > 0 {
+				if _, allowed := requested[name]; !allowed {
+					continue
+				}
+			}
+			if _, exists := seen[name]; !exists {
+				resolved.ModelNames = append(resolved.ModelNames, name)
+				seen[name] = struct{}{}
+			}
+			if _, exists := resolved.ProviderByModel[name]; !exists {
+				resolved.ProviderByModel[name] = provider
+			}
+			if len(resolved.SourceGroupsByModel[name]) == 0 && len(resolved.PersonalEndpointsByModel[name]) == 0 {
+				resolved.PersonalEndpointsByModel[name] = personalProviderEndpoints(connection.Protocol, name)
+			}
+		}
+	}
+	return resolved
+}
+
 func resolveRequestAvailableModels(c *gin.Context) (requestAvailableModels, error) {
 	resolved := requestAvailableModels{
-		ModelNames:          []string{},
-		ProviderByModel:     make(map[string]string),
-		SourceGroupsByModel: make(map[string][]string),
+		ModelNames:               []string{},
+		ProviderByModel:          make(map[string]string),
+		SourceGroupsByModel:      make(map[string][]string),
+		PersonalEndpointsByModel: make(map[string][]string),
 	}
 	userID := strings.TrimSpace(c.GetString(ctxkey.Id))
 	availableModelsRaw := strings.TrimSpace(c.GetString(ctxkey.AvailableModels))
@@ -490,14 +576,23 @@ func resolveRequestAvailableModels(c *gin.Context) (requestAvailableModels, erro
 	if err != nil {
 		return requestAvailableModels{}, err
 	}
-	return buildEntitlementAvailableModels(payload, requestedModels), nil
+	resolved = buildEntitlementAvailableModels(payload, requestedModels)
+	connections := []model.PersonalChannel{}
+	if model.DB != nil && model.DB.Migrator().HasTable(&model.PersonalChannel{}) {
+		connections, err = model.ListPersonalChannels(userID)
+		if err != nil {
+			return requestAvailableModels{}, err
+		}
+	}
+	return addPersonalChannelModels(resolved, connections, requestedModels), nil
 }
 
 func buildPublishedModelStatusAvailableModels(ctx context.Context) (requestAvailableModels, error) {
 	resolved := requestAvailableModels{
-		ModelNames:          []string{},
-		ProviderByModel:     make(map[string]string),
-		SourceGroupsByModel: make(map[string][]string),
+		ModelNames:               []string{},
+		ProviderByModel:          make(map[string]string),
+		SourceGroupsByModel:      make(map[string][]string),
+		PersonalEndpointsByModel: make(map[string][]string),
 	}
 	if model.DB == nil {
 		return resolved, nil
@@ -537,10 +632,6 @@ func buildPublishedModelStatusAvailableModels(ctx context.Context) (requestAvail
 		if _, ok := enabledGroups[groupID]; !ok {
 			continue
 		}
-		channels, err := loadSatisfiedChannelsFn(groupID, modelName)
-		if err != nil || len(channels) == 0 {
-			continue
-		}
 		if _, ok := seenModels[modelName]; !ok {
 			seenModels[modelName] = struct{}{}
 			resolved.ModelNames = append(resolved.ModelNames, modelName)
@@ -565,14 +656,199 @@ func buildPublishedModelStatusAvailableModels(ctx context.Context) (requestAvail
 }
 
 func loadRequestProviderMap(resolved requestAvailableModels) (map[string]string, error) {
-	if len(resolved.ProviderByModel) == 0 {
-		return loadGroupModelProvidersFn(resolved.PrimaryGroup, resolved.ModelNames)
-	}
 	providerByModel := make(map[string]string, len(resolved.ProviderByModel))
 	for modelName, provider := range resolved.ProviderByModel {
 		providerByModel[modelName] = provider
 	}
+	missingModels := make([]string, 0)
+	for _, modelName := range resolved.ModelNames {
+		if strings.TrimSpace(providerByModel[modelName]) == "" {
+			missingModels = append(missingModels, modelName)
+		}
+	}
+	if len(missingModels) > 0 {
+		groupProviders, err := loadGroupModelProvidersFn(resolved.PrimaryGroup, missingModels)
+		if err != nil {
+			return nil, err
+		}
+		for modelName, provider := range groupProviders {
+			if _, exists := providerByModel[modelName]; !exists {
+				providerByModel[modelName] = provider
+			}
+		}
+	}
 	return providerByModel, nil
+}
+
+func loadProviderModelLifecycleMap(providerByModel map[string]string, modelNames []string) (map[string]string, error) {
+	result := make(map[string]string, len(modelNames))
+	for _, modelName := range modelNames {
+		result[modelName] = model.ProviderModelStatusActive
+	}
+	if model.DB == nil || !model.DB.Migrator().HasTable(model.ProviderModelsTableName) {
+		return result, nil
+	}
+	providers := make([]string, 0)
+	seenProviders := make(map[string]struct{})
+	for _, modelName := range modelNames {
+		provider := model.NormalizeGroupModelProviderValue(providerByModel[modelName])
+		if provider == "" {
+			continue
+		}
+		if _, ok := seenProviders[provider]; ok {
+			continue
+		}
+		seenProviders[provider] = struct{}{}
+		providers = append(providers, provider)
+	}
+	statusByKey := make(map[string]string)
+	if len(providers) > 0 {
+		rows := make([]model.ProviderModel, 0)
+		if err := model.DB.Model(&model.ProviderModel{}).
+			Select("provider", "model", "status").
+			Where("provider IN ? AND model IN ? AND is_deleted = ?", providers, modelNames, false).
+			Find(&rows).Error; err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			key := model.NormalizeGroupModelProviderValue(row.Provider) + "::" + strings.TrimSpace(row.Model)
+			statusByKey[key] = strings.TrimSpace(row.Status)
+		}
+	}
+	for _, modelName := range modelNames {
+		provider := model.NormalizeGroupModelProviderValue(providerByModel[modelName])
+		status := statusByKey[provider+"::"+strings.TrimSpace(modelName)]
+		if status == "" {
+			status = model.ProviderModelStatusActive
+		}
+		result[modelName] = status
+	}
+	return result, nil
+}
+
+func loadUserModelRuntimeFaults(modelNames []string) (map[string][]UserModelRuntimeFault, error) {
+	result := make(map[string][]UserModelRuntimeFault)
+	if len(modelNames) == 0 || model.DB == nil {
+		return result, nil
+	}
+	if !model.DB.Migrator().HasTable(model.GroupModelChannelsTableName) {
+		return result, nil
+	}
+	enabledGroups := make(map[string]struct{})
+	groupRows := make([]model.GroupCatalog, 0)
+	if err := model.DB.Select("id").Where("enabled = ?", true).Find(&groupRows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range groupRows {
+		if groupID := strings.TrimSpace(row.Id); groupID != "" {
+			enabledGroups[groupID] = struct{}{}
+		}
+	}
+	routes := make([]model.GroupModelChannel, 0)
+	if err := model.DB.Where("model IN ?", modelNames).Find(&routes).Error; err != nil {
+		return nil, err
+	}
+	routesByChannel := make(map[string][]string)
+	channelIDs := make([]string, 0)
+	seenChannels := make(map[string]struct{})
+	for _, route := range routes {
+		groupID := strings.TrimSpace(route.Group)
+		channelID := strings.TrimSpace(route.ChannelId)
+		modelName := strings.TrimSpace(route.Model)
+		if modelName == "" || channelID == "" {
+			continue
+		}
+		if _, ok := enabledGroups[groupID]; !ok {
+			continue
+		}
+		routesByChannel[channelID] = append(routesByChannel[channelID], modelName)
+		if _, ok := seenChannels[channelID]; !ok {
+			seenChannels[channelID] = struct{}{}
+			channelIDs = append(channelIDs, channelID)
+		}
+	}
+	if len(channelIDs) == 0 {
+		return result, nil
+	}
+	states := []model.ChannelCircuitBreakerState{}
+	var err error
+	if model.DB.Migrator().HasTable((model.ChannelCircuitBreakerState{}).TableName()) {
+		states, err = model.ListChannelCircuitBreakerStatesByChannelIDsWithDB(model.DB, channelIDs)
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, state := range states {
+		if state.State != model.ChannelCircuitBreakerStateCanceled && state.State != model.ChannelCircuitBreakerStateOpen {
+			continue
+		}
+		reason := strings.TrimSpace(state.Reason)
+		if reason == "" {
+			reason = strings.TrimSpace(state.ReasonCode)
+		}
+		for _, modelName := range routesByChannel[strings.TrimSpace(state.ChannelId)] {
+			result[modelName] = appendRuntimeFault(result[modelName], UserModelRuntimeFault{
+				ChannelID:  strings.TrimSpace(state.ChannelId),
+				Scope:      "channel",
+				Reason:     reason,
+				ReasonCode: strings.TrimSpace(state.ReasonCode),
+				DisabledAt: state.DisabledAt,
+			})
+		}
+	}
+	disabledModels := []model.ChannelModel{}
+	if model.DB.Migrator().HasTable((model.ChannelModel{}).TableName()) {
+		err = model.DB.Where("disabled_at > 0 AND channel_id IN ? AND model IN ?", channelIDs, modelNames).
+			Order("disabled_at desc, updated_at desc").Find(&disabledModels).Error
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range disabledModels {
+		if strings.TrimSpace(row.DisabledBy) != "runtime" {
+			continue
+		}
+		result[row.Model] = appendRuntimeFault(result[row.Model], UserModelRuntimeFault{
+			ChannelID:  strings.TrimSpace(row.ChannelId),
+			Scope:      "model",
+			Model:      strings.TrimSpace(row.Model),
+			Reason:     strings.TrimSpace(row.DisabledReason),
+			DisabledAt: row.DisabledAt,
+		})
+	}
+	disabledEndpoints := []model.ChannelModelEndpoint{}
+	if model.DB.Migrator().HasTable((model.ChannelModelEndpoint{}).TableName()) {
+		err = model.DB.Where("enabled = ? AND disabled_at > 0 AND channel_id IN ? AND model IN ?", false, channelIDs, modelNames).
+			Order("disabled_at desc, updated_at desc").Find(&disabledEndpoints).Error
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range disabledEndpoints {
+		if strings.TrimSpace(row.DisabledBy) != "runtime" {
+			continue
+		}
+		result[row.Model] = appendRuntimeFault(result[row.Model], UserModelRuntimeFault{
+			ChannelID:  strings.TrimSpace(row.ChannelId),
+			Scope:      "endpoint",
+			Model:      strings.TrimSpace(row.Model),
+			Endpoint:   model.NormalizeRequestedChannelModelEndpoint(row.Endpoint),
+			Reason:     strings.TrimSpace(row.DisabledReason),
+			DisabledAt: row.DisabledAt,
+		})
+	}
+	return result, nil
+}
+
+func appendRuntimeFault(rows []UserModelRuntimeFault, next UserModelRuntimeFault) []UserModelRuntimeFault {
+	key := strings.Join([]string{next.ChannelID, next.Scope, next.Model, next.Endpoint, next.ReasonCode}, "::")
+	for _, row := range rows {
+		rowKey := strings.Join([]string{row.ChannelID, row.Scope, row.Model, row.Endpoint, row.ReasonCode}, "::")
+		if rowKey == key {
+			return rows
+		}
+	}
+	return append(rows, next)
 }
 
 func sourceGroupsForModel(resolved requestAvailableModels, modelName string) []string {
@@ -585,19 +861,40 @@ func sourceGroupsForModel(resolved requestAvailableModels, modelName string) []s
 
 func loadRequestSupportedEndpoints(resolved requestAvailableModels) (map[string][]string, error) {
 	hasSourceGroups := false
-	for _, groupIDs := range resolved.SourceGroupsByModel {
-		if len(groupIDs) > 0 {
+	hasPersonalEndpoints := false
+	for _, name := range resolved.ModelNames {
+		if len(resolved.SourceGroupsByModel[name]) > 0 {
 			hasSourceGroups = true
-			break
+		}
+		if len(resolved.PersonalEndpointsByModel[name]) > 0 {
+			hasPersonalEndpoints = true
 		}
 	}
-	if !hasSourceGroups {
+	if !hasSourceGroups && !hasPersonalEndpoints {
 		return loadGroupModelSupportedEndpointsFn(resolved.PrimaryGroup, resolved.ModelNames)
 	}
+
 	endpointsByModel := make(map[string][]string, len(resolved.ModelNames))
 	for _, modelName := range resolved.ModelNames {
+		groupIDs := model.NormalizeChannelModelIDsPreserveOrder(resolved.SourceGroupsByModel[modelName])
+		if len(groupIDs) == 0 {
+			if len(resolved.PersonalEndpointsByModel[modelName]) > 0 {
+				endpointsByModel[modelName] = sortModelEndpoints(resolved.PersonalEndpointsByModel[modelName])
+				continue
+			}
+			if groupID := strings.TrimSpace(resolved.PrimaryGroup); groupID != "" {
+				next, err := loadGroupModelSupportedEndpointsFn(groupID, []string{modelName})
+				if err != nil {
+					return nil, err
+				}
+				endpointsByModel[modelName] = sortModelEndpoints(next[modelName])
+				continue
+			}
+			endpointsByModel[modelName] = []string{}
+			continue
+		}
 		endpointSet := make(map[string]struct{})
-		for _, groupID := range sourceGroupsForModel(resolved, modelName) {
+		for _, groupID := range groupIDs {
 			next, err := loadGroupModelSupportedEndpointsFn(groupID, []string{modelName})
 			if err != nil {
 				return nil, err
@@ -617,7 +914,75 @@ func loadRequestSupportedEndpoints(resolved requestAvailableModels) (map[string]
 	return endpointsByModel, nil
 }
 
+// Personal connections do not have a community group. Build their catalog
+// from the same channel defaults used by the relay and apply the token scope.
+func personalModelsForRequest(c *gin.Context) ([]OpenAIModels, error) {
+	userID := strings.TrimSpace(c.GetString(ctxkey.Id))
+	policy := model.NormalizePersonalRoutePolicy(c.GetString(ctxkey.PersonalRoutePolicy))
+	if userID == "" || policy == model.PersonalRoutePolicyCommunityOnly ||
+		model.DB == nil || !model.DB.Migrator().HasTable(&model.PersonalChannel{}) {
+		return nil, nil
+	}
+
+	connections, err := model.ListPersonalChannels(userID)
+	if err != nil {
+		return nil, err
+	}
+	scope := make(map[string]bool)
+	for _, modelID := range model.NormalizeChannelModelIDsPreserveOrder(strings.Split(c.GetString(ctxkey.AvailableModels), ",")) {
+		scope[modelID] = true
+	}
+
+	items := make([]OpenAIModels, 0)
+	index := make(map[string]int)
+	for _, connection := range connections {
+		if connection.Status != model.PersonalChannelStatusEnabled {
+			continue
+		}
+		protocol := relaychannel.TypeByProtocol(connection.Protocol)
+		for _, row := range model.BuildDefaultChannelModelsWithProtocol(connection.Models, protocol) {
+			if len(scope) > 0 && !scope[row.Model] {
+				continue
+			}
+			if itemIndex, ok := index[row.Model]; ok {
+				endpoints := append(items[itemIndex].SupportedEndpoints, row.Endpoints...)
+				items[itemIndex].SupportedEndpoints = sortModelEndpoints(endpoints)
+				continue
+			}
+			effectivePolicy := model.ResolvePersonalRoutePolicy(userID, &model.Token{RoutePolicy: policy}, row.Model)
+			if effectivePolicy == model.PersonalRoutePolicyCommunityOnly {
+				continue
+			}
+			index[row.Model] = len(items)
+			items = append(items, OpenAIModels{
+				Id:                 row.Model,
+				Object:             "model",
+				Created:            int(connection.CreatedAt),
+				OwnedBy:            commonutils.NormalizeProvider(connection.Protocol),
+				SupportedEndpoints: sortModelEndpoints(row.Endpoints),
+				Permission:         cloneDefaultModelPermissions(),
+				Root:               row.Model,
+			})
+		}
+	}
+	return items, nil
+}
+
 func buildOpenAIModelsForRequest(c *gin.Context) ([]OpenAIModels, map[string]OpenAIModels, error) {
+	personal, err := personalModelsForRequest(c)
+	if err != nil {
+		return nil, nil, err
+	}
+	if model.NormalizePersonalRoutePolicy(c.GetString(ctxkey.PersonalRoutePolicy)) == model.PersonalRoutePolicyPersonalOnly {
+		itemMap := make(map[string]OpenAIModels, len(personal))
+		for _, item := range personal {
+			itemMap[item.Id] = item
+		}
+		if personal == nil {
+			personal = []OpenAIModels{}
+		}
+		return personal, itemMap, nil
+	}
 	resolved, err := resolveRequestAvailableModels(c)
 	if err != nil {
 		return nil, nil, err
@@ -699,6 +1064,12 @@ func buildOpenAIModelsForRequest(c *gin.Context) ([]OpenAIModels, map[string]Ope
 	if len(missingProviderModels) > 0 {
 		return nil, nil, fmt.Errorf("provider mapping missing for group=%s models=%s", strings.TrimSpace(resolved.PrimaryGroup), strings.Join(missingProviderModels, ","))
 	}
+	for _, item := range personal {
+		if _, exists := itemMap[item.Id]; !exists {
+			items = append(items, item)
+			itemMap[item.Id] = item
+		}
+	}
 	return items, itemMap, nil
 }
 
@@ -729,14 +1100,26 @@ func calcUserModelStatus(item *UserModelStatusItem) {
 	if item == nil {
 		return
 	}
+	now := helper.GetTimestamp()
 	// Historical points are useful for diagnosis, but only real traffic or a
 	// fresh probe can represent the model's current health.
-	if item.HealthSource == "none" ||
-		(item.HealthSource == "probe" && item.LastSignalAt < helper.GetTimestamp()-userModelStatusFreshnessSeconds) {
+	if item.HealthSource == "none" || item.LastSignalAt <= 0 {
+		item.ObservationState = userModelObservationNone
 		item.HealthScore = 0
 		item.HealthLevel = userModelHealthLevelUnknown
-		item.Status = userModelStatusUnknown
 		return
+	}
+	if item.LastSignalAt < now-userModelStatusFreshnessSeconds {
+		item.ObservationState = userModelObservationStale
+		item.HealthScore = 0
+		item.HealthLevel = userModelHealthLevelUnknown
+		return
+	}
+	if item.SupportedCount+item.UnsupportedCount < 5 ||
+		(item.ChannelCount > 0 && item.TestedChannelCount < item.ChannelCount) {
+		item.ObservationState = userModelObservationInsufficient
+	} else {
+		item.ObservationState = userModelObservationObserved
 	}
 	score := 100.0
 	if item.ChannelCount > 0 {
@@ -777,16 +1160,6 @@ func calcUserModelStatus(item *UserModelStatusItem) {
 	}
 	item.HealthScore = int(score + 0.5)
 	item.HealthLevel = userModelHealthLevelByScore(item.HealthScore)
-	switch item.HealthLevel {
-	case userModelHealthLevelHealthy:
-		item.Status = userModelStatusNormal
-	case userModelHealthLevelWarning:
-		item.Status = userModelStatusWarning
-	case userModelHealthLevelCritical:
-		item.Status = userModelStatusUnsupported
-	default:
-		item.Status = userModelStatusUnknown
-	}
 }
 
 type userModelTrafficBucketRow struct {
@@ -952,7 +1325,15 @@ func buildUserModelStatusPayload(c *gin.Context) (UserModelStatusPayload, error)
 	if err != nil {
 		return UserModelStatusPayload{}, err
 	}
+	lifecycleByModel, err := loadProviderModelLifecycleMap(providerByModel, modelNames)
+	if err != nil {
+		return UserModelStatusPayload{}, err
+	}
 	endpointsByModel, err := loadRequestSupportedEndpoints(resolved)
+	if err != nil {
+		return UserModelStatusPayload{}, err
+	}
+	runtimeFaultsByModel, err := loadUserModelRuntimeFaults(modelNames)
 	if err != nil {
 		return UserModelStatusPayload{}, err
 	}
@@ -1031,12 +1412,23 @@ func buildUserModelStatusPayload(c *gin.Context) (UserModelStatusPayload, error)
 			Provider:           model.ResolveProviderFromModelMap(providerByModel, modelName),
 			Tags:               tagsByModel[modelName],
 			SupportedEndpoints: sortModelEndpoints(endpointsByModel[modelName]),
+			LifecycleStatus:    lifecycleByModel[modelName],
+			AvailabilityStatus: userModelAvailabilityNoChannel,
 			ChannelCount:       len(modelChannelIDs),
 			ChannelIDs:         modelChannelIDs,
 			HealthLevel:        userModelHealthLevelUnknown,
 			HealthSource:       "none",
-			Status:             userModelStatusUnknown,
+			ObservationState:   userModelObservationNone,
+			RuntimeFaults:      runtimeFaultsByModel[modelName],
 			HealthPoints:       []UserModelStatusPoint{},
+		}
+		item.RuntimeFaultCount = len(item.RuntimeFaults)
+		if item.ChannelCount > 0 {
+			if len(item.SupportedEndpoints) == 0 {
+				item.AvailabilityStatus = userModelAvailabilityNoEndpoint
+			} else {
+				item.AvailabilityStatus = userModelAvailabilityAvailable
+			}
 		}
 		candidateSet := make(map[string]struct{})
 		for _, candidate := range model.NormalizeChannelModelIDsPreserveOrder(testModelCandidatesByModel[modelName]) {

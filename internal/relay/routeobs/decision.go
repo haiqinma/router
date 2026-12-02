@@ -12,6 +12,9 @@ import (
 // RouteDecision is the stable explanation of the initial channel selection.
 // The final channel is filled when the request is logged, after any retries.
 type RouteDecision struct {
+	TokenGroupOrder     []string                `json:"token_group_order,omitempty"`
+	FinalGroupID        string                  `json:"final_group_id,omitempty"`
+	GroupSwitches       int                     `json:"group_switches,omitempty"`
 	Source              string                  `json:"source"`
 	SourcePolicy        string                  `json:"source_policy,omitempty"`
 	GroupID             string                  `json:"group_id"`
@@ -100,6 +103,9 @@ func FinalizedRouteDecisionJSON(c *gin.Context) string {
 	if err := json.Unmarshal([]byte(raw), &decision); err != nil {
 		return ""
 	}
+	decision.FinalGroupID = c.GetString(ctxkey.Group)
+	decision.TokenGroupOrder = c.GetStringSlice(ctxkey.TokenGroupOrder)
+	decision.GroupSwitches = c.GetInt(ctxkey.RouteGroupSwitches)
 	decision.FinalChannelID = strings.TrimSpace(c.GetString(ctxkey.ChannelId))
 	decision.FinalChannelName = strings.TrimSpace(c.GetString(ctxkey.ChannelName))
 	payload, err := json.Marshal(decision)

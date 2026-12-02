@@ -1174,9 +1174,6 @@ func listDashboardChannelsForWindow(limit int, window model.ChannelMetricWindow)
 	if err := model.HydrateChannelsWithModels(model.DB, rows); err != nil {
 		return nil, channelHealthSummaryData{}, err
 	}
-	if err := model.HydrateChannelsWithTests(model.DB, rows); err != nil {
-		return nil, channelHealthSummaryData{}, err
-	}
 	channelIDs := make([]string, 0, len(rows))
 	for _, row := range rows {
 		if row == nil {
@@ -1185,6 +1182,10 @@ func listDashboardChannelsForWindow(limit int, window model.ChannelMetricWindow)
 		if channelID := strings.TrimSpace(row.Id); channelID != "" {
 			channelIDs = append(channelIDs, channelID)
 		}
+	}
+	healthTests, err := model.ListLatestChannelHealthTestsWithDB(model.DB, channelIDs)
+	if err != nil {
+		return nil, channelHealthSummaryData{}, err
 	}
 	circuitRows, err := model.ListChannelCircuitBreakerStatesByChannelIDsWithDB(model.DB, channelIDs)
 	if err != nil {
@@ -1256,6 +1257,7 @@ func listDashboardChannelsForWindow(limit int, window model.ChannelMetricWindow)
 			continue
 		}
 		row.NormalizeProtocol()
+		row.SetChannelTests(healthTests[strings.TrimSpace(row.Id)])
 		health := calcChannelHealth(row, nowTs)
 		channelID := strings.TrimSpace(row.Id)
 		var circuitBreaker *channelCircuitBreakerDashboardItem
@@ -1820,11 +1822,7 @@ type modelUsageRow struct {
 type modelDashboardAggregate struct {
 	item               modelHealthItem
 	channelIDs         map[string]struct{}
-	testedChannelIDs   map[string]struct{}
-	testedEndpoints    map[string]struct{}
 	supportedEndpoints map[string]struct{}
-	latencyTotal       int64
-	latencyCount       int64
 }
 
 func newModelDashboardAggregate(modelName string) *modelDashboardAggregate {
@@ -1835,8 +1833,6 @@ func newModelDashboardAggregate(modelName string) *modelDashboardAggregate {
 			Tags:        []string{},
 		},
 		channelIDs:         make(map[string]struct{}),
-		testedChannelIDs:   make(map[string]struct{}),
-		testedEndpoints:    make(map[string]struct{}),
 		supportedEndpoints: make(map[string]struct{}),
 	}
 }
@@ -1967,43 +1963,22 @@ func buildModelDashboard(startAt int64, endAt int64, limit int) (modelSummaryDat
 		}
 	}
 
-	if len(channelIDs) > 0 {
-		testRows := make([]model.ChannelTest, 0)
-		if err := model.DB.Model(&model.ChannelTest{}).
-			Where("channel_id IN ? AND model IN ?", channelIDs, modelNames).
-			Find(&testRows).Error; err != nil {
-			return summary, nil, err
+	testSummaries, err := model.LoadChannelModelTestSummariesWithDB(model.DB, channelIDs, modelNames)
+	if err != nil {
+		return summary, nil, err
+	}
+	for _, row := range testSummaries {
+		agg, ok := aggs[row.Model]
+		if !ok {
+			continue
 		}
-		for _, row := range model.NormalizeChannelTestRows(testRows) {
-			modelName := strings.TrimSpace(row.Model)
-			agg, ok := aggs[modelName]
-			if !ok {
-				continue
-			}
-			channelID := strings.TrimSpace(row.ChannelId)
-			if channelID != "" {
-				agg.testedChannelIDs[channelID] = struct{}{}
-			}
-			endpoint := strings.TrimSpace(row.Endpoint)
-			if endpoint != "" {
-				agg.testedEndpoints[endpoint] = struct{}{}
-			}
-			agg.item.TestedEndpointCount++
-			if row.TestedAt > agg.item.LastTestedAt {
-				agg.item.LastTestedAt = row.TestedAt
-			}
-			switch model.NormalizeChannelTestStatus(row.Status) {
-			case model.ChannelTestStatusSupported:
-				if row.Supported {
-					agg.item.SupportedCount++
-				}
-			case model.ChannelTestStatusUnsupported:
-				agg.item.UnsupportedCount++
-			}
-			if row.LatencyMs > 0 {
-				agg.latencyTotal += row.LatencyMs
-				agg.latencyCount++
-			}
+		agg.item.TestedChannelCount = row.TestedChannelCount
+		agg.item.TestedEndpointCount = row.TestedEndpointCount
+		agg.item.SupportedCount = row.SupportedCount
+		agg.item.UnsupportedCount = row.UnsupportedCount
+		agg.item.LastTestedAt = row.LastTestedAt
+		if row.LatencyCount > 0 {
+			agg.item.AvgLatencyMs = row.LatencyTotal / row.LatencyCount
 		}
 	}
 
@@ -2060,13 +2035,9 @@ func buildModelDashboard(startAt int64, endAt int64, limit int) (modelSummaryDat
 			agg.supportedEndpoints[normalized] = struct{}{}
 		}
 		agg.item.ChannelCount = len(agg.channelIDs)
-		agg.item.TestedChannelCount = len(agg.testedChannelIDs)
 		agg.item.SupportedEndpointCnt = len(agg.supportedEndpoints)
 		if agg.item.SupportedCount+agg.item.UnsupportedCount > 0 {
 			agg.item.PassRate = clamp01(float64(agg.item.SupportedCount) / float64(agg.item.SupportedCount+agg.item.UnsupportedCount))
-		}
-		if agg.latencyCount > 0 {
-			agg.item.AvgLatencyMs = agg.latencyTotal / agg.latencyCount
 		}
 		calcModelHealth(&agg.item)
 		items = append(items, agg.item)
