@@ -155,10 +155,9 @@ func resolveSelectedModelDirectTextEndpointSupport(meta *meta.Meta, row adminmod
 	if meta == nil {
 		return supportsChat, supportsResponses, supportsMessages
 	}
-	// Community offers are transient channels. Their endpoint declaration is
-	// reviewed with the offer and has no row in the administrator channel cache.
-	// Treat only that exact declaration as endpoint truth.
-	if strings.TrimSpace(meta.CommunityOfferID) != "" {
+	// Personal connections and community offers carry their endpoint
+	// declarations on the transient candidate.
+	if strings.TrimSpace(meta.CommunityOfferID) != "" || strings.TrimSpace(meta.PersonalChannelID) != "" {
 		switch adminmodel.NormalizeRequestedChannelModelEndpoint(row.Endpoint) {
 		case adminmodel.ChannelModelEndpointChat:
 			return true, false, false
@@ -178,6 +177,18 @@ func resolveSelectedModelDirectTextEndpointSupport(meta *meta.Meta, row adminmod
 	}
 	endpointMap := adminmodel.CacheGetChannelModelEndpointSupport(meta.ChannelId, modelCandidates...)
 	if len(endpointMap) == 0 {
+		if adminmodel.IsPersonalChannelCandidateID(meta.ChannelId) {
+			for _, endpoint := range row.Endpoints {
+				switch adminmodel.NormalizeChannelModelEndpoint(row.Type, endpoint) {
+				case adminmodel.ChannelModelEndpointChat:
+					supportsChat = true
+				case adminmodel.ChannelModelEndpointResponses:
+					supportsResponses = true
+				case adminmodel.ChannelModelEndpointMessages:
+					supportsMessages = true
+				}
+			}
+		}
 		return supportsChat, supportsResponses, supportsMessages
 	}
 	if enabled, ok := endpointMap[adminmodel.ChannelModelEndpointChat]; ok && enabled {

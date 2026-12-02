@@ -658,6 +658,8 @@ func ListPersonalChannelCandidatesForModel(userID string, modelName string) ([]*
 		for i := range rows {
 			rows[i].ChannelId = channel.Id
 			rows[i].Type = "text"
+			rows[i].PublishEnabled = true
+			rows[i].PublishStatus = ChannelModelPublishStatusPublished
 		}
 		channel.ChannelModels = rows
 		channels = append(channels, channel)
@@ -691,6 +693,8 @@ func ResolvePersonalChannelCandidate(userID string, channelID string) (*ChannelC
 	for i := range rows {
 		rows[i].ChannelId = channel.Id
 		rows[i].Type = "text"
+		rows[i].PublishEnabled = true
+		rows[i].PublishStatus = ChannelModelPublishStatusPublished
 	}
 	channel.ChannelModels = rows
 	return channel, nil

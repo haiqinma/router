@@ -37,6 +37,106 @@ func TestOpenRouterCapabilitiesMergeEndpoints(t *testing.T) {
 	}
 }
 
+func TestAddPersonalChannelModelsToRequest(t *testing.T) {
+	resolved := requestAvailableModels{
+		ModelNames: []string{"community-model"},
+		ProviderByModel: map[string]string{
+			"community-model": "openai",
+		},
+		SourceGroupsByModel: map[string][]string{
+			"community-model": {"community"},
+		},
+	}
+	connections := []model.PersonalChannel{
+		{
+			Protocol: "openai",
+			Models:   []string{"personal-openai", "not-in-token"},
+			Status:   model.PersonalChannelStatusEnabled,
+		},
+		{
+			Protocol: "anthropic",
+			Models:   []string{"personal-claude"},
+			Status:   model.PersonalChannelStatusEnabled,
+		},
+		{
+			Protocol: "openai",
+			Models:   []string{"disabled-model"},
+			Status:   model.PersonalChannelStatusDisabled,
+		},
+	}
+
+	got := addPersonalChannelModels(resolved, connections, []string{"personal-openai", "personal-claude"})
+	if len(got.ModelNames) != 3 {
+		t.Fatalf("model names = %#v, want community and two allowed personal models", got.ModelNames)
+	}
+	if got.ProviderByModel["personal-openai"] != "openai" {
+		t.Fatalf("personal-openai provider = %q, want openai", got.ProviderByModel["personal-openai"])
+	}
+	if got.ProviderByModel["personal-claude"] != "anthropic" {
+		t.Fatalf("personal-claude provider = %q, want anthropic", got.ProviderByModel["personal-claude"])
+	}
+	if endpoints := got.PersonalEndpointsByModel["personal-openai"]; len(endpoints) != 1 || endpoints[0] != model.ChannelModelEndpointResponses {
+		t.Fatalf("personal-openai endpoints = %#v, want responses", endpoints)
+	}
+	if endpoints := got.PersonalEndpointsByModel["personal-claude"]; len(endpoints) != 1 || endpoints[0] != model.ChannelModelEndpointMessages {
+		t.Fatalf("personal-claude endpoints = %#v, want messages", endpoints)
+	}
+	if _, exists := got.ProviderByModel["disabled-model"]; exists {
+		t.Fatal("disabled personal model was included")
+	}
+	if _, exists := got.ProviderByModel["not-in-token"]; exists {
+		t.Fatal("personal model outside token scope was included")
+	}
+}
+
+func TestLoadRequestSupportedEndpointsUsesPersonalProtocolWithoutGroup(t *testing.T) {
+	original := loadGroupModelSupportedEndpointsFn
+	calls := 0
+	loadGroupModelSupportedEndpointsFn = func(groupID string, modelNames []string) (map[string][]string, error) {
+		calls++
+		return nil, nil
+	}
+	t.Cleanup(func() { loadGroupModelSupportedEndpointsFn = original })
+
+	resolved := requestAvailableModels{
+		ModelNames:          []string{"personal-model"},
+		SourceGroupsByModel: map[string][]string{},
+		PersonalEndpointsByModel: map[string][]string{
+			"personal-model": {model.ChannelModelEndpointResponses},
+		},
+	}
+	got, err := loadRequestSupportedEndpoints(resolved)
+	if err != nil {
+		t.Fatalf("loadRequestSupportedEndpoints returned error: %v", err)
+	}
+	if calls != 0 {
+		t.Fatalf("group endpoint lookup calls = %d, want 0", calls)
+	}
+	if endpoints := got["personal-model"]; len(endpoints) != 1 || endpoints[0] != model.ChannelModelEndpointResponses {
+		t.Fatalf("personal-model endpoints = %#v, want responses", endpoints)
+	}
+}
+
+func TestPersonalProviderEndpointsMatchRuntimeChannelDefaults(t *testing.T) {
+	tests := []struct {
+		name     string
+		protocol string
+		model    string
+		want     string
+	}{
+		{name: "OpenAI text model", protocol: "openai", model: "gpt-5.6-sol", want: model.ChannelModelEndpointResponses},
+		{name: "Anthropic text model", protocol: "anthropic", model: "claude-sonnet-4-6", want: model.ChannelModelEndpointMessages},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			got := personalProviderEndpoints(testCase.protocol, testCase.model)
+			if len(got) != 1 || got[0] != testCase.want {
+				t.Fatalf("personalProviderEndpoints() = %#v, want [%s]", got, testCase.want)
+			}
+		})
+	}
+}
+
 func TestBuildOpenAIModelsForRequestOwnedByFromProviderStats(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	recorder := httptest.NewRecorder()
@@ -388,6 +488,58 @@ func TestListModelsIntersectsTokenScopeWithUserEntitlements(t *testing.T) {
 	}
 	if got := payload.Data[0].Id; got != "qwen3-coder-next" {
 		t.Fatalf("model id = %q, want qwen3-coder-next", got)
+	}
+}
+
+func TestListModelsScopesPersonalConnectionsToTheTokenOwner(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { sqlDB.Close() })
+	if err := db.AutoMigrate(&model.PersonalChannel{}, &model.PersonalChannelModelRoute{}); err != nil {
+		t.Fatal(err)
+	}
+	connections := []model.PersonalChannel{
+		{Id: "a", UserId: "owner", Status: model.PersonalChannelStatusEnabled,
+			Protocol: "anthropic", ModelsJSON: `["claude-sonnet-4-6","another-model"]`},
+		{Id: "b", UserId: "other-owner", Status: model.PersonalChannelStatusEnabled,
+			Protocol: "openai", ModelsJSON: `["other-owner-model"]`},
+		{Id: "c", UserId: "owner", Status: model.PersonalChannelStatusDisabled,
+			Protocol: "openai", ModelsJSON: `["disabled-model"]`},
+	}
+	if err := db.Create(&connections).Error; err != nil {
+		t.Fatal(err)
+	}
+	previousDB := model.DB
+	model.DB = db
+	t.Cleanup(func() { model.DB = previousDB })
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Set(ctxkey.Id, "owner")
+	c.Set(ctxkey.AvailableModels, "claude-sonnet-4-6,other-owner-model,disabled-model")
+	c.Set(ctxkey.PersonalRoutePolicy, model.PersonalRoutePolicyPersonalOnly)
+
+	ListModels(c)
+	if recorder.Code != 200 {
+		t.Fatalf("status code = %d, want 200: %s", recorder.Code, recorder.Body.String())
+	}
+	payload := struct {
+		Data []OpenAIModels `json:"data"`
+	}{}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if len(payload.Data) != 1 || payload.Data[0].Id != "claude-sonnet-4-6" ||
+		payload.Data[0].OwnedBy != "anthropic" ||
+		len(payload.Data[0].SupportedEndpoints) != 1 ||
+		payload.Data[0].SupportedEndpoints[0] != model.ChannelModelEndpointMessages {
+		t.Fatalf("unexpected personal model catalog: %#v", payload.Data)
 	}
 }
 

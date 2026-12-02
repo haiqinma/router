@@ -65,6 +65,56 @@ func TestListPersonalChannelModelsOnlyReturnsEnabledConnectionModels(t *testing.
 	}
 }
 
+func TestPersonalChannelRuntimeCandidatesArePublished(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if err := db.AutoMigrate(&PersonalChannel{}); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	previousDB := DB
+	previousSecret := config.JWTSecret
+	previousFallbacks := config.JWTFallbackSecrets
+	DB = db
+	config.JWTSecret = "personal-channel-test-secret"
+	config.JWTFallbackSecrets = nil
+	t.Cleanup(func() {
+		DB = previousDB
+		config.JWTSecret = previousSecret
+		config.JWTFallbackSecrets = previousFallbacks
+	})
+
+	credential, err := encryptPersonalProviderCredential("test-key")
+	if err != nil {
+		t.Fatalf("encrypt credential: %v", err)
+	}
+	connection := PersonalChannel{
+		Id: "personal-test-id", UserId: "user-1", Name: "OpenAI",
+		Protocol: "openai", BaseURL: "https://api.openai.com/v1",
+		CredentialEncrypted: credential, ModelsJSON: `["gpt-5.6-sol"]`,
+		Status: PersonalChannelStatusEnabled,
+	}
+	if err := db.Create(&connection).Error; err != nil {
+		t.Fatalf("seed personal channel: %v", err)
+	}
+
+	channels, err := ListPersonalChannelCandidatesForModel("user-1", "gpt-5.6-sol")
+	if err != nil {
+		t.Fatalf("ListPersonalChannelCandidatesForModel() error = %v", err)
+	}
+	if len(channels) != 1 || len(channels[0].ChannelModels) != 1 {
+		t.Fatalf("personal runtime candidates = %#v, want one channel with one model", channels)
+	}
+	row := channels[0].ChannelModels[0]
+	if !IsChannelModelPublished(row) {
+		t.Fatalf("personal runtime model is not published: %#v", row)
+	}
+	if len(row.Endpoints) != 1 || row.Endpoints[0] != ChannelModelEndpointResponses {
+		t.Fatalf("personal OpenAI model endpoints = %#v, want [%s]", row.Endpoints, ChannelModelEndpointResponses)
+	}
+}
+
 func TestMergePersonalChannelModelsIntoEntitlementsKeepsPrivateSourceSeparate(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{})
 	if err != nil {

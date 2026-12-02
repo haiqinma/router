@@ -111,6 +111,31 @@ func TestResolveChannelTextUpstreamOpenAIDirectChatWithoutEndpointTruthRejected(
 	}
 }
 
+func TestResolveChannelTextUpstreamPersonalResponsesUsesRuntimeEndpointMetadata(t *testing.T) {
+	meta := &meta.Meta{
+		ChannelId:      "personal:connection-id",
+		Mode:           relaymode.Responses,
+		RequestURLPath: adminmodel.ChannelModelEndpointResponses,
+		ChannelModelConfigs: []adminmodel.ChannelModel{{
+			Model:          "gpt-5.6-sol",
+			Type:           adminmodel.ProviderModelTypeText,
+			Selected:       true,
+			Endpoint:       adminmodel.ChannelModelEndpointResponses,
+			Endpoints:      []string{adminmodel.ChannelModelEndpointResponses},
+			PublishEnabled: true,
+			PublishStatus:  adminmodel.ChannelModelPublishStatusPublished,
+		}},
+	}
+
+	mode, endpoint, err := resolveChannelTextUpstream(meta, "gpt-5.6-sol", "gpt-5.6-sol")
+	if err != nil {
+		t.Fatalf("resolveChannelTextUpstream() error = %v", err)
+	}
+	if mode != relaymode.Responses || endpoint != adminmodel.ChannelModelEndpointResponses {
+		t.Fatalf("resolveChannelTextUpstream() = mode %d endpoint %q, want Responses %q", mode, endpoint, adminmodel.ChannelModelEndpointResponses)
+	}
+}
+
 func TestResolveChannelTextUpstreamOpenAIChatOnlyModelDownstreamResponsesRejected(t *testing.T) {
 	meta := &meta.Meta{
 		Mode:           relaymode.Responses,
@@ -127,6 +152,25 @@ func TestResolveChannelTextUpstreamOpenAIChatOnlyModelDownstreamResponsesRejecte
 	_, _, err := resolveChannelTextUpstream(meta, "gpt-4.1", "gpt-4.1")
 	if err == nil {
 		t.Fatalf("resolveChannelTextUpstream returned nil error, want endpoint-not-supported error")
+	}
+}
+
+func TestResolveChannelTextUpstreamUsesPersonalConnectionEndpoint(t *testing.T) {
+	request := &meta.Meta{
+		Mode: relaymode.Responses, RequestURLPath: adminmodel.ChannelModelEndpointResponses,
+		PersonalChannelID:   "owner-connection",
+		ChannelModelConfigs: adminmodel.BuildDefaultChannelModelsWithProtocol([]string{"gpt-5.6-sol"}, relaychannel.OpenAI),
+	}
+	request.ChannelModelConfigs[0].PublishEnabled = true
+	request.ChannelModelConfigs[0].PublishStatus = adminmodel.ChannelModelPublishStatusPublished
+
+	mode, endpoint, err := resolveChannelTextUpstream(request, "gpt-5.6-sol", "gpt-5.6-sol")
+	if mode != relaymode.Responses || endpoint != adminmodel.ChannelModelEndpointResponses || err != nil {
+		t.Fatalf("personal Responses route = (%d, %q, %v)", mode, endpoint, err)
+	}
+	request.RequestURLPath = adminmodel.ChannelModelEndpointMessages
+	if _, _, err := resolveChannelTextUpstream(request, "gpt-5.6-sol", "gpt-5.6-sol"); err == nil {
+		t.Fatal("personal OpenAI connection accepted an undeclared Messages endpoint")
 	}
 }
 
