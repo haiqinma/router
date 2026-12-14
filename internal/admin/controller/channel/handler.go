@@ -330,6 +330,10 @@ func AddChannel(c *gin.Context) {
 		})
 		return
 	}
+	if err := validateNewChannelPrices(channel.ChannelModels); err != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+		return
+	}
 	channel.NormalizeChannelModelState()
 	channel.CreatedTime = helper.GetTimestamp()
 	channel.UpdatedAt = channel.CreatedTime
@@ -431,6 +435,10 @@ func UpdateChannel(c *gin.Context) {
 	_, channel.NameProvided = rawFields["name"]
 	_, channel.ModelsProvided = rawFields["models"]
 	_, channel.ChannelModelsProvided = rawFields["channel_models"]
+	if err := validateNewChannelPrices(channel.ChannelModels); err != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+		return
+	}
 	channel.NormalizeChannelModelState()
 	err = channelsvc.Update(&channel)
 	if err != nil {

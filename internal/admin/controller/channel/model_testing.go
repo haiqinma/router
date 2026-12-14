@@ -36,6 +36,7 @@ import (
 	relaymodel "github.com/yeying-community/router/internal/relay/model"
 	"github.com/yeying-community/router/internal/transport/http/middleware"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type imageEditTestInput struct {
@@ -142,10 +143,6 @@ func persistChannelModelTests(channelID string, taskID string, results []model.C
 			isInsufficientBalanceRecoveryProbe = true
 		}
 	}
-	if isHealthProbe {
-		_, err := model.AppendChannelTestsForModelsWithDB(model.DB, normalizedChannelID, targetModels, results)
-		return err
-	}
 	restoredModels := make([]string, 0)
 	restoredEndpoints := make([]channelModelEndpointRestore, 0)
 	shouldRestoreChannel, err := shouldRestoreInsufficientBalanceChannelAfterSuccessfulTests(normalizedChannelID, results)
@@ -156,6 +153,17 @@ func persistChannelModelTests(channelID string, taskID string, results []model.C
 		_ = model.RecordInsufficientBalanceProbeResult(normalizedChannelID, "failed")
 	}
 	err = model.DB.Transaction(func(tx *gorm.DB) error {
+		var channel model.PlatformChannel
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&channel, "id = ?", normalizedChannelID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return context.Canceled
+			}
+			return err
+		}
+		if isHealthProbe {
+			_, err := model.AppendChannelTestsForModelsWithDB(tx, normalizedChannelID, targetModels, results)
+			return err
+		}
 		if _, err := model.AppendChannelTestsForModelsWithDB(tx, normalizedChannelID, targetModels, results); err != nil {
 			return err
 		}
@@ -175,6 +183,9 @@ func persistChannelModelTests(channelID string, taskID string, results []model.C
 	})
 	if err != nil {
 		return err
+	}
+	if isHealthProbe {
+		return nil
 	}
 	if len(restoredModels) > 0 || len(restoredEndpoints) > 0 {
 		model.InvalidateChannelCache()

@@ -191,7 +191,12 @@ func ListRecentDisabledChannelModelsWithDB(db *gorm.DB, limit int) ([]ChannelMod
 		Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	return NormalizeChannelModelsPreserveOrder(rows), nil
+	// The same model may be disabled on several channels. Normalizing a
+	// single-channel model list would discard all but one of those rows.
+	for i := range rows {
+		normalizeChannelModelRow(&rows[i])
+	}
+	return rows, nil
 }
 
 func FormatChannelModelUsageReferences(usages []ChannelModelUsageReference) string {

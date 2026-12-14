@@ -24,8 +24,8 @@ func PriceUnitBaseQuantity(unit string) (float64, error) {
 	}
 }
 
-// NormalizeTokenPrices accepts explicitly labelled legacy catalog/API prices.
-// TODO after the per-million rollout, remove legacy writes at API boundaries.
+// NormalizeTokenPrices converts explicitly labelled historical catalog prices.
+// Management API boundaries reject legacy token price units before normalization.
 // Historical snapshots must continue to use PriceUnitBaseQuantity.
 func NormalizeTokenPrices(input, output float64, unit string) (float64, float64, string) {
 	unit = strings.ToLower(strings.TrimSpace(unit))

@@ -16,6 +16,7 @@ import (
 	"github.com/yeying-community/router/internal/admin/model"
 	channelsvc "github.com/yeying-community/router/internal/admin/service/channel"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type channelModelTestTaskPayload struct {
@@ -337,16 +338,32 @@ func scheduleChannelModelVerification(channelID string, modelID string, endpoint
 		return false, nil
 	}
 	key := strings.Join([]string{strings.TrimSpace(channelID), normalizedModelID, normalizedEndpoint, strings.TrimSpace(source)}, "::")
-	_, reused, err := model.CreateOrReuseAsyncTaskWithDB(model.DB, model.AsyncTask{
-		Type:      model.AsyncTaskTypeChannelModelTest,
-		DedupeKey: fmt.Sprintf("recovery:%x", sha256.Sum256([]byte(key))),
-		ChannelId: strings.TrimSpace(channelID),
-		Model:     normalizedModelID,
-		Endpoint:  normalizedEndpoint,
-		TraceID:   traceID,
-		Payload:   marshalJSONForLog(channelModelTestTaskPayload{ChannelID: strings.TrimSpace(channelID), Model: normalizedModelID, Endpoint: normalizedEndpoint, RecoverySource: source}),
+	created := false
+	err := model.DB.Transaction(func(tx *gorm.DB) error {
+		var channel model.PlatformChannel
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&channel, "id = ?", strings.TrimSpace(channelID)).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if (source == "runtime" && channel.Status != model.ChannelStatusEnabled) || (source == "channel_recovery" && channel.Status != model.ChannelStatusAutoDisabled) {
+			return nil
+		}
+		_, reused, err := model.CreateOrReuseAsyncTaskWithDB(tx, model.AsyncTask{
+			Type:      model.AsyncTaskTypeChannelModelTest,
+			DedupeKey: fmt.Sprintf("recovery:%x", sha256.Sum256([]byte(key))),
+			ChannelId: strings.TrimSpace(channelID),
+			Model:     normalizedModelID,
+			Endpoint:  normalizedEndpoint,
+			TraceID:   traceID,
+			Payload:   marshalJSONForLog(channelModelTestTaskPayload{ChannelID: strings.TrimSpace(channelID), Model: normalizedModelID, Endpoint: normalizedEndpoint, RecoverySource: source}),
+		})
+		created = !reused && err == nil
+		return err
 	})
-	return !reused && err == nil, err
+	return created && err == nil, err
 }
 
 func EnqueueChannelModelEndpointRecoveryTest(channelID string, modelID string, endpoint string, traceID string) (bool, error) {
@@ -416,7 +433,7 @@ func EnqueueRuntimeDisabledCapabilityRecoveryTests(limit int) (int, error) {
 		limit = 100
 	}
 	createdCount := 0
-	modelRows, err := model.ListRecentDisabledChannelModelsWithDB(model.DB, limit)
+	modelRows, err := model.ListRecentDisabledChannelModelsWithDB(model.RuntimeRecoveryCandidates(model.DB), limit)
 	if err != nil {
 		return createdCount, err
 	}
@@ -442,7 +459,7 @@ func EnqueueRuntimeDisabledCapabilityRecoveryTests(limit int) (int, error) {
 		}
 		seen[key] = struct{}{}
 	}
-	endpointRows, err := model.ListRecentDisabledChannelModelEndpointsWithDB(model.DB, limit)
+	endpointRows, err := model.ListRecentDisabledChannelModelEndpointsWithDB(model.RuntimeRecoveryCandidates(model.DB), limit)
 	if err != nil {
 		return createdCount, err
 	}
@@ -621,7 +638,21 @@ func executeChannelModelTestTask(ctx context.Context, task *model.AsyncTask) (st
 		return "", fmt.Errorf("模型测试任务参数无效")
 	}
 	if source := payload.RecoverySource; source == "runtime" || source == "channel_recovery" {
+		channelRow, err := channelsvc.GetByID(channelID)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return "", fmt.Errorf("渠道已删除: %w", context.Canceled)
+		}
+		if err != nil {
+			return "", err
+		}
+		if (source == "runtime" && channelRow.Status != model.ChannelStatusEnabled) ||
+			(source == "channel_recovery" && channelRow.Status != model.ChannelStatusAutoDisabled) {
+			return "", fmt.Errorf("渠道状态已变化: %w", context.Canceled)
+		}
 		results, err := RunChannelModelVerifications(ctx, channelID, source, modelID, []string{modelID}, []channelModelTestTargetItem{{Model: modelID, Endpoint: payload.Endpoint}}, "", "", "")
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return "", fmt.Errorf("恢复目标已删除: %w", context.Canceled)
+		}
 		if err != nil && source == "channel_recovery" && ctx.Err() == nil {
 			if recordErr := model.RecordInsufficientBalanceProbeResult(channelID, "failed"); recordErr != nil {
 				logger.SysWarnf("record channel recovery probe: %v", recordErr)

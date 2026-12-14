@@ -449,16 +449,19 @@ func UpdateResponseTime(channel *model.PlatformChannel, responseTime int64) {
 
 func Delete(channel *model.PlatformChannel) error {
 	err := model.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Delete(&model.PlatformChannel{}, "id = ?", strings.TrimSpace(channel.Id)).Error; err != nil {
+			return err
+		}
 		if err := model.DeleteChannelModelsByChannelIDWithDB(tx, channel.Id); err != nil {
 			return err
 		}
 		if err := model.DeleteChannelTestsByChannelIDWithDB(tx, channel.Id); err != nil {
 			return err
 		}
-		if err := tx.Where("channel_id = ?", strings.TrimSpace(channel.Id)).Delete(&model.GroupModelChannel{}).Error; err != nil {
+		if err := model.DeletePlatformChannelRuntimeWithDB(tx, []string{channel.Id}); err != nil {
 			return err
 		}
-		return tx.Delete(&model.PlatformChannel{}, "id = ?", strings.TrimSpace(channel.Id)).Error
+		return nil
 	})
 	if err == nil {
 		model.InvalidateChannelCache()
@@ -524,18 +527,21 @@ func deleteChannelsByQuery(query *gorm.DB) (int64, error) {
 	}
 	var rowsAffected int64
 	err := model.DB.Transaction(func(tx *gorm.DB) error {
+		result := tx.Where("id IN ?", channelIDs).Delete(&model.PlatformChannel{})
+		if result.Error != nil {
+			return result.Error
+		}
+		rowsAffected = result.RowsAffected
 		if err := model.DeleteChannelModelsByChannelIDsWithDB(tx, channelIDs); err != nil {
 			return err
 		}
 		if err := model.DeleteChannelTestsByChannelIDsWithDB(tx, channelIDs); err != nil {
 			return err
 		}
-		if err := tx.Where("channel_id IN ?", channelIDs).Delete(&model.GroupModelChannel{}).Error; err != nil {
+		if err := model.DeletePlatformChannelRuntimeWithDB(tx, channelIDs); err != nil {
 			return err
 		}
-		result := tx.Where("id IN ?", channelIDs).Delete(&model.PlatformChannel{})
-		rowsAffected = result.RowsAffected
-		return result.Error
+		return nil
 	})
 	if err == nil && rowsAffected > 0 {
 		model.InvalidateChannelCache()
