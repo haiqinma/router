@@ -646,6 +646,9 @@ func normalizeProviderUpsertItem(db *gorm.DB, providerID string, item providerIt
 	if err := validateProviderModelTags(detailInput); err != nil {
 		return providerItem{}, err
 	}
+	if err := validateNewProviderPrices(detailInput); err != nil {
+		return providerItem{}, err
+	}
 
 	details := mergeProviderDetailInputs(detailInput, item.Models, now)
 	if len(details) == 0 && existing != nil {
@@ -693,6 +696,9 @@ func normalizeProviderUpsertItem(db *gorm.DB, providerID string, item providerIt
 }
 
 func saveProviderItem(item providerItem, create bool) (providerItem, error) {
+	if err := validateNewProviderPrices(item.ModelDetails); err != nil {
+		return providerItem{}, err
+	}
 	resolvedID := normalizeProviderID(item)
 	existing, err := getProviderItemByID(resolvedID)
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -832,6 +838,9 @@ func deleteProviderItem(id string) error {
 }
 
 func appendModelToProviderItem(id string, req appendProviderModelRequest) (providerItem, error) {
+	if err := validateNewPriceUnit(req.PriceUnit); err != nil {
+		return providerItem{}, err
+	}
 	existing, err := getProviderItemByID(id)
 	if err != nil {
 		return providerItem{}, err
@@ -857,6 +866,9 @@ func appendModelToProviderItem(id string, req appendProviderModelRequest) (provi
 		return providerItem{}, errors.New("模型名称不能为空")
 	}
 	if err := validateProviderModelTags([]model.ProviderModelDetail{detail}); err != nil {
+		return providerItem{}, err
+	}
+	if err := validateNewProviderPrices([]model.ProviderModelDetail{detail}); err != nil {
 		return providerItem{}, err
 	}
 	if detail.Source == "" {

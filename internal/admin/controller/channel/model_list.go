@@ -251,6 +251,10 @@ func UpdateChannelModels(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
 		return
 	}
+	if err := validateNewChannelPrices(req.ChannelModels); err != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+		return
+	}
 	channelRow, err := channelsvc.GetByID(channelID)
 	if err != nil {
 		logChannelAdminWarn(c, "update_models", stringField("channel_id", channelID), stringField("reason", err.Error()))

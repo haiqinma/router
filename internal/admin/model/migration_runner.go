@@ -2481,6 +2481,11 @@ func mainVersionedMigrations() []versionedMigration {
 			Description: "convert live token prices to per-million units",
 			Up:          migrateTokenPricingPerMillion,
 		},
+		{
+			Version:     "202612142100_orphan_platform_channel_endpoints",
+			Description: "remove deleted platform channel runtime configuration and cancel remaining tasks",
+			Up:          migrateOrphanPlatformChannelEndpoints,
+		},
 	}
 }
 
