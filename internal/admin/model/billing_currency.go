@@ -178,9 +178,17 @@ func billingCurrencyColumnExistsWithDB(db *gorm.DB, columnName string) (bool, er
 		).Scan(&count).Error; err != nil {
 			return false, err
 		}
+	case "postgres":
+		if err := db.Raw(
+			"SELECT COUNT(1) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ? AND column_name = ?",
+			BillingCurrenciesTableName,
+			columnName,
+		).Scan(&count).Error; err != nil {
+			return false, err
+		}
 	default:
 		if err := db.Raw(
-			"SELECT COUNT(1) FROM information_schema.columns WHERE table_name = ? AND column_name = ?",
+			"SELECT COUNT(1) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?",
 			BillingCurrenciesTableName,
 			columnName,
 		).Scan(&count).Error; err != nil {

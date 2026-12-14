@@ -18,6 +18,19 @@ func normalizeProviderMigrationSeedModelDetails(provider string, details []Provi
 		if taggedType := ProviderModelTypeFromTags(next.Tags); taggedType != "" {
 			next.Type = taggedType
 		}
+		// Versioned seed inputs with omitted units predate the per-million default.
+		if strings.TrimSpace(next.PriceUnit) == "" {
+			next.PriceUnit = legacyModelPriceUnit(next.Type, next.Model)
+		}
+		next.PriceComponents = append([]ProviderModelPriceComponentDetail(nil), detail.PriceComponents...)
+		for i := range next.PriceComponents {
+			if strings.TrimSpace(next.PriceComponents[i].PriceUnit) == "" {
+				next.PriceComponents[i].PriceUnit = defaultPriceUnitByComponent(next.PriceComponents[i].Component)
+				if next.PriceComponents[i].PriceUnit == ProviderPriceUnitPer1MTokens {
+					next.PriceComponents[i].PriceUnit = ProviderPriceUnitPer1KTokens
+				}
+			}
+		}
 		if next.UpdatedAt <= 0 {
 			next.UpdatedAt = now
 		}

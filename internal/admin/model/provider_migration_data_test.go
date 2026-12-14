@@ -457,8 +457,8 @@ func TestUpsertProviderMigrationProvidersPreservesTextCachePricingComponents(t *
 	).Error; err != nil {
 		t.Fatalf("query initial openai cache read component: %v", err)
 	}
-	if cacheRead.InputPrice != 0.0005 || cacheRead.Source != "migration" {
-		t.Fatalf("initial openai cache read price=%v source=%q, want 0.0005 migration", cacheRead.InputPrice, cacheRead.Source)
+	if cacheRead.InputPrice != 0.5 || cacheRead.Source != "migration" {
+		t.Fatalf("initial openai cache read price=%v source=%q, want 0.5 migration", cacheRead.InputPrice, cacheRead.Source)
 	}
 
 	if err := db.Model(&ProviderModelPriceComponent{}).
@@ -498,8 +498,8 @@ func TestUpsertProviderMigrationProvidersPreservesTextCachePricingComponents(t *
 	).Error; err != nil {
 		t.Fatalf("query refreshed openai cache read component: %v", err)
 	}
-	if cacheRead.InputPrice != 0.0005 || cacheRead.Source != "migration" {
-		t.Fatalf("refreshed openai cache read price=%v source=%q, want 0.0005 migration", cacheRead.InputPrice, cacheRead.Source)
+	if cacheRead.InputPrice != 0.5 || cacheRead.Source != "migration" {
+		t.Fatalf("refreshed openai cache read price=%v source=%q, want 0.5 migration", cacheRead.InputPrice, cacheRead.Source)
 	}
 
 	manualCount := int64(0)

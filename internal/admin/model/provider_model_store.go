@@ -177,6 +177,7 @@ func BuildProviderModelStoreRows(provider string, details []ProviderModelDetail,
 	rows := make([]ProviderModel, 0, len(normalizedDetails))
 	componentRows := make([]ProviderModelPriceComponent, 0)
 	for _, detail := range normalizedDetails {
+		detail.InputPrice, detail.OutputPrice, detail.PriceUnit = NormalizeTokenPrices(detail.InputPrice, detail.OutputPrice, detail.PriceUnit)
 		updatedAt := detail.UpdatedAt
 		if updatedAt == 0 {
 			updatedAt = now
@@ -203,6 +204,7 @@ func BuildProviderModelStoreRows(provider string, details []ProviderModelDetail,
 			UpdatedAt:          updatedAt,
 		})
 		for _, component := range NormalizeProviderModelPriceComponents(detail.PriceComponents) {
+			component.InputPrice, component.OutputPrice, component.PriceUnit = NormalizeTokenPrices(component.InputPrice, component.OutputPrice, component.PriceUnit)
 			componentUpdatedAt := component.UpdatedAt
 			if componentUpdatedAt == 0 {
 				componentUpdatedAt = updatedAt

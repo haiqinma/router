@@ -823,7 +823,7 @@ func validateResolvedChannelModelPublishBilling(pricing ResolvedModelPricing) er
 	switch strings.TrimSpace(strings.ToLower(pricing.PriceUnit)) {
 	case ProviderPriceUnitPerImage, ProviderPriceUnitPerRequest, ProviderPriceUnitPerTask:
 		return nil
-	case ProviderPriceUnitPer1KTokens, ProviderPriceUnitPer1KChars, "":
+	case ProviderPriceUnitPer1MTokens, ProviderPriceUnitPer1KTokens, ProviderPriceUnitPer1KChars, "":
 		if !supportsPublishableTraditionalImageTokenBilling(pricing) {
 			return fmt.Errorf("图片模型 %s 使用 token 计费但当前传统图片端点不支持可靠本地估算，不能发布；请改为按张/按次计价或补齐明确支持的图片 token 计费规则", strings.TrimSpace(pricing.Model))
 		}
@@ -1510,6 +1510,7 @@ func replaceChannelModelRowsWithDB(db *gorm.DB, channelID string, rows []Channel
 			row.PublishedBy = ""
 		}
 		for componentIdx, component := range NormalizeProviderModelPriceComponents(row.PriceComponents) {
+			component.InputPrice, component.OutputPrice, component.PriceUnit = NormalizeTokenPrices(component.InputPrice, component.OutputPrice, component.PriceUnit)
 			componentUpdatedAt := component.UpdatedAt
 			if componentUpdatedAt == 0 {
 				componentUpdatedAt = now
@@ -1748,6 +1749,7 @@ func completeChannelModelRowDefaults(row *ChannelModel, channelProtocol int) {
 		row.Endpoint = NormalizeChannelModelEndpoint(row.Type, endpointFallback)
 	}
 endpointDefaultResolved:
+	normalizeChannelTokenPrices(row)
 	row.PriceUnit = normalizeChannelModelPriceUnit(row.PriceUnit, row.Type, channelProtocol, row.UpstreamModel, row.Model)
 	row.Currency = normalizeChannelModelCurrency(row.Currency)
 	row.InputPrice = cloneNormalizedChannelModelPrice(row.InputPrice)
@@ -2005,7 +2007,7 @@ func normalizeChannelModelPriceUnit(raw string, modelType string, channelProtoco
 		if providerPriceUnit == "" {
 			providerPriceUnit = defaultPriceUnitByType(detail.Type, detail.Model)
 		}
-		if providerPriceUnit != "" && (priceUnit == "" || priceUnit == ProviderPriceUnitPer1KTokens) {
+		if providerPriceUnit != "" && priceUnit == "" {
 			return providerPriceUnit
 		}
 	}

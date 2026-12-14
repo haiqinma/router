@@ -43,7 +43,7 @@ type ChannelModelCostRate struct {
 	Confidence       string  `json:"confidence" gorm:"type:varchar(16);not null;default:''"`
 	Source           string  `json:"source" gorm:"type:varchar(32);not null;default:'service'"`
 	AsOf             int64   `json:"as_of" gorm:"bigint;not null;default:0"`
-	FetchedAt       int64   `json:"fetched_at" gorm:"bigint;not null;default:0"`
+	FetchedAt        int64   `json:"fetched_at" gorm:"bigint;not null;default:0"`
 	ValidUntil       int64   `json:"valid_until" gorm:"bigint;not null;default:0"`
 	UpdatedAt        int64   `json:"updated_at" gorm:"bigint;not null;default:0"`
 }
@@ -127,9 +127,14 @@ func ResolveChannelModelCostRateWithDB(db *gorm.DB, channelID string, modelName 
 		return ChannelModelCostRate{}, false
 	}
 	units := make([]string, 0, len(capacityUnits))
+	normalizeToToken := false
 	for _, unit := range capacityUnits {
 		if trimmed := strings.TrimSpace(strings.ToLower(unit)); trimmed != "" {
 			units = append(units, trimmed)
+			if trimmed == "token" {
+				normalizeToToken = true
+				units = append(units, ProviderPriceUnitPer1KTokens, ProviderPriceUnitPer1MTokens)
+			}
 		}
 	}
 	if len(units) == 0 {
@@ -142,6 +147,12 @@ func ResolveChannelModelCostRateWithDB(db *gorm.DB, channelID string, modelName 
 	if err != nil {
 		return ChannelModelCostRate{}, false
 	}
+	// Convert the returned calculation value, retaining the persisted quote and
+	// its original amount/currency for reconciliation.
+	if normalizeToToken && (row.CapacityUnit == ProviderPriceUnitPer1KTokens || row.CapacityUnit == ProviderPriceUnitPer1MTokens) {
+		base, _ := PriceUnitBaseQuantity(row.CapacityUnit)
+		row.UnitCostYyc /= base
+		row.CapacityUnit = "token"
+	}
 	return row, true
 }
-

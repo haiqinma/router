@@ -104,7 +104,10 @@ func maybeApplyResponsesImageToolBilling(snapshot *billing.BillingSnapshot, usag
 			if estimateErr != nil {
 				return responsesImageToolBillingDetail{}, "", estimateErr
 			}
-			outputQuantity := outputAmount * 1000 / pricing.OutputPrice
+			outputQuantity, estimateErr := imageOutputTokensFromAmount(outputAmount, pricing)
+			if estimateErr != nil {
+				return responsesImageToolBillingDetail{}, "", estimateErr
+			}
 			imageOutputTokens = int(math.Round(outputQuantity))
 			extraSnapshot, errCompute = billing.ComputeResponseImageToolTokenBasedBillingSnapshot(outputQuantity, pricing, groupRatio)
 			break

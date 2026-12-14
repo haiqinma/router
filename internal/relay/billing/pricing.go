@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/shopspring/decimal"
 	"github.com/yeying-community/router/common/config"
 	"github.com/yeying-community/router/internal/admin/model"
 	relaymodel "github.com/yeying-community/router/internal/relay/model"
@@ -233,10 +234,22 @@ func ComputeTextBillingSnapshotWithUsage(usage relaymodel.Usage, pricing model.R
 	if regularInputTokens < 0 {
 		regularInputTokens = 0
 	}
-	inputAmount := billingAmountFromPrice(pricing.InputPrice, pricing.PriceUnit, float64(regularInputTokens))
-	cacheReadAmount := billingAmountFromPrice(resolveTextCacheComponentPrice(pricing, model.ProviderModelPriceComponentTextCacheRead, pricing.InputPrice, promptTokens), pricing.PriceUnit, float64(cacheReadTokens))
-	cacheWriteAmount := billingAmountFromPrice(resolveTextCacheComponentPrice(pricing, model.ProviderModelPriceComponentTextCacheWrite, pricing.InputPrice, promptTokens), pricing.PriceUnit, float64(cacheWriteTokens))
-	outputAmount := billingAmountFromPrice(pricing.OutputPrice, pricing.PriceUnit, float64(completionTokens))
+	inputAmount, err := AmountFromPrice(pricing.InputPrice, pricing.PriceUnit, float64(regularInputTokens))
+	if err != nil {
+		return BillingSnapshot{}, err
+	}
+	cacheReadAmount, err := textCacheBillingAmount(pricing, model.ProviderModelPriceComponentTextCacheRead, promptTokens, cacheReadTokens)
+	if err != nil {
+		return BillingSnapshot{}, err
+	}
+	cacheWriteAmount, err := textCacheBillingAmount(pricing, model.ProviderModelPriceComponentTextCacheWrite, promptTokens, cacheWriteTokens)
+	if err != nil {
+		return BillingSnapshot{}, err
+	}
+	outputAmount, err := AmountFromPrice(pricing.OutputPrice, pricing.PriceUnit, float64(completionTokens))
+	if err != nil {
+		return BillingSnapshot{}, err
+	}
 	snapshot, err := ComputeExplicitAmountBillingSnapshot(
 		float64(promptTokens),
 		float64(completionTokens),
@@ -256,25 +269,28 @@ func ComputeTextBillingSnapshotWithUsage(usage relaymodel.Usage, pricing model.R
 	return snapshot, nil
 }
 
-func resolveTextCacheComponentPrice(pricing model.ResolvedModelPricing, componentType string, fallbackPrice float64, promptTokens int) float64 {
-	component, ok := model.SelectProviderPriceComponent(
-		pricing.PriceComponents,
-		strings.TrimSpace(strings.ToLower(componentType)),
-		map[string]string{
-			"mode":          "standard",
-			"input_type":    "text_image_video",
-			"prompt_tokens": fmt.Sprintf("%d", promptTokens),
-		},
-	)
+func textCacheBillingAmount(pricing model.ResolvedModelPricing, componentType string, promptTokens, quantity int) (float64, error) {
+	component, ok := model.SelectProviderPriceComponent(pricing.PriceComponents, componentType, map[string]string{
+		"mode": "standard", "input_type": "text_image_video", "prompt_tokens": fmt.Sprintf("%d", promptTokens),
+	})
+	price, unit := pricing.InputPrice, pricing.PriceUnit
+	if quantity <= 0 {
+		return 0, nil
+	}
 	if ok {
 		if component.InputPrice > 0 {
-			return component.InputPrice
+			price = component.InputPrice
+		} else if component.OutputPrice > 0 {
+			price = component.OutputPrice
+		} else {
+			return AmountFromPrice(price, unit, float64(quantity))
 		}
-		if component.OutputPrice > 0 {
-			return component.OutputPrice
+		unit = component.PriceUnit
+		if component.Currency != "" && normalizeCurrency(component.Currency) != normalizeCurrency(pricing.Currency) {
+			return 0, fmt.Errorf("cache pricing currency %s differs from model currency %s", component.Currency, pricing.Currency)
 		}
 	}
-	return fallbackPrice
+	return AmountFromPrice(price, unit, float64(quantity))
 }
 
 func ComputeImageQuota(imageCount int, multiplier float64, pricing model.ResolvedModelPricing, groupRatio float64) (int64, error) {
@@ -333,6 +349,9 @@ func ComputeResponseImageToolTokenBasedBillingSnapshot(outputQuantity float64, p
 }
 
 func ComputeExplicitAmountBillingSnapshot(inputQuantity float64, outputQuantity float64, inputAmount float64, outputAmount float64, pricing model.ResolvedModelPricing, groupRatio float64, hasUsage bool) (BillingSnapshot, error) {
+	if _, err := model.PriceUnitBaseQuantity(pricing.PriceUnit); err != nil {
+		return BillingSnapshot{}, err
+	}
 	snapshot := BillingSnapshot{
 		PriceUnit:      normalizePriceUnit(pricing.PriceUnit),
 		Currency:       normalizeCurrency(pricing.Currency),
@@ -365,7 +384,7 @@ func ResolveImageBillingMode(pricing model.ResolvedModelPricing) ImageBillingMod
 		return ImageBillingModePerImage
 	case model.ProviderPriceUnitPerRequest, model.ProviderPriceUnitPerTask:
 		return ImageBillingModePerCall
-	case "", model.ProviderPriceUnitPer1KTokens, model.ProviderPriceUnitPer1KChars:
+	case "", model.ProviderPriceUnitPer1MTokens, model.ProviderPriceUnitPer1KTokens, model.ProviderPriceUnitPer1KChars:
 		return ImageBillingModeTokenBased
 	default:
 		return ImageBillingModeUnsupported
@@ -490,30 +509,6 @@ func FormatPricingLog(pricing model.ResolvedModelPricing, groupRatio float64) st
 	)
 }
 
-func chargeAmountFromPrice(price float64, priceUnit string, currency string, quantity float64, groupRatio float64) (float64, error) {
-	if price <= 0 || quantity <= 0 || groupRatio == 0 {
-		return 0, nil
-	}
-	chargeRate, err := model.GetBillingCurrencyChargeRate(currency)
-	if err != nil {
-		return 0, err
-	}
-	normalizedUnit := strings.TrimSpace(strings.ToLower(priceUnit))
-	switch normalizedUnit {
-	case "", model.ProviderPriceUnitPer1KTokens, model.ProviderPriceUnitPer1KChars:
-		return quantity * price * chargeRate / 1000 * groupRatio, nil
-	case model.ProviderPriceUnitPerImage,
-		model.ProviderPriceUnitPerVideo,
-		model.ProviderPriceUnitPerSecond,
-		model.ProviderPriceUnitPerMinute,
-		model.ProviderPriceUnitPerRequest,
-		model.ProviderPriceUnitPerTask:
-		return quantity * price * chargeRate * groupRatio, nil
-	default:
-		return quantity * price * chargeRate / 1000 * groupRatio, nil
-	}
-}
-
 func buildSingleSidedBillingSnapshot(quantity float64, price float64, pricing model.ResolvedModelPricing, groupRatio float64) (BillingSnapshot, error) {
 	return buildBillingSnapshot(
 		quantity,
@@ -534,8 +529,15 @@ func buildBillingSnapshot(inputQuantity float64, outputQuantity float64, inputPr
 		InputQuantity:  inputQuantity,
 		OutputQuantity: outputQuantity,
 	}
-	snapshot.InputAmount = billingAmountFromPrice(inputPrice, snapshot.PriceUnit, inputQuantity)
-	snapshot.OutputAmount = billingAmountFromPrice(outputPrice, snapshot.PriceUnit, outputQuantity)
+	var err error
+	snapshot.InputAmount, err = AmountFromPrice(inputPrice, snapshot.PriceUnit, inputQuantity)
+	if err != nil {
+		return BillingSnapshot{}, err
+	}
+	snapshot.OutputAmount, err = AmountFromPrice(outputPrice, snapshot.PriceUnit, outputQuantity)
+	if err != nil {
+		return BillingSnapshot{}, err
+	}
 	snapshot.Amount = snapshot.InputAmount + snapshot.OutputAmount
 	if snapshot.Amount > 0 {
 		chargeRate, err := model.GetBillingCurrencyChargeRate(snapshot.Currency)
@@ -690,7 +692,7 @@ func procurementCapacityUnitFromSnapshot(snapshot *BillingSnapshot) string {
 		return "minute"
 	case model.ProviderPriceUnitPerVideo:
 		return "video"
-	case "", model.ProviderPriceUnitPer1KTokens:
+	case "", model.ProviderPriceUnitPer1MTokens, model.ProviderPriceUnitPer1KTokens:
 		return "token"
 	default:
 		return "token"
@@ -743,23 +745,22 @@ func primaryUnitPrice(pricing model.ResolvedModelPricing) float64 {
 	return 0
 }
 
-func billingAmountFromPrice(price float64, priceUnit string, quantity float64) float64 {
+// AmountFromPrice applies the quoted unit to a raw usage quantity.
+func AmountFromPrice(price float64, priceUnit string, quantity float64) (float64, error) {
+	base, err := model.PriceUnitBaseQuantity(priceUnit)
+	if err != nil {
+		return 0, err
+	}
+	if math.IsNaN(price) || math.IsInf(price, 0) || math.IsNaN(quantity) || math.IsInf(quantity, 0) {
+		return 0, fmt.Errorf("non-finite billing price or quantity for unit %s", priceUnit)
+	}
 	if price <= 0 || quantity <= 0 {
-		return 0
+		return 0, nil
 	}
-	switch normalizePriceUnit(priceUnit) {
-	case "", model.ProviderPriceUnitPer1KTokens, model.ProviderPriceUnitPer1KChars:
-		return quantity * price / 1000
-	case model.ProviderPriceUnitPerImage,
-		model.ProviderPriceUnitPerVideo,
-		model.ProviderPriceUnitPerSecond,
-		model.ProviderPriceUnitPerMinute,
-		model.ProviderPriceUnitPerRequest,
-		model.ProviderPriceUnitPerTask:
-		return quantity * price
-	default:
-		return quantity * price / 1000
-	}
+	// All supported bases are powers of ten. An exact shift preserves very
+	// small prices that decimal.Div would round to its default precision.
+	amount, _ := decimal.NewFromFloat(price).Mul(decimal.NewFromFloat(quantity)).Shift(-int32(math.Log10(base))).Float64()
+	return amount, nil
 }
 
 func normalizePriceUnit(priceUnit string) string {

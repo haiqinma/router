@@ -133,7 +133,7 @@ func buildRealtimeProxyLog(relayMeta *meta.Meta, upstreamURL string, usage *rela
 			pricing = adminmodel.ResolvedModelPricing{
 				Model:     modelName,
 				Type:      adminmodel.InferModelType(modelName),
-				PriceUnit: adminmodel.ProviderPriceUnitPer1KTokens,
+				PriceUnit: adminmodel.ProviderPriceUnitPer1MTokens,
 				Currency:  adminmodel.ProviderPriceCurrencyUSD,
 				Source:    "group_free",
 			}

@@ -389,7 +389,9 @@ function PublisherOperations({ embedded = false }) {
       {
         title: '价格',
         render: (_, row) =>
-          `${row.input_price_micros} / ${row.output_price_micros} 微美元 / 百万 Token`,
+          `${row.input_price_micros / 1_000_000} / ${
+            row.output_price_micros / 1_000_000
+          } USD / 百万 Token`,
       },
       { title: '状态', dataIndex: 'status', width: 96, render: statusTag },
       {
@@ -431,17 +433,17 @@ function PublisherOperations({ embedded = false }) {
       {
         title: '消费者成交额',
         dataIndex: 'consumer_amount_micros',
-        render: (value) => `${value} 微美元`,
+        render: (value) => `${value} USD`,
       },
       {
         title: '平台服务费',
         dataIndex: 'platform_fee_amount_micros',
-        render: (value) => `${value} 微美元`,
+        render: (value) => `${value} USD`,
       },
       {
         title: '发布者应收',
         dataIndex: 'publisher_payable_micros',
-        render: (value) => `${value} 微美元`,
+        render: (value) => `${value} USD`,
       },
       { title: '状态', dataIndex: 'status', width: 96, render: statusTag },
     ],

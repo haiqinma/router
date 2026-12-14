@@ -1097,3 +1097,10 @@ func TestCalcUserModelStatusTreatsStaleProbeAsUnknown(t *testing.T) {
 		t.Fatalf("stale probe health=%s observation=%s score=%d, want unknown/stale/0", item.HealthLevel, item.ObservationState, item.HealthScore)
 	}
 }
+
+func TestOpenRouterPricingConvertsPerMillionTokens(t *testing.T) {
+	pricing := openRouterPricing(model.ProviderModelDetail{InputPrice: 2.5, OutputPrice: 10, PriceUnit: model.ProviderPriceUnitPer1MTokens})
+	if pricing == nil || pricing.Prompt != "2.5e-06" || pricing.Completion != "1e-05" {
+		t.Fatalf("pricing = %#v", pricing)
+	}
+}

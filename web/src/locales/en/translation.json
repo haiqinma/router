@@ -1,4 +1,15 @@
 {
+  "pricing_unit": {
+    "per_1m_tokens": "1M tokens",
+    "per_1k_tokens": "1K tokens",
+    "per_1k_chars": "1K characters",
+    "per_image": "image",
+    "per_video": "video",
+    "per_minute": "minute",
+    "per_second": "second",
+    "per_request": "request",
+    "per_task": "task"
+  },
   "error_boundary": {
     "title": "Something went wrong",
     "description": "Sorry, this page ran into a problem. Try reloading, or go back home.",
@@ -842,7 +853,7 @@
         "models": "Models (one per line, or comma-separated)",
         "models_placeholder": "e.g. gpt-4o-mini",
         "model_details": "Model Details",
-        "model_details_placeholder": "[{\"model\":\"gpt-4o-mini\",\"type\":\"text\",\"input_price\":0.00015,\"output_price\":0.0006,\"price_unit\":\"per_1k_tokens\",\"currency\":\"USD\"}]",
+        "model_details_placeholder": "[{\"model\":\"gpt-4o-mini\",\"type\":\"text\",\"input_price\":0.15,\"output_price\":0.6,\"price_unit\":\"per_1m_tokens\",\"currency\":\"USD\"}]",
         "pricing_detail_title": "Complex Pricing Details",
         "pricing_detail_base_caption": "Base price",
         "pricing_detail_components_caption": "Additional charges",

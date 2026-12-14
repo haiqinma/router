@@ -1,3 +1,4 @@
+import { formatPriceUnit } from '../../helpers/priceUnit';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -383,7 +384,7 @@ function renderBillingSnapshot(log, t, isAdminPage) {
       {
         key: 'price_unit',
         label: t('log.detail.fields.billing_price_unit'),
-        value: renderText(log?.billing_price_unit),
+        value: formatPriceUnit(log?.billing_price_unit),
         pre: true,
       },
       {

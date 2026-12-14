@@ -31,6 +31,8 @@ const (
 	// guessed default endpoint or become publishable through a generic adapter.
 	ProviderModelTagNativeAdapterRequired = "native_adapter_required"
 
+	ProviderPriceUnitPer1MTokens = "per_1m_tokens"
+	// Retained for historical snapshots and explicitly versioned catalog inputs.
 	ProviderPriceUnitPer1KTokens = "per_1k_tokens"
 	ProviderPriceUnitPer1KChars  = "per_1k_chars"
 	ProviderPriceUnitPerImage    = "per_image"
@@ -167,6 +169,10 @@ func NormalizeProviderModelDetails(details []ProviderModelDetail) []ProviderMode
 		}
 		if idx, ok := index[modelName]; ok {
 			existing := normalized[idx]
+			if existing.PriceUnit != entry.PriceUnit && (existing.PriceUnit == ProviderPriceUnitPer1MTokens || entry.PriceUnit == ProviderPriceUnitPer1MTokens) {
+				existing.InputPrice, existing.OutputPrice, existing.PriceUnit = NormalizeTokenPrices(existing.InputPrice, existing.OutputPrice, existing.PriceUnit)
+				entry.InputPrice, entry.OutputPrice, entry.PriceUnit = NormalizeTokenPrices(entry.InputPrice, entry.OutputPrice, entry.PriceUnit)
+			}
 			if existing.Type == "" {
 				existing.Type = entry.Type
 			}
@@ -365,6 +371,10 @@ func NormalizeProviderModelPriceComponents(details []ProviderModelPriceComponent
 		key := component + "\x00" + condition
 		if idx, ok := index[key]; ok {
 			existing := normalized[idx]
+			if existing.PriceUnit != entry.PriceUnit && (existing.PriceUnit == ProviderPriceUnitPer1MTokens || entry.PriceUnit == ProviderPriceUnitPer1MTokens) {
+				existing.InputPrice, existing.OutputPrice, existing.PriceUnit = NormalizeTokenPrices(existing.InputPrice, existing.OutputPrice, existing.PriceUnit)
+				entry.InputPrice, entry.OutputPrice, entry.PriceUnit = NormalizeTokenPrices(entry.InputPrice, entry.OutputPrice, entry.PriceUnit)
+			}
 			if existing.InputPrice <= 0 && entry.InputPrice > 0 {
 				existing.InputPrice = entry.InputPrice
 			}
@@ -516,12 +526,12 @@ func defaultPriceUnitByComponent(component string) string {
 	case ProviderModelPriceComponentVideoGeneration:
 		return ProviderPriceUnitPerSecond
 	case ProviderModelPriceComponentTextCacheRead, ProviderModelPriceComponentTextCacheWrite:
-		return ProviderPriceUnitPer1KTokens
+		return ProviderPriceUnitPer1MTokens
 	case ProviderModelPriceComponentAudioInput, ProviderModelPriceComponentAudioOutput,
 		ProviderModelPriceComponentRealtimeAudio, ProviderModelPriceComponentRealtimeText:
-		return ProviderPriceUnitPer1KTokens
+		return ProviderPriceUnitPer1MTokens
 	default:
-		return ProviderPriceUnitPer1KTokens
+		return ProviderPriceUnitPer1MTokens
 	}
 }
 
@@ -679,13 +689,13 @@ func defaultPriceUnitByType(modelType string, modelName string) string {
 	case ProviderModelTypeVideo:
 		return ProviderPriceUnitPerVideo
 	case ProviderModelTypeEmbedding:
-		return ProviderPriceUnitPer1KTokens
+		return ProviderPriceUnitPer1MTokens
 	case ProviderModelTypeAudio:
 		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(modelName)), "tts-") {
 			return ProviderPriceUnitPer1KChars
 		}
-		return ProviderPriceUnitPer1KTokens
+		return ProviderPriceUnitPer1MTokens
 	default:
-		return ProviderPriceUnitPer1KTokens
+		return ProviderPriceUnitPer1MTokens
 	}
 }

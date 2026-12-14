@@ -1,3 +1,4 @@
+import { formatPriceUnit } from '../../../helpers/priceUnit';
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -153,7 +154,7 @@ const ChannelDetailPublishTab = ({
       parts.push(currency);
     }
     if (priceUnit) {
-      parts.push(priceUnit);
+      parts.push(formatPriceUnit(priceUnit));
     }
     return parts.join(' / ');
   };

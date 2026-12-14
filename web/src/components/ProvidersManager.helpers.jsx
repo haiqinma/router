@@ -1,3 +1,4 @@
+import { formatPriceUnit } from '../helpers/priceUnit';
 // Pure module-level helpers, constants and small presentational pieces extracted
 // from ProvidersManager.jsx to keep the container focused on data + effects.
 // Nothing here reads ProvidersManager state; `t` is always passed in as an arg.
@@ -317,9 +318,9 @@ const defaultPriceUnitByType = (type, modelName) => {
     ) {
       return 'per_1k_chars';
     }
-    return 'per_1k_tokens';
+    return 'per_1m_tokens';
   }
-  return 'per_1k_tokens';
+  return 'per_1m_tokens';
 };
 
 const defaultPriceUnitByComponent = (component) => {
@@ -339,7 +340,7 @@ const defaultPriceUnitByComponent = (component) => {
     case 'realtime_text':
     case 'text':
     default:
-      return 'per_1k_tokens';
+      return 'per_1m_tokens';
   }
 };
 
@@ -738,16 +739,6 @@ const providerEndpointOptionsForType = (type) =>
       )
     : [];
 
-const PRICE_UNIT_OPTIONS = [
-  { key: 'per_1k_tokens', value: 'per_1k_tokens', text: 'per_1k_tokens' },
-  { key: 'per_1k_chars', value: 'per_1k_chars', text: 'per_1k_chars' },
-  { key: 'per_image', value: 'per_image', text: 'per_image' },
-  { key: 'per_video', value: 'per_video', text: 'per_video' },
-  { key: 'per_minute', value: 'per_minute', text: 'per_minute' },
-  { key: 'per_second', value: 'per_second', text: 'per_second' },
-  { key: 'per_request', value: 'per_request', text: 'per_request' },
-  { key: 'per_task', value: 'per_task', text: 'per_task' },
-];
 
 const PRICE_COMPONENT_OPTIONS = [
   { key: 'text', value: 'text', text: 'text' },
@@ -857,7 +848,7 @@ const formatProviderPriceMeta = (detail) => {
     parts.push(currency);
   }
   if (priceUnit) {
-    parts.push(priceUnit);
+    parts.push(formatPriceUnit(priceUnit));
   }
   return parts.join(' / ');
 };
@@ -938,7 +929,7 @@ const summarizeModelPriceUnit = (detail, t) => {
   if (isComponentBasedPricing(detail)) {
     return '-';
   }
-  return detail?.price_unit || '-';
+  return formatPriceUnit(detail?.price_unit);
 };
 
 const hasComplexInputPricing = (detail) =>
@@ -968,7 +959,6 @@ export {
   MODEL_TAG_OPTIONS,
   PROVIDER_MODEL_STATUS_OPTIONS,
   PROVIDER_ENDPOINT_OPTIONS,
-  PRICE_UNIT_OPTIONS,
   PRICE_COMPONENT_OPTIONS,
   SOURCE_OPTIONS,
   TEXT_ENDPOINT_OPTIONS,

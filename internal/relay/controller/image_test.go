@@ -363,6 +363,12 @@ func TestEstimateGPTImage2Usage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("estimateGPTImage2Usage() error = %v", err)
 	}
+	pricing.PriceUnit = adminmodel.ProviderPriceUnitPer1MTokens
+	pricing.OutputPrice = 30
+	current, err := estimateGPTImage2Usage(req, pricing, 2)
+	if err != nil || math.Abs(current.OutputQuantity-got.OutputQuantity) > 1e-9 || current.OutputAmount != got.OutputAmount {
+		t.Fatalf("per-million estimate %+v, per-thousand %+v, err %v", current, got, err)
+	}
 	if got.OutputAmount != 0.082 {
 		t.Fatalf("OutputAmount = %v, want 0.082", got.OutputAmount)
 	}
@@ -434,6 +440,24 @@ func TestResolveTraditionalImagePromptInputPrice(t *testing.T) {
 	}
 	if got != 0.005 {
 		t.Fatalf("resolveTraditionalImagePromptInputPrice() = %v, want 0.005", got)
+	}
+}
+
+func TestImageInputPricesMatchMillionTokenBase(t *testing.T) {
+	pricing := adminmodel.ResolvedModelPricing{
+		Model: "gpt-image-2", PriceUnit: adminmodel.ProviderPriceUnitPer1MTokens,
+		PriceComponents: []adminmodel.ProviderModelPriceComponentDetail{
+			{Component: adminmodel.ProviderModelPriceComponentText, InputPrice: .005, PriceUnit: adminmodel.ProviderPriceUnitPer1KTokens},
+			{Component: adminmodel.ProviderModelPriceComponentImageGeneration, InputPrice: .008, PriceUnit: adminmodel.ProviderPriceUnitPer1KTokens},
+		},
+	}
+	prompt, err := resolveTraditionalImagePromptInputPrice(pricing)
+	if err != nil || prompt != 5 {
+		t.Fatalf("prompt price %g err %v", prompt, err)
+	}
+	image, err := resolveTraditionalImageImageInputPrice(pricing)
+	if err != nil || image != 8 {
+		t.Fatalf("image input price %g err %v", image, err)
 	}
 }
 

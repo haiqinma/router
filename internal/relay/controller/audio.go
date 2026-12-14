@@ -63,7 +63,7 @@ func RelayAudioHelper(c *gin.Context, relayMode int) *relaymodel.ErrorWithStatus
 			pricing = adminmodel.ResolvedModelPricing{
 				Model:     audioModel,
 				Type:      adminmodel.InferModelType(audioModel),
-				PriceUnit: adminmodel.ProviderPriceUnitPer1KTokens,
+				PriceUnit: adminmodel.ProviderPriceUnitPer1MTokens,
 				Currency:  adminmodel.ProviderPriceCurrencyUSD,
 				Source:    "group_free",
 			}
