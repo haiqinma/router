@@ -1,0 +1,1855 @@
+[
+  {
+    "Provider": "google",
+    "OfficialURL": "https://aistudio.google.com/docs/models",
+    "PricingURL": "https://aistudio.google.com/docs/pricing",
+    "ModelDetails": [
+      {
+        "model": "gemini-4-carbon",
+        "tags": [
+          "text",
+          "reasoning",
+          "vision",
+          "tool_calling"
+        ],
+        "status": "active",
+        "description": "Gemini 4 Carbon 是 Google 当前的高能力推理模型，适合复杂软件工程、科学推理和多步骤代理任务。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 0.004,
+        "output_price": 0.02,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.004,
+            "output_price": 0.02,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "mode=standard",
+            "input_price": 0.0002,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-4-neon",
+        "tags": [
+          "text",
+          "reasoning",
+          "vision",
+          "tool_calling"
+        ],
+        "status": "active",
+        "description": "Gemini 4 Neon 是兼顾复杂推理和任务完成速度的通用多模态模型。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 0.003,
+        "output_price": 0.015,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.003,
+            "output_price": 0.015,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "mode=standard",
+            "input_price": 0.00015,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-4-hydrogen",
+        "tags": [
+          "text",
+          "reasoning",
+          "vision",
+          "tool_calling"
+        ],
+        "status": "active",
+        "description": "Gemini 4 Hydrogen 面向日常编程与代理工作流，支持多模态输入。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 0.0015,
+        "output_price": 0.0075,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.0015,
+            "output_price": 0.0075,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "mode=standard",
+            "input_price": 7.5e-05,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-4-argon",
+        "tags": [
+          "text",
+          "reasoning",
+          "vision",
+          "tool_calling"
+        ],
+        "status": "deprecated",
+        "description": "Gemini 4 Argon 已弃用，Google 将从 2026-12-15 起把该模型的 API 请求转到 Gemini 4 Carbon，采用 Carbon 价格。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 0.004,
+        "output_price": 0.02,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.004,
+            "output_price": 0.02,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "mode=standard",
+            "input_price": 0.0002,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-3.8-flash",
+        "tags": [
+          "text",
+          "reasoning",
+          "vision",
+          "tool_calling"
+        ],
+        "status": "active",
+        "description": "Gemini 3.8 Flash 面向编程和企业代理任务，目录价格采用截至 2026-12-31 的官方优惠价。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 0.00075,
+        "output_price": 0.00375,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.00075,
+            "output_price": 0.00375,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "mode=standard",
+            "input_price": 7.5e-05,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-3.6-flash",
+        "tags": [
+          "text",
+          "reasoning",
+          "vision",
+          "tool_calling"
+        ],
+        "status": "active",
+        "description": "Gemini 3.6 Flash 兼顾多模态能力和响应速度，目录价格采用截至 2026-12-31 的官方优惠价。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 0.00075,
+        "output_price": 0.00375,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.00075,
+            "output_price": 0.00375,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "mode=standard",
+            "input_price": 7.5e-05,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-3.5-flash-lite",
+        "tags": [
+          "text",
+          "reasoning",
+          "vision",
+          "tool_calling"
+        ],
+        "status": "active",
+        "description": "Gemini 3.5 Flash-Lite 面向低成本、高吞吐的多模态任务。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 0.0003,
+        "output_price": 0.0025,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.0003,
+            "output_price": 0.0025,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "mode=standard",
+            "input_price": 2.9999999999999997e-05,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-3.1-flash-lite",
+        "tags": [
+          "text",
+          "reasoning",
+          "vision",
+          "tool_calling"
+        ],
+        "status": "active",
+        "description": "Gemini 3.1 Flash-Lite 是轻量多模态模型，音频输入价格单独登记。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 0.00025,
+        "output_price": 0.0015,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard;input_type=text_image_video",
+            "input_price": 0.00025,
+            "output_price": 0.0015,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "mode=standard;input_type=text_image_video",
+            "input_price": 2.5e-05,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          },
+          {
+            "component": "audio_input",
+            "condition": "mode=standard",
+            "input_price": 0.0005,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 30
+          },
+          {
+            "component": "context_cache",
+            "condition": "mode=standard;input_type=audio",
+            "input_price": 5e-05,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 40
+          }
+        ]
+      },
+      {
+        "model": "gemini-3-flash-preview",
+        "tags": [
+          "text",
+          "reasoning",
+          "vision",
+          "tool_calling"
+        ],
+        "status": "active",
+        "description": "Gemini 3 Flash Preview 是通用多模态预览模型。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 0.0005,
+        "output_price": 0.003,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard;input_type=text_image_video",
+            "input_price": 0.0005,
+            "output_price": 0.003,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "mode=standard;input_type=text_image_video",
+            "input_price": 5e-05,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          },
+          {
+            "component": "audio_input",
+            "condition": "mode=standard",
+            "input_price": 0.001,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 30
+          },
+          {
+            "component": "context_cache",
+            "condition": "mode=standard;input_type=audio",
+            "input_price": 0.0001,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 40
+          }
+        ]
+      },
+      {
+        "model": "gemini-3.1-pro-preview",
+        "tags": [
+          "text",
+          "reasoning",
+          "vision",
+          "tool_calling"
+        ],
+        "status": "active",
+        "description": "Gemini 3.1 Pro Preview 是多模态推理预览模型，超过 200K 输入 tokens 使用独立价格档位。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 0.002,
+        "output_price": 0.012,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard;prompt_tokens_lte=200000",
+            "input_price": 0.002,
+            "output_price": 0.012,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "text",
+            "condition": "mode=standard;prompt_tokens_gt=200000",
+            "input_price": 0.004,
+            "output_price": 0.018,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "mode=standard;prompt_tokens_lte=200000",
+            "input_price": 0.0002,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 30
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "mode=standard;prompt_tokens_gt=200000",
+            "input_price": 0.0004,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 40
+          }
+        ]
+      },
+      {
+        "model": "gemini-3.1-pro-preview-customtools",
+        "tags": [
+          "text",
+          "reasoning",
+          "vision",
+          "tool_calling"
+        ],
+        "status": "active",
+        "description": "Gemini 3.1 Pro Preview 是多模态推理预览模型，超过 200K 输入 tokens 使用独立价格档位。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 0.002,
+        "output_price": 0.012,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard;prompt_tokens_lte=200000",
+            "input_price": 0.002,
+            "output_price": 0.012,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "text",
+            "condition": "mode=standard;prompt_tokens_gt=200000",
+            "input_price": 0.004,
+            "output_price": 0.018,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "mode=standard;prompt_tokens_lte=200000",
+            "input_price": 0.0002,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 30
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "mode=standard;prompt_tokens_gt=200000",
+            "input_price": 0.0004,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 40
+          }
+        ]
+      },
+      {
+        "model": "gemini-4-live",
+        "tags": [
+          "audio",
+          "realtime",
+          "native_adapter_required"
+        ],
+        "status": "active",
+        "description": "gemini-4-live 是 Google Live API 实时多模态语音模型，Router 需专用 Live 协议适配。",
+        "supported_endpoints": [],
+        "input_price": 0.003,
+        "output_price": 0.012,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "realtime_text",
+            "condition": "mode=standard",
+            "input_price": 0.00075,
+            "output_price": 0.0045,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "realtime_audio",
+            "condition": "mode=standard",
+            "input_price": 0.003,
+            "output_price": 0.012,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          },
+          {
+            "component": "image_input",
+            "condition": "mode=standard",
+            "input_price": 0.001,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 30
+          },
+          {
+            "component": "video_input",
+            "condition": "mode=standard",
+            "input_price": 0.001,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 40
+          }
+        ]
+      },
+      {
+        "model": "gemini-3.8-live",
+        "tags": [
+          "audio",
+          "realtime",
+          "native_adapter_required"
+        ],
+        "status": "active",
+        "description": "gemini-3.8-live 是 Google Live API 实时多模态语音模型，Router 需专用 Live 协议适配。",
+        "supported_endpoints": [],
+        "input_price": 0.003,
+        "output_price": 0.012,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "realtime_text",
+            "condition": "mode=standard",
+            "input_price": 0.00075,
+            "output_price": 0.0045,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "realtime_audio",
+            "condition": "mode=standard",
+            "input_price": 0.003,
+            "output_price": 0.012,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          },
+          {
+            "component": "image_input",
+            "condition": "mode=standard",
+            "input_price": 0.001,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 30
+          },
+          {
+            "component": "video_input",
+            "condition": "mode=standard",
+            "input_price": 0.001,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 40
+          }
+        ]
+      },
+      {
+        "model": "gemini-3.8-live-extended-thinking",
+        "tags": [
+          "audio",
+          "realtime",
+          "native_adapter_required"
+        ],
+        "status": "active",
+        "description": "gemini-3.8-live-extended-thinking 是 Google Live API 实时多模态语音模型，Router 需专用 Live 协议适配。",
+        "supported_endpoints": [],
+        "input_price": 0.003,
+        "output_price": 0.012,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "realtime_text",
+            "condition": "mode=standard",
+            "input_price": 0.00075,
+            "output_price": 0.0045,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "realtime_audio",
+            "condition": "mode=standard",
+            "input_price": 0.003,
+            "output_price": 0.012,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          },
+          {
+            "component": "image_input",
+            "condition": "mode=standard",
+            "input_price": 0.001,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 30
+          },
+          {
+            "component": "video_input",
+            "condition": "mode=standard",
+            "input_price": 0.001,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 40
+          }
+        ]
+      },
+      {
+        "model": "gemini-3.1-flash-live-preview",
+        "tags": [
+          "audio",
+          "realtime",
+          "native_adapter_required"
+        ],
+        "status": "active",
+        "description": "gemini-3.1-flash-live-preview 是 Google Live API 实时多模态语音模型，Router 需专用 Live 协议适配。",
+        "supported_endpoints": [],
+        "input_price": 0.003,
+        "output_price": 0.012,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "realtime_text",
+            "condition": "mode=standard",
+            "input_price": 0.00075,
+            "output_price": 0.0045,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "realtime_audio",
+            "condition": "mode=standard",
+            "input_price": 0.003,
+            "output_price": 0.012,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          },
+          {
+            "component": "image_input",
+            "condition": "mode=standard",
+            "input_price": 0.001,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 30
+          },
+          {
+            "component": "video_input",
+            "condition": "mode=standard",
+            "input_price": 0.001,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 40
+          }
+        ]
+      },
+      {
+        "model": "gemini-4-live-translate",
+        "tags": [
+          "audio",
+          "realtime",
+          "native_adapter_required"
+        ],
+        "status": "active",
+        "description": "gemini-4-live-translate 是 Google Live API 实时语音翻译模型，Router 需专用 Live 协议适配。",
+        "supported_endpoints": [],
+        "input_price": 0.0035,
+        "output_price": 0.021,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "realtime_audio",
+            "condition": "mode=standard",
+            "input_price": 0.0035,
+            "output_price": 0.021,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          }
+        ]
+      },
+      {
+        "model": "gemini-3.5-live-translate-preview",
+        "tags": [
+          "audio",
+          "realtime",
+          "native_adapter_required"
+        ],
+        "status": "active",
+        "description": "gemini-3.5-live-translate-preview 是 Google Live API 实时语音翻译模型，Router 需专用 Live 协议适配。",
+        "supported_endpoints": [],
+        "input_price": 0.0035,
+        "output_price": 0.021,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "realtime_audio",
+            "condition": "mode=standard",
+            "input_price": 0.0035,
+            "output_price": 0.021,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          }
+        ]
+      },
+      {
+        "model": "gemini-2.5-flash-native-audio-preview-12-2025",
+        "tags": [
+          "audio",
+          "realtime",
+          "native_adapter_required"
+        ],
+        "status": "active",
+        "description": "Gemini 2.5 Flash Native Audio 是 Live API 语音预览模型，官方最早关闭日期为 2027-03-31，Router 需专用 Live 协议适配。",
+        "supported_endpoints": [],
+        "input_price": 0.003,
+        "output_price": 0.012,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "realtime_text",
+            "condition": "mode=standard",
+            "input_price": 0.0005,
+            "output_price": 0.002,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "realtime_audio",
+            "condition": "mode=standard",
+            "input_price": 0.003,
+            "output_price": 0.012,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-3.8-flash-tts",
+        "tags": [
+          "audio",
+          "native_adapter_required"
+        ],
+        "status": "active",
+        "description": "gemini-3.8-flash-tts 是 Google 原生语音合成模型，Router 需专用语音生成协议适配。 目录价格采用截至 2026-12-31 的官方优惠价。",
+        "supported_endpoints": [],
+        "input_price": 0.0005,
+        "output_price": 0.009,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.0005,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "audio_output",
+            "condition": "mode=standard",
+            "input_price": 0.009,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-3.8-flash-lite-tts",
+        "tags": [
+          "audio",
+          "native_adapter_required"
+        ],
+        "status": "active",
+        "description": "gemini-3.8-flash-lite-tts 是 Google 原生语音合成模型，Router 需专用语音生成协议适配。 目录价格采用截至 2026-12-31 的官方优惠价。",
+        "supported_endpoints": [],
+        "input_price": 0.0005,
+        "output_price": 0.006,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.0005,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "audio_output",
+            "condition": "mode=standard",
+            "input_price": 0.006,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-3.1-flash-tts-preview",
+        "tags": [
+          "audio",
+          "native_adapter_required"
+        ],
+        "status": "deprecated",
+        "description": "gemini-3.1-flash-tts-preview 是 Google 原生语音合成模型，Router 需专用语音生成协议适配。 官方最早关闭日期为 2026-12-18。",
+        "supported_endpoints": [],
+        "input_price": 0.001,
+        "output_price": 0.02,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.001,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "audio_output",
+            "condition": "mode=standard",
+            "input_price": 0.02,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-2.5-flash-preview-tts",
+        "tags": [
+          "audio",
+          "native_adapter_required"
+        ],
+        "status": "deprecated",
+        "description": "gemini-2.5-flash-preview-tts 是 Google 原生语音合成模型，Router 需专用语音生成协议适配。 官方最早关闭日期为 2026-12-18。",
+        "supported_endpoints": [],
+        "input_price": 0.0005,
+        "output_price": 0.01,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.0005,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "audio_output",
+            "condition": "mode=standard",
+            "input_price": 0.01,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-2.5-pro-preview-tts",
+        "tags": [
+          "audio",
+          "native_adapter_required"
+        ],
+        "status": "deprecated",
+        "description": "gemini-2.5-pro-preview-tts 是 Google 原生语音合成模型，Router 需专用语音生成协议适配。 官方最早关闭日期为 2026-12-18。",
+        "supported_endpoints": [],
+        "input_price": 0.001,
+        "output_price": 0.02,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.001,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "audio_output",
+            "condition": "mode=standard",
+            "input_price": 0.02,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-3.5-transcribe",
+        "tags": [
+          "audio",
+          "native_adapter_required"
+        ],
+        "status": "active",
+        "description": "gemini-3.5-transcribe 是 Google 原生语音转写模型，Router 需专用转写协议适配。",
+        "supported_endpoints": [],
+        "input_price": 0.002,
+        "output_price": 0.012,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "audio_input",
+            "condition": "mode=standard",
+            "input_price": 0.002,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.0,
+            "output_price": 0.012,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-3.5-transcribe-live",
+        "tags": [
+          "audio",
+          "native_adapter_required",
+          "realtime"
+        ],
+        "status": "active",
+        "description": "gemini-3.5-transcribe-live 是 Google 原生语音转写模型，Router 需专用转写协议适配。",
+        "supported_endpoints": [],
+        "input_price": 0.0035,
+        "output_price": 0.021,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "audio_input",
+            "condition": "mode=standard",
+            "input_price": 0.0035,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.0,
+            "output_price": 0.021,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-nano-banana-2.1",
+        "tags": [
+          "image",
+          "native_adapter_required"
+        ],
+        "status": "active",
+        "description": "gemini-nano-banana-2.1 支持图像生成与编辑，官方以输入、文本输出和图像输出 tokens 分别计费，Router 需核验对应图像协议适配。",
+        "supported_endpoints": [],
+        "input_price": 0.0015,
+        "output_price": 0.03,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.0015,
+            "output_price": 0.0075,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "image_generation",
+            "condition": "mode=standard",
+            "input_price": 0.0,
+            "output_price": 0.03,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-3.1-flash-image",
+        "tags": [
+          "image",
+          "native_adapter_required"
+        ],
+        "status": "active",
+        "description": "gemini-3.1-flash-image 支持图像生成与编辑，官方以输入、文本输出和图像输出 tokens 分别计费，Router 需核验对应图像协议适配。",
+        "supported_endpoints": [],
+        "input_price": 0.0005,
+        "output_price": 0.06,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.0005,
+            "output_price": 0.003,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "image_generation",
+            "condition": "mode=standard",
+            "input_price": 0.0,
+            "output_price": 0.06,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-3.1-flash-lite-image",
+        "tags": [
+          "image",
+          "native_adapter_required"
+        ],
+        "status": "active",
+        "description": "gemini-3.1-flash-lite-image 支持图像生成与编辑，官方以输入、文本输出和图像输出 tokens 分别计费，Router 需核验对应图像协议适配。",
+        "supported_endpoints": [],
+        "input_price": 0.00025,
+        "output_price": 0.03,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.00025,
+            "output_price": 0.0015,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "image_generation",
+            "condition": "mode=standard",
+            "input_price": 0.0,
+            "output_price": 0.03,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-3-pro-image",
+        "tags": [
+          "image",
+          "native_adapter_required"
+        ],
+        "status": "active",
+        "description": "gemini-3-pro-image 支持图像生成与编辑，官方以输入、文本输出和图像输出 tokens 分别计费，Router 需核验对应图像协议适配。",
+        "supported_endpoints": [],
+        "input_price": 0.002,
+        "output_price": 0.12,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.002,
+            "output_price": 0.012,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "image_generation",
+            "condition": "mode=standard",
+            "input_price": 0.0,
+            "output_price": 0.12,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-2.5-flash-image",
+        "tags": [
+          "image"
+        ],
+        "status": "active",
+        "description": "Gemini 2.5 Flash Image 是稳定版 Nano Banana 图像生成模型，图像输出为 30 USD/百万 tokens，官方另列约 0.039 USD/张。",
+        "supported_endpoints": [
+          "/v1/images/generations"
+        ],
+        "input_price": 0.0003,
+        "output_price": 0.03,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.0003,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "image_generation",
+            "condition": "mode=standard",
+            "input_price": 0.0,
+            "output_price": 0.03,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-omni-1.2-flash",
+        "tags": [
+          "video",
+          "native_adapter_required"
+        ],
+        "status": "active",
+        "description": "gemini-omni-1.2-flash 是 Google 原生视频生成与编辑模型，使用 Interactions API，Router 需专用协议适配。",
+        "supported_endpoints": [],
+        "input_price": 0.0015,
+        "output_price": 0.012,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.0015,
+            "output_price": 0.009,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "video_generation",
+            "condition": "mode=standard",
+            "input_price": 0.0,
+            "output_price": 0.012,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-omni-1.1-flash",
+        "tags": [
+          "video",
+          "native_adapter_required"
+        ],
+        "status": "active",
+        "description": "gemini-omni-1.1-flash 是 Google 原生视频生成与编辑模型，使用 Interactions API，Router 需专用协议适配。",
+        "supported_endpoints": [],
+        "input_price": 0.0015,
+        "output_price": 0.0175,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.0015,
+            "output_price": 0.009,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "video_generation",
+            "condition": "mode=standard",
+            "input_price": 0.0,
+            "output_price": 0.0175,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-embedding-001",
+        "tags": [
+          "embedding"
+        ],
+        "status": "active",
+        "description": "Gemini Embedding 001 是文本嵌入模型，官方最早关闭日期为 2028-05-14。",
+        "supported_endpoints": [
+          "/v1/embeddings"
+        ],
+        "input_price": 0.00015,
+        "output_price": 0.0,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing"
+      },
+      {
+        "model": "gemini-embedding-2",
+        "tags": [
+          "embedding"
+        ],
+        "status": "active",
+        "description": "Gemini Embedding 2 支持文本、图像、音频和视频嵌入，目录基础价采用文本输入价格。",
+        "supported_endpoints": [
+          "/v1/embeddings"
+        ],
+        "input_price": 0.0002,
+        "output_price": 0.0,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.0002,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "image_input",
+            "condition": "mode=standard",
+            "input_price": 0.00045,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          },
+          {
+            "component": "audio_input",
+            "condition": "mode=standard",
+            "input_price": 0.0065,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 30
+          },
+          {
+            "component": "video_input",
+            "condition": "mode=standard",
+            "input_price": 0.012,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 40
+          }
+        ]
+      },
+      {
+        "model": "gemini-decision-1",
+        "tags": [
+          "text",
+          "native_adapter_required"
+        ],
+        "status": "active",
+        "description": "Gemini Decision 1 使用 Google Decisions API 执行分类与评分，零输出 tokens，Router 需专用协议适配。",
+        "supported_endpoints": [],
+        "input_price": 0.0001,
+        "output_price": 0.0,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing"
+      },
+      {
+        "model": "gemini-robotics-er-2-preview",
+        "tags": [
+          "text",
+          "reasoning",
+          "vision",
+          "native_adapter_required"
+        ],
+        "status": "active",
+        "description": "Gemini Robotics ER 2 Preview 面向具身推理和机器人任务，目录价格采用截至 2026-12-31 的官方优惠价，Router 需核验专用能力适配。",
+        "supported_endpoints": [],
+        "input_price": 0.001,
+        "output_price": 0.005,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.001,
+            "output_price": 0.005,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "mode=standard",
+            "input_price": 0.0001,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-2.5-pro",
+        "tags": [
+          "text",
+          "reasoning",
+          "vision",
+          "tool_calling"
+        ],
+        "status": "deprecated",
+        "description": "gemini-2.5-pro 已弃用，自 2026-12-01 起 Google 将 API 请求转到 gemini-3.8-flash 并采用其价格。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 0.00075,
+        "output_price": 0.00375,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.00075,
+            "output_price": 0.00375,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "mode=standard",
+            "input_price": 7.5e-05,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-2.5-flash",
+        "tags": [
+          "text",
+          "reasoning",
+          "vision",
+          "tool_calling"
+        ],
+        "status": "deprecated",
+        "description": "gemini-2.5-flash 已弃用，自 2026-12-01 起 Google 将 API 请求转到 gemini-3.5-flash-lite 并采用其价格。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 0.0003,
+        "output_price": 0.0025,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://aistudio.google.com/docs/pricing",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "mode=standard",
+            "input_price": 0.0003,
+            "output_price": 0.0025,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "mode=standard",
+            "input_price": 2.9999999999999997e-05,
+            "output_price": 0.0,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://aistudio.google.com/docs/pricing",
+            "sort_order": 20
+          }
+        ]
+      },
+      {
+        "model": "gemini-2.5-flash-image-preview",
+        "type": "image",
+        "status": "deprecated",
+        "description": "gemini-2.5-flash-image-preview 已被 Google 关闭，官方建议迁移到 gemini-nano-banana-2.1。",
+        "specification": {
+          "version": 1,
+          "endpoints": {
+            "/v1/images/generations": {
+              "input_modalities": [
+                "text"
+              ],
+              "output_modalities": [
+                "image"
+              ],
+              "parameters": {
+                "response_format": {
+                  "type": "enum",
+                  "allowed_values": [
+                    "b64_json"
+                  ]
+                },
+                "size": {
+                  "type": "enum",
+                  "allowed_values": [
+                    "1024x1024",
+                    "1024x1536",
+                    "1024x1792",
+                    "1248x832",
+                    "1280x544",
+                    "1536x1024",
+                    "1792x1024",
+                    "832x1248",
+                    "896x1152",
+                    "960x1200"
+                  ]
+                }
+              },
+              "constraints": {
+                "allowed_aspect_ratios": [
+                  "1:1",
+                  "2:3",
+                  "21:9",
+                  "3:2",
+                  "3:4",
+                  "4:5",
+                  "5:4",
+                  "9:16",
+                  "16:9"
+                ]
+              }
+            }
+          }
+        },
+        "supported_endpoints": [
+          "/v1/images/generations"
+        ],
+        "input_price": 0.039,
+        "price_unit": "per_image",
+        "currency": "USD",
+        "source": "migration",
+        "updated_at": 1700000000,
+        "is_deleted": true,
+        "source_url": "https://aistudio.google.com/docs/deprecations"
+      },
+      {
+        "model": "imagen-4.0-generate-preview-06-06",
+        "type": "image",
+        "status": "deprecated",
+        "description": "imagen-4.0-generate-preview-06-06 已被 Google 关闭，官方建议迁移到 gemini-nano-banana-2.1。",
+        "specification": {
+          "version": 1,
+          "endpoints": {
+            "/v1/images/generations": {
+              "input_modalities": [
+                "text"
+              ],
+              "output_modalities": [
+                "image"
+              ],
+              "parameters": {
+                "image_size": {
+                  "type": "enum",
+                  "allowed_values": [
+                    "1K",
+                    "2K"
+                  ]
+                },
+                "n": {
+                  "type": "integer",
+                  "min": 1,
+                  "max": 4
+                }
+              },
+              "constraints": {
+                "allowed_aspect_ratios": [
+                  "1:1",
+                  "16:9",
+                  "3:4",
+                  "4:3",
+                  "9:16"
+                ]
+              }
+            }
+          }
+        },
+        "supported_endpoints": [
+          "/v1/images/generations"
+        ],
+        "input_price": 0.04,
+        "price_unit": "per_image",
+        "currency": "USD",
+        "source": "migration",
+        "updated_at": 1700000000,
+        "is_deleted": true,
+        "source_url": "https://aistudio.google.com/docs/deprecations"
+      },
+      {
+        "model": "veo-3.0-generate-preview",
+        "type": "video",
+        "status": "deprecated",
+        "description": "veo-3.0-generate-preview 已被 Google 关闭，官方建议迁移到 gemini-omni-1.2-flash。",
+        "supported_endpoints": [
+          "/v1/videos"
+        ],
+        "input_price": 0.4,
+        "price_unit": "per_second",
+        "currency": "USD",
+        "source": "migration",
+        "updated_at": 1700000000,
+        "is_deleted": true,
+        "source_url": "https://aistudio.google.com/docs/deprecations"
+      }
+    ]
+  }
+]

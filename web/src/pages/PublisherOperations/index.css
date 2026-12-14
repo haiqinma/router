@@ -1,0 +1,89 @@
+.publisher-operations-page {
+  max-width: 1440px;
+}
+.publisher-operations-embedded {
+  max-width: none;
+}
+.publisher-operations-name {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.publisher-operations-primary-text {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ant-color-text);
+  font-size: 14px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.publisher-operations-secondary-text {
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.publisher-operations-tabs > .ant-tabs-nav .ant-tabs-tab {
+  font-weight: 400;
+}
+.publisher-operations-tabs > .ant-tabs-nav .ant-tabs-tab-active {
+  font-weight: 500;
+}
+.publisher-operations-tabs .router-ui-table .ant-table-thead > tr > th {
+  font-weight: 400 !important;
+}
+.publisher-operations-tabs .router-ui-table .ant-table-tbody > tr > td {
+  font-weight: 400 !important;
+}
+.publisher-operations-tabs .router-ui-table .router-ui-tag.router-tag,
+.publisher-operations-tabs .router-ui-table .router-ui-button,
+.publisher-operations-tabs .router-ui-table .ant-input-number-input {
+  font-weight: 400 !important;
+}
+.publisher-operations-actions {
+  display: inline-flex;
+  gap: 2px;
+}
+.publisher-operations-monospace {
+  font-family: var(
+    --router-font-mono,
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace
+  );
+  font-size: 12px;
+}
+.publisher-operations-group-toolbar {
+  display: grid;
+  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 18px;
+  margin-bottom: 16px;
+}
+.publisher-operations-group-toolbar .router-ui-field {
+  margin-bottom: 0;
+}
+.publisher-operations-group-toolbar p {
+  margin: 0 0 7px;
+  color: var(--ant-color-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.publisher-operations-group-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+@media (max-width: 720px) {
+  .publisher-operations-group-toolbar {
+    grid-template-columns: 1fr;
+    align-items: start;
+  }
+  .publisher-operations-group-actions {
+    justify-content: flex-start;
+  }
+}

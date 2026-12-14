@@ -1,0 +1,284 @@
+# 复制模板并生成本地配置：
+#   cp config.yaml.template config.yaml
+#
+# 注意：
+# 1) 本文件是“启动默认值”；如果数据库 system_settings 已配置同名项，部分配置会被数据库覆盖（例如登录注册开关）。
+# 2) 修改 config.yaml 后通常需要重启 Router 进程生效。
+# 3) 所有 *_seconds / *_hours / *_minutes 字段均为整数。
+
+server:
+  # HTTP 监听地址。留空时监听所有网卡，本地测试可填写 127.0.0.1。
+  address: ""
+  # HTTP 监听端口；可被启动参数 --port 覆盖。
+  port: 3011
+  # Gin 模式：debug / release / test。
+  gin_mode: release
+  # 日志目录；可被启动参数 --log-dir 覆盖。
+  log_dir: ./logs
+  # 对外可访问地址（必须带协议和端口），用于：
+  # - 密码重置链接
+  # - 支付回调与跳转 URL 组装
+  # 例： https://router.example.com
+  public_url: ""
+
+database:
+  # 主业务数据库 DSN（仅支持 PostgreSQL）。
+  # 格式：postgres://user:password@host:port/dbname?sslmode=disable
+  sql_dsn: "postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable"
+  # 日志库 DSN（承载 event_logs 热表）；留空则复用 sql_dsn，
+  # 即业务写路径与监控大盘/账务报表/日志列表共用同一连接池。
+  # 大盘卡顿或写路径抢连接时拆独立库，见 docs/operations/日志库拆分.md
+  log_sql_dsn: ""
+  # 连接池：空闲连接上限（每实例每库）。
+  max_idle_conns: 25
+  # 连接池：打开连接上限（每实例每库）。
+  # 单库总连接数 = 实例数 x (主库 + 日志库) x max_open_conns，
+  # 不要超过 PostgreSQL 的 max_connections。
+  max_open_conns: 50
+  # 连接最大生命周期（秒）。
+  max_lifetime_seconds: 300
+
+redis:
+  # 必填。所有实例连接同一 Redis 服务。
+  # 单机示例：redis://:password@127.0.0.1:6379/0
+  # 哨兵示例：10.0.0.1:26379,10.0.0.2:26379,10.0.0.3:26379
+  conn_string: ""
+  # 哨兵模式主节点名（单机模式留空）。
+  master_name: ""
+  # Sentinel 模式下 Redis 主节点的密码。单机模式在连接串中填写凭据。
+  password: ""
+  # Sentinel 自身开启密码认证时填写。
+  sentinel_password: ""
+
+node:
+  # 批量账务刷新时，渠道之间的调用间隔（秒）。
+  polling_interval_seconds: 0
+
+identity:
+  # 夜莺 Node 钱包身份 API 地址，例如 http://localhost:8100。
+  # 用于无插件授权码登录，也作为 JWT-VC issuer metadata、JWKS 和凭证状态的固定服务来源。
+  node_url: ""
+  # 在 Node 应用中心发布的 Router 稳定应用 ID；版本升级必须复用同一个值。
+  # 仅用于无钱包插件的通行证登录。
+  app_id: ""
+  # 可选。留空时使用 server.public_url + /api/v1/public/oauth/identity/callback。
+  # 必须与 Node 应用的 redirectUris 完全一致，并且必须由 Router 后端处理，不能指向 Vite。
+  callback_url: ""
+
+cache:
+  # 是否启用内存缓存（生产建议按压测决定）。
+  memory_cache_enabled: false
+  # 缓存同步周期（秒）。
+  sync_frequency_seconds: 600
+
+auth:
+  # 会话签名密钥（必须替换）。
+  # 用途：签浏览器 Session Cookie、OAuth state、Turnstile 会话标记。
+  # 生成命令（二选一）：
+  #   openssl rand -hex 32
+  #   python3 -c "import secrets; print(secrets.token_hex(32))"
+  cookie_secret: random_string
+  # 用户名密码登录开关。
+  # 注意：若后台“系统设置”里有 PasswordLoginEnabled，会覆盖这里的值。
+  password_login_enabled: true
+  # 用户名密码注册开关（仅控制账密注册）。
+  # 注意：若后台“系统设置”里有 PasswordRegisterEnabled，会覆盖这里的值。
+  password_register_enabled: true
+  # 全局注册开关（关闭后，注册入口整体关闭）。
+  # 注意：若后台“系统设置”里有 RegisterEnabled，会覆盖这里的值。
+  register_enabled: true
+  # 钱包登录时是否允许自动注册新用户。
+  auto_register_enabled: true
+  # JWT 签名密钥（用于钱包登录 access/refresh token）。
+  # 不要与 cookie_secret 复用，避免会话签名和令牌签名共用同一密钥。
+  # 生成命令（二选一）：
+  #   openssl rand -hex 32
+  #   python3 -c "import secrets; print(secrets.token_hex(32))"
+  jwt_secret: ""
+  # 钱包 JWT 历史验签密钥列表（用于轮换），格式示例：
+  # - "old_secret_1"
+  # - "old_secret_2"
+  jwt_fallback_secrets: []
+  # 钱包登录 access token 有效期（小时）。
+  jwt_expire_hours: 72
+  # 钱包登录 refresh token 有效期（小时）。
+  refresh_expire_hours: 720
+  # 钱包登录 nonce 过期时间（分钟）。
+  nonce_ttl_minutes: 10
+  # 刷新 Cookie 域名，跨子域时按需配置，如 .example.com。
+  refresh_cookie_domain: ""
+  # 刷新 Cookie 是否仅 HTTPS 发送（生产建议 true）。
+  refresh_cookie_secure: false
+  # 刷新 Cookie SameSite：lax / strict / none。
+  refresh_cookie_samesite: lax
+
+cors:
+  # CORS 允许来源列表；空数组表示不限制（回显 Origin）。
+  # 生产建议显式填写前端域名，避免过宽放开。
+  # 示例：
+  # - https://router.example.com
+  # - http://localhost:5181
+  allowed_origins: []
+
+ucan:
+  # 期望受众（aud）。公网建议显式设置 did:web:<your-domain>。
+  aud: ""
+  # 资源声明。推荐使用 app:<scope>:<appId>。
+  # 历史兼容：app:<appId> / llm:<host> / router:llm / profile
+  resource: ""
+  # 动作声明：invoke / read / write。
+  action: invoke
+  # 受信任的中心化 UCAN issuer DID 列表。
+  # 如果 Chat/Node 使用中心化 TOTP/UCAN 登录访问 Router，必须显式填入 Node 当前 issuer DID。
+  # 该值可通过 Node 的 /api/v1/public/auth/central/issuer 返回 data.issuerDid 获取。
+  # Router 启动时会校验每一项必须是可验签的 did:key:z...，配置错误会直接启动失败。
+  # 示例：
+  # trusted_issuer_dids:
+  #   - "did:key:<node-current-issuer-did>"
+  trusted_issuer_dids: []
+
+feature:
+  # 应用调试日志开关。
+  debug: false
+  # SQL 调试日志开关（生产建议 false）。
+  debug_sql: false
+  # 是否禁用 OpenAI 兼容层（通常保持 false）。
+  disable_openai_compat: false
+  # HTTP 服务可配置前端跳转地址（可留空）。
+  frontend_base_url: ""
+
+operation:
+  # 支付接入模式：
+  # - redirect：旧模式，router 直接拼接收银台 URL 跳转
+  # - api：旧外部支付 API 模式，router 服务端调用 create API，再跳转 cashier_url
+  # - node：Node 公共收银台模式，router 服务端使用商户 HMAC 调 Node
+  # 留空时：若配置了 top_up_api_create_url 则按 api，否则按 redirect；Node 必须显式填写 node。
+  # 切换到 node 后，未结清的旧 api 订单仍需保留下方查单地址、uniacid、商户标识和签名密钥。
+  top_up_mode: ""
+  # redirect 模式收银台地址；api 模式可留空。
+  # 若配置的是 .../cashier，api 模式下系统可尝试推导 create URL。
+  top_up_link: ""
+  # api 模式统一下单地址（create）。
+  # 示例：
+  # https://www.tidukongjian.com/addons/ymq_zixishi/public/index.php/addons/ymqzixishi/api.external_pay/create
+  top_up_api_create_url: ""
+  # 旧 api 订单查单地址（query）；留空时会优先从 create URL 推导。
+  # 即使 top_up_mode=node，显式配置仍用于查旧 api 订单。
+  top_up_api_query_url: ""
+  # api 请求参数 uniacid。
+  top_up_api_uniacid: 1
+  # 外部商户标识，需与 yeying-room external_pay_merchants 配置一致。
+  top_up_merchant_app: router
+  # api 请求超时（秒）。
+  top_up_api_timeout_seconds: 15
+  # 旧外部支付 API 签名密钥（创建及查询旧订单）；未结清旧订单期间请保留。
+  # 生成命令：
+  #   openssl rand -hex 32
+  top_up_sign_secret: ""
+  # 外部支付回调鉴权令牌（支付平台 -> /api/v1/public/topup/callback）。
+  # 生成命令：
+  #   openssl rand -hex 24
+  top_up_callback_token: ""
+  # Node 公共收银台地址，例如 https://node.yeying.pub。
+  # 只有 top_up_mode=node 时使用。Node 商户密钥禁止写入此文件。
+  top_up_node_url: ""
+  # Node 支付中心创建的商户 ID，例如 pm_xxx。
+  top_up_node_merchant_id: ""
+  # Node 商户密钥用于 API 请求签名和回调验签，通过 PAYMENT_NODE_MERCHANT_SECRET 环境变量注入。
+  # 用户工作区“聊天”入口 URL；留空则不展示该菜单。
+  chat_link: ""
+
+notify:
+  # 用户可用余额低于该额度时发送邮件提醒；0 表示关闭。
+  user_balance_low_threshold: 0
+  # 通知通道：
+  # - dingtalk：钉钉机器人 WebHook
+  # - lark：飞书机器人 WebHook
+  # - message_pusher：Router 旧的中转推送服务
+  provider: ""
+  # 机器人 WebHook 地址或 message_pusher 地址。
+  webhook_url: ""
+  # 机器人签名密钥：
+  # - dingtalk：机器人加签密钥（SEC...）
+  # - lark：机器人签名密钥
+  # - message_pusher：留空
+  secret: ""
+  # 仅 message_pusher 使用的鉴权 token。
+  token: ""
+
+billing_service:
+  # 上游渠道账务适配服务地址；渠道账务自动刷新通过该服务统一查询。
+  # 示例：http://127.0.0.1:8088
+  base_url: ""
+  # Billing 服务 Bearer Token；需与 billing 项目的 BILLING_API_KEY 一致。
+  api_key: ""
+  # Router 调用 Billing 服务超时（秒）。
+  timeout_seconds: 20
+  # 是否让 billing 服务导出的成本 quote 参与线上成本地板（P5 §A.4）。
+  # 默认 false = 与改造前零行为变更；建议先用「服务成本对账」验证一致再打开。
+  # 打开后由定时任务自动把各渠道 actual quote 同步进本地缓存。
+  cost_rate_floor_enabled: false
+  # 本地成本缓存的新鲜窗口（秒）。超过该窗口的 quote 不再用于地板、回退本地采购。
+  cost_rate_floor_ttl_seconds: 900
+
+relay:
+  # 上游请求总超时（秒）；0 表示使用默认策略。
+  timeout_seconds: 0
+  # 全局代理（如 http://127.0.0.1:7890）；留空不走代理。
+  proxy: ""
+  # 用户内容抓取/外链请求代理（可与 proxy 不同）。
+  user_content_request_proxy: ""
+  # 允许端点策略抓取的私网/本机媒体主机白名单，仅在启用如 IMAGE_URL_TO_BASE64 这类“URL -> base64”策略时生效。
+  # 默认仍拒绝 localhost、127.0.0.1、10.x、172.16-31.x、192.168.x 等私网地址。
+  # 仅当这些地址确实是受信任的本地分享服务时再显式填写，可写 host 或 host:port。
+  user_content_request_private_host_allowlist: []
+  # 用户内容抓取超时（秒）。
+  user_content_request_timeout_seconds: 30
+  # Gemini 安全策略，常用 BLOCK_NONE。
+  gemini_safety_setting: BLOCK_NONE
+  # Gemini API 版本，常用 v1。
+  gemini_version: v1
+  # 是否强制要求 include_usage（仅对相关协议生效）。
+  enforce_include_usage: false
+  # 模型测试默认提示词。
+  test_prompt: "Output only your specific model name with no additional text."
+
+rate_limit:
+  # 登录等关键接口的限流窗口（1–1200 秒，0 使用默认值 1200），每个客户端在窗口内可发起 20 次请求。
+  critical_rate_limit_duration_seconds: 1200
+  # 全局 API 限流次数（窗口内）。
+  global_api_rate_limit: 480
+  # 全局 API 限流窗口（秒）。
+  global_api_rate_limit_duration_seconds: 180
+  # 全局 Web 限流次数（窗口内）。
+  global_web_rate_limit: 240
+  # 全局 Web 限流窗口（秒）。
+  global_web_rate_limit_duration_seconds: 180
+
+metrics:
+  # 是否启用渠道健康统计。
+  enabled: false
+  # 用于判断渠道成功率的最近调用次数。
+  queue_size: 10
+  # 成功率阈值（0~1）。
+  success_rate_threshold: 0.8
+  # 低成功率自动禁用后的恢复等待时间（秒）；设置为 0 或负数时使用默认 300 秒。
+  auto_recover_after_seconds: 300
+
+bootstrap:
+  # 拥有系统级用户管理权限的钱包地址；支持多个地址用英文逗号分隔。
+  # 示例：0xabc...,0xdef...
+  # 留空则不展示用户管理页面，也不授予相关权限。
+  root_wallet_address: ""
+
+logging:
+  # true: 仅单日志文件；false: 按滚动策略分片。
+  only_one_log_file: false
+  # 单日志文件轮转阈值（MB）。
+  rotate_max_size_mb: 100
+  # 历史文件保留数量（0 表示不限制）。
+  rotate_max_backups: 10
+  # 历史文件保留天数（0 表示不按天删除）。
+  rotate_max_age_days: 14
+  # 是否压缩历史日志。
+  rotate_compress: false

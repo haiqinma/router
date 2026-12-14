@@ -1,0 +1,318 @@
+.router-login-page {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  min-height: 100vh;
+  padding: 24px;
+  box-sizing: border-box;
+  color: #606266;
+  background: linear-gradient(180deg, #f6f9ff 0%, #eef3ff 45%, #f8fbff 100%);
+}
+
+.router-login-floating-container {
+  width: min(1080px, 94vw);
+  height: min(860px, 90vh);
+  min-height: 620px;
+  background: #ffffff;
+  border: 1px solid #dbe5f2;
+  border-radius: 20px;
+  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.14);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.router-login-top-banner {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 14px 24px;
+  box-sizing: border-box;
+  background: #eaf1fb;
+  border-bottom: 1px solid #dce7f7;
+}
+
+.router-login-top-banner-inner {
+  width: min(960px, 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 14px;
+  color: #2f3f57;
+  line-height: 1.5;
+  text-align: center;
+  flex-wrap: wrap;
+}
+
+.router-login-top-banner-inner span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  text-align: center;
+}
+
+.router-login-top-banner-inner a {
+  color: #2f7df6;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.router-login-top-banner-inner a:hover {
+  text-decoration: underline;
+}
+
+.router-login-top-banner-logo {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  flex: 0 0 auto;
+}
+
+.router-login-hero {
+  flex: 1;
+  width: 100%;
+  padding: clamp(24px, 4vw, 44px);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.router-login-card {
+  width: min(820px, 100%);
+  background: #fff;
+  border: none;
+  border-radius: 14px;
+  padding: 24px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  box-shadow: none;
+  margin-top: -20px;
+}
+
+.router-login-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: stretch;
+  width: min(420px, 100%);
+  margin: 0 auto;
+}
+
+.router-wallet-login-row {
+  display: block;
+  width: 100%;
+}
+
+.router-login-main-btn {
+  width: 100%;
+  min-height: 36px;
+  font-size: 14px !important;
+  border-radius: 10px !important;
+  align-self: stretch;
+  font-weight: 600 !important;
+  margin: 0 !important;
+}
+
+.router-wallet-button {
+  background: #3f7fdf !important;
+  color: #ffffff !important;
+  border: 0 !important;
+}
+
+.router-wallet-button:hover {
+  background: #2f73d8 !important;
+}
+
+.router-password-toggle {
+  border-radius: 10px !important;
+  min-height: 36px;
+  background: #eef4ff !important;
+  border: 2px solid #b7cdf7 !important;
+  color: #3d6fc4 !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  width: 100% !important;
+}
+
+.router-password-toggle:hover {
+  background: #e6efff !important;
+  color: #2f63be !important;
+  border-color: #a8c2f4 !important;
+}
+
+.router-identity-login-panel {
+  display: flex;
+  min-height: 282px;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  text-align: center;
+}
+
+.router-identity-login-panel p {
+  max-width: 360px;
+  margin: 0;
+  color: #667085;
+  line-height: 1.6;
+}
+
+.router-identity-local-link {
+  color: #70bf53;
+  font-size: 15px;
+  text-decoration: none;
+}
+
+.router-identity-local-link:hover {
+  color: #58aa3b;
+  text-decoration: underline;
+}
+
+.router-identity-success {
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #51606d;
+}
+
+.router-identity-success-icon {
+  color: #5db85b;
+  font-size: 42px;
+}
+
+.router-identity-success h3 {
+  margin: 2px 0 0;
+  color: #17212b;
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.router-identity-success p {
+  margin: 0;
+  color: #6a7781;
+  font-size: 14px;
+}
+
+.router-login-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.router-login-mode-button {
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 !important;
+  color: #315d8e !important;
+  border-color: #bfd0e0 !important;
+}
+
+@media (max-width: 980px) {
+  .router-login-hero {
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 700px) {
+  .router-login-page {
+    padding: 0;
+  }
+
+  .router-login-floating-container {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    border-radius: 0;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .router-login-top-banner {
+    padding: 10px 12px;
+  }
+
+  .router-login-top-banner-inner {
+    font-size: 12px;
+  }
+
+  .router-login-hero {
+    padding: 18px 14px;
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+
+  .router-login-card {
+    width: 100%;
+    padding: 14px;
+    margin-top: -8px;
+  }
+
+  .router-login-main-btn,
+  .router-password-toggle {
+    min-height: 34px !important;
+    border-radius: 8px !important;
+  }
+
+  .router-login-main-btn,
+  .router-password-toggle {
+    font-size: 13px !important;
+  }
+
+}
+/* Workspace sign-in is intentionally a two-column shell, not a marketing hero. */
+.router-login-page { padding: 24px; background: #eef2f5; color: #17212b; }
+.router-login-layout { width: min(1120px, 100%); min-height: min(720px, calc(100vh - 48px)); display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(420px, .88fr); overflow: hidden; border: 1px solid #ccd5dd; border-radius: 8px; background: #fff; box-shadow: 0 18px 42px rgba(28, 39, 49, .12); }
+.router-login-intro { display: flex; flex-direction: column; padding: 38px 44px; background: #17394a; color: #f5f8fa; }
+.router-login-brand { display: inline-flex; align-items: center; gap: 10px; width: max-content; color: inherit; font-weight: 700; text-decoration: none; }
+.router-login-brand img { width: 28px; height: 28px; object-fit: contain; }
+.router-login-intro-copy { max-width: 440px; margin: auto 0; }
+.router-login-eyebrow { margin: 0 0 14px; color: #8fd2c4; font-size: 13px; font-weight: 600; }
+.router-login-intro h1 { margin: 0; color: #fff; font-size: 36px; line-height: 1.2; letter-spacing: 0; }
+.router-login-intro-copy > p:last-child { margin: 18px 0 0; color: #c6d5dc; font-size: 15px; line-height: 1.8; }
+.router-login-intro-footer { display: flex; justify-content: space-between; gap: 16px; color: #a8bec8; font-size: 13px; }
+.router-login-intro-footer a { color: #8fd2c4; text-decoration: none; white-space: nowrap; }
+.router-login-auth { display: flex; align-items: center; padding: 40px; background: #fff; }
+.router-login-form-shell { width: min(360px, 100%); margin: 0 auto; }
+.router-login-heading h2 { margin: 0; font-size: 24px; line-height: 1.3; color: #17212b; }
+.router-login-heading p { margin: 8px 0 28px; color: #6a7781; font-size: 14px; }
+.router-login-mode-switch {
+  width: 100%;
+  min-height: 36px;
+  margin-bottom: 24px;
+  border: 1px solid #cbd5df !important;
+  border-radius: 6px !important;
+  color: #315d8e !important;
+  background: #f7fafc !important;
+  font-weight: 600 !important;
+}
+.router-login-mode-switch:hover {
+  border-color: #7da1c7 !important;
+  color: #244b73 !important;
+  background: #eef5fb !important;
+}
+.router-login-section { width: 100%; }
+.router-login-main-btn { border-radius: 5px !important; }
+.router-wallet-button { background: #315d8e !important; }
+@media (max-width: 760px) { .router-login-page { padding: 0; } .router-login-layout { min-height: 100vh; grid-template-columns: 1fr; border: 0; border-radius: 0; } .router-login-intro { min-height: 210px; padding: 26px 24px; } .router-login-intro-copy { margin: auto 0 0; } .router-login-intro h1 { font-size: 28px; } .router-login-intro-copy > p:last-child { display: none; } .router-login-auth { padding: 36px 24px 48px; align-items: flex-start; } }
+
+/* The login surface is a focused card; authentication content is unchanged. */
+.router-login-page { padding: 24px; background: #f3f5f7; }
+.router-login-layout { position: relative; width: min(480px, 100%); min-height: 0; display: block; border-color: #dfe5ea; box-shadow: 0 14px 32px rgba(28, 39, 49, .1); }
+.router-login-auth { padding: 46px 48px; }
+.router-login-form-shell { width: min(360px, 100%); }
+.router-login-heading { text-align: center; }
+.router-login-heading p { margin-bottom: 28px; }
+.router-identity-login-panel { min-height: 300px; }
+@media (max-width: 760px) { .router-login-layout { min-height: 0; } .router-login-auth { padding: 42px 28px; } }

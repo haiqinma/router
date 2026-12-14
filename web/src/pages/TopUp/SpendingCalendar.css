@@ -1,0 +1,226 @@
+.dashboard-spend-section {
+    margin-bottom: 12px;
+}
+
+.dashboard-spend-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.dashboard-spend-card {
+    height: 100%;
+}
+
+.dashboard-calendar-toolbar {
+    margin-bottom: 10px;
+    padding: 8px 10px;
+    background: #f6f7fb;
+    border-radius: 12px;
+}
+
+.dashboard-calendar-toolbar > .router-toolbar-start,
+.dashboard-calendar-toolbar > .router-toolbar-end {
+    gap: 10px;
+}
+
+.dashboard-calendar-segmented.ant-segmented {
+    border-radius: 999px;
+    background: #ffffff;
+    box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.03);
+}
+
+.dashboard-calendar-segmented.ant-segmented .ant-segmented-item {
+    border-radius: 999px;
+}
+
+.dashboard-calendar-segmented.ant-segmented .ant-segmented-item-label {
+    padding: 0 12px;
+    color: #7b8794;
+    font-weight: 600;
+}
+
+.dashboard-calendar-segmented.ant-segmented .ant-segmented-item-selected {
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+}
+
+.dashboard-calendar-segmented.ant-segmented .ant-segmented-item-selected .ant-segmented-item-label {
+    color: #1d4ed8;
+}
+
+.dashboard-calendar-toolbar .calendar-view-toggle,
+.dashboard-calendar-toolbar .calendar-granularity-toggle,
+.dashboard-calendar-toolbar .calendar-unit-toggle {
+    display: inline-flex;
+    align-items: center;
+}
+
+.dashboard-calendar-weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 8px;
+    color: #4b5563;
+    font-weight: 600;
+    font-size: 0.9em;
+}
+
+.dashboard-calendar-weekday {
+    text-align: center;
+}
+
+.dashboard-calendar-grid {
+    display: grid;
+    gap: 8px;
+}
+
+.dashboard-calendar-grid.is-day {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.dashboard-calendar-grid.is-card {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
+.dashboard-calendar-cell {
+    background: #fdf5f5;
+    border: 1px solid rgba(0, 0, 0, 0.04);
+    border-radius: 12px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-height: 68px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.dashboard-calendar-cell-button {
+    width: 100%;
+    text-align: left;
+    cursor: pointer;
+    appearance: none;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.dashboard-calendar-cell-button:hover {
+    transform: translateY(-1px);
+    border-color: rgba(67, 24, 255, 0.16);
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+}
+
+.dashboard-calendar-cell-button:focus-visible {
+    outline: 2px solid rgba(67, 24, 255, 0.45);
+    outline-offset: 2px;
+}
+
+.dashboard-calendar-label {
+    font-size: 12px;
+    color: #6b7280;
+    font-weight: 600;
+}
+
+.dashboard-calendar-value {
+    font-weight: 700;
+    color: #e34848;
+}
+
+.dashboard-calendar-cell-placeholder {
+    min-height: 68px;
+    visibility: hidden;
+}
+
+.dashboard-calendar-total {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 0.92em;
+}
+
+.dashboard-calendar-total-label {
+    color: #6b7280;
+    font-weight: 600;
+}
+
+.dashboard-calendar-total-value {
+    color: #e34848;
+    font-weight: 700;
+}
+
+.dashboard-calendar-empty {
+    color: #A3AED0;
+    padding: 8px 0;
+    grid-column: 1 / -1;
+}
+
+.chart-container {
+    margin-top: 2px;
+    padding: 14px;
+    background-color: white;
+    border-radius: 12px;
+}
+
+@media (max-width: 768px) {
+    .chart-container {
+        height: 300px;
+    }
+}
+
+/*
+ * Dark-mode overrides. The app toggles both html[data-theme=dark] and
+ * body.router-theme-dark (theme/store.js); the calendar chrome uses page-level
+ * hardcoded light colors that antd tokens don't reach, so flip them here.
+ * Chart internals stay theme-aware via router-ui/theme/charts.js.
+ */
+[data-theme='dark'] .dashboard-calendar-toolbar {
+    background: rgba(148, 163, 184, 0.12);
+}
+
+[data-theme='dark'] .dashboard-calendar-segmented.ant-segmented {
+    background: rgba(15, 23, 42, 0.45);
+    box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.16);
+}
+
+[data-theme='dark'] .dashboard-calendar-segmented.ant-segmented .ant-segmented-item-label {
+    color: #94a3b8;
+}
+
+[data-theme='dark'] .dashboard-calendar-segmented.ant-segmented .ant-segmented-item-selected {
+    background: rgba(96, 165, 250, 0.18);
+}
+
+[data-theme='dark'] .dashboard-calendar-segmented.ant-segmented .ant-segmented-item-selected .ant-segmented-item-label {
+    color: #93c5fd;
+}
+
+[data-theme='dark'] .dashboard-calendar-weekday {
+    color: #94a3b8;
+}
+
+[data-theme='dark'] .dashboard-calendar-cell {
+    background: rgba(148, 163, 184, 0.1);
+    border-color: rgba(148, 163, 184, 0.16);
+    box-shadow: none;
+}
+
+[data-theme='dark'] .dashboard-calendar-cell-button:hover {
+    border-color: rgba(147, 197, 253, 0.4);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+}
+
+[data-theme='dark'] .dashboard-calendar-label,
+[data-theme='dark'] .dashboard-calendar-total-label {
+    color: #94a3b8;
+}
+
+[data-theme='dark'] .dashboard-calendar-value,
+[data-theme='dark'] .dashboard-calendar-total-value {
+    color: #f87171;
+}
+
+[data-theme='dark'] .dashboard-calendar-empty {
+    color: #64748b;
+}
+
+[data-theme='dark'] .chart-container {
+    background-color: rgba(148, 163, 184, 0.08);
+}
