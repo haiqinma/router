@@ -1,3 +1,4 @@
+import { getPriceUnitOptions } from '../../../helpers/priceUnit';
 import React from 'react';
 import {
   AppButton,
@@ -12,16 +13,6 @@ import {
   AppTable,
 } from '../../../router-ui';
 
-const priceUnitOptions = [
-  { key: 'per_1k_tokens', value: 'per_1k_tokens', text: 'per_1k_tokens' },
-  { key: 'per_1k_chars', value: 'per_1k_chars', text: 'per_1k_chars' },
-  { key: 'per_image', value: 'per_image', text: 'per_image' },
-  { key: 'per_video', value: 'per_video', text: 'per_video' },
-  { key: 'per_minute', value: 'per_minute', text: 'per_minute' },
-  { key: 'per_second', value: 'per_second', text: 'per_second' },
-  { key: 'per_request', value: 'per_request', text: 'per_request' },
-  { key: 'per_task', value: 'per_task', text: 'per_task' },
-];
 
 const CHANNEL_MODEL_EDITOR_PRICING_COLUMN_WIDTHS = {
   component: 140,
@@ -307,7 +298,6 @@ const ChannelModelEditorModal = ({
                           className='router-modal-input'
                           min={0}
                           step={0.000001}
-                          precision={6}
                           fluid
                           value={value ?? 0}
                           onChange={(e, { value: nextValue }) =>
@@ -326,7 +316,6 @@ const ChannelModelEditorModal = ({
                           className='router-modal-input'
                           min={0}
                           step={0.000001}
-                          precision={6}
                           fluid
                           value={value ?? 0}
                           onChange={(e, { value: nextValue }) =>
@@ -343,13 +332,13 @@ const ChannelModelEditorModal = ({
                       render: (value, _record, index) => (
                         <AppSelect
                           className='router-modal-dropdown'
-                          options={priceUnitOptions}
-                          value={value || 'per_1k_tokens'}
+                          options={getPriceUnitOptions()}
+                          value={value || 'per_1m_tokens'}
                           onChange={(e, { value: nextValue }) =>
                             updatePriceComponentField(
                               index,
                               'price_unit',
-                              nextValue || 'per_1k_tokens',
+                              nextValue || 'per_1m_tokens',
                             )
                           }
                         />
@@ -378,13 +367,13 @@ const ChannelModelEditorModal = ({
                 <AppField label={t('channel.edit.model_selector.table.price_unit')}>
                   <AppSelect
                     className='router-modal-dropdown'
-                    options={priceUnitOptions}
-                    value={detailEditingModelRow.price_unit || 'per_1k_tokens'}
+                    options={getPriceUnitOptions()}
+                    value={detailEditingModelRow.price_unit || 'per_1m_tokens'}
                     onChange={(e, { value }) =>
                       updateModelConfigField(
                         detailEditingModelRow.upstream_model,
                         'price_unit',
-                        value || 'per_1k_tokens',
+                        value || 'per_1m_tokens',
                       )
                     }
                   />
@@ -394,7 +383,6 @@ const ChannelModelEditorModal = ({
                     className='router-modal-input'
                     min={0}
                     step={0.000001}
-                    precision={6}
                     fluid
                     placeholder='-'
                     value={detailEditingModelRow.input_price ?? ''}
@@ -412,7 +400,6 @@ const ChannelModelEditorModal = ({
                     className='router-modal-input'
                     min={0}
                     step={0.000001}
-                    precision={6}
                     fluid
                     placeholder='-'
                     value={detailEditingModelRow.output_price ?? ''}

@@ -196,7 +196,7 @@ func resolveProcurementCost(batches []ChannelProcurementBatch, channelID string,
 
 func normalizePricingCapacityUnit(value string) string {
 	switch strings.TrimSpace(strings.ToLower(value)) {
-	case "per_1k_tokens", "tokens", "token":
+	case "per_1m_tokens", "per_1k_tokens", "tokens", "token":
 		return "token"
 	case "per_1k_chars", "chars", "char":
 		return "char"
@@ -207,6 +207,8 @@ func normalizePricingCapacityUnit(value string) string {
 
 func costPerPriceUnit(costPerBaseUnit float64, priceUnit string) float64 {
 	switch strings.TrimSpace(strings.ToLower(priceUnit)) {
+	case "per_1m_tokens":
+		return costPerBaseUnit * 1_000_000
 	case "per_1k_tokens", "per_1k_chars":
 		return costPerBaseUnit * 1000
 	default:

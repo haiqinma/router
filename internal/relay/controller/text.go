@@ -107,7 +107,7 @@ func RelayTextHelper(c *gin.Context) *model.ErrorWithStatusCode {
 			pricing = adminmodel.ResolvedModelPricing{
 				Model:     textRequest.Model,
 				Type:      adminmodel.InferModelType(textRequest.Model),
-				PriceUnit: adminmodel.ProviderPriceUnitPer1KTokens,
+				PriceUnit: adminmodel.ProviderPriceUnitPer1MTokens,
 				Currency:  adminmodel.ProviderPriceCurrencyUSD,
 				Source:    "group_free",
 			}

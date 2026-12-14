@@ -124,6 +124,24 @@ func normalizeTraditionalImageBillingQuality(raw string) string {
 	}
 }
 
+func imageInputComponentPrice(component adminmodel.ProviderModelPriceComponentDetail, pricing adminmodel.ResolvedModelPricing) (float64, error) {
+	if component.PriceUnit == "" || component.PriceUnit == pricing.PriceUnit {
+		return component.InputPrice, nil
+	}
+	if billing.ResolveImageBillingMode(adminmodel.ResolvedModelPricing{PriceUnit: component.PriceUnit}) != billing.ImageBillingModeTokenBased {
+		return 0, fmt.Errorf("incompatible image input component unit %q for %s", component.PriceUnit, pricing.Model)
+	}
+	from, err := adminmodel.PriceUnitBaseQuantity(component.PriceUnit)
+	if err != nil {
+		return 0, err
+	}
+	to, err := adminmodel.PriceUnitBaseQuantity(pricing.PriceUnit)
+	if err != nil {
+		return 0, err
+	}
+	return component.InputPrice * (to / from), nil
+}
+
 func resolveTraditionalImagePromptInputPrice(pricing adminmodel.ResolvedModelPricing) (float64, error) {
 	if pricing.HasChannelInputPriceOverride && pricing.InputPrice > 0 {
 		return pricing.InputPrice, nil
@@ -133,7 +151,7 @@ func resolveTraditionalImagePromptInputPrice(pricing adminmodel.ResolvedModelPri
 			continue
 		}
 		if component.InputPrice > 0 {
-			return component.InputPrice, nil
+			return imageInputComponentPrice(component, pricing)
 		}
 	}
 	return 0, fmt.Errorf("traditional image token billing text input price is not configured for model %s", strings.TrimSpace(pricing.Model))
@@ -148,7 +166,7 @@ func resolveTraditionalImageImageInputPrice(pricing adminmodel.ResolvedModelPric
 			continue
 		}
 		if component.InputPrice > 0 {
-			return component.InputPrice, nil
+			return imageInputComponentPrice(component, pricing)
 		}
 	}
 	if pricing.InputPrice > 0 {
@@ -232,6 +250,17 @@ func estimateGPTImage2OutputAmount(size string, quality string, imageCount int) 
 	return perImageAmount * float64(imageCount), normalizedSize, normalizedQuality, nil
 }
 
+func imageOutputTokensFromAmount(amount float64, pricing adminmodel.ResolvedModelPricing) (float64, error) {
+	if pricing.OutputPrice <= 0 {
+		return 0, fmt.Errorf("image output price is not configured for %s", pricing.Model)
+	}
+	base, err := adminmodel.PriceUnitBaseQuantity(pricing.PriceUnit)
+	if err != nil {
+		return 0, err
+	}
+	return amount * base / pricing.OutputPrice, nil
+}
+
 func estimateGPTImage2Usage(imageRequest *relaymodel.ImageRequest, pricing adminmodel.ResolvedModelPricing, imageCount int) (gptImage2Estimate, error) {
 	if imageRequest == nil {
 		return gptImage2Estimate{}, errors.New("image request is nil")
@@ -239,14 +268,14 @@ func estimateGPTImage2Usage(imageRequest *relaymodel.ImageRequest, pricing admin
 	if !isGPTImage2Model(pricing.Model) {
 		return gptImage2Estimate{}, fmt.Errorf("gpt-image-2 local estimate is not supported for model %s", strings.TrimSpace(pricing.Model))
 	}
-	if pricing.OutputPrice <= 0 {
-		return gptImage2Estimate{}, fmt.Errorf("gpt-image-2 output price is not configured for model %s", strings.TrimSpace(pricing.Model))
-	}
 	outputAmount, normalizedSize, normalizedQuality, err := estimateGPTImage2OutputAmount(imageRequest.Size, imageRequest.Quality, imageCount)
 	if err != nil {
 		return gptImage2Estimate{}, err
 	}
-	outputQuantity := outputAmount * 1000 / pricing.OutputPrice
+	outputQuantity, err := imageOutputTokensFromAmount(outputAmount, pricing)
+	if err != nil {
+		return gptImage2Estimate{}, err
+	}
 	return gptImage2Estimate{
 		PromptTokens:      openai.CountTokenText(strings.TrimSpace(imageRequest.Prompt), strings.TrimSpace(pricing.Model)),
 		OutputAmount:      outputAmount,
@@ -749,7 +778,10 @@ func RelayImageHelper(c *gin.Context, relayMode int) *relaymodel.ErrorWithStatus
 			if estimateErr != nil {
 				return openai.ErrorWrapper(estimateErr, "calculate_image_quota_failed", http.StatusInternalServerError)
 			}
-			promptInputAmount := float64(estimate.PromptTokens) * promptInputPrice / 1000
+			promptInputAmount, amountErr := billing.AmountFromPrice(promptInputPrice, pricing.PriceUnit, float64(estimate.PromptTokens))
+			if amountErr != nil {
+				return openai.ErrorWrapper(amountErr, "calculate_image_quota_failed", http.StatusInternalServerError)
+			}
 			outputAmount := estimate.OutputAmount
 			var (
 				inputQuantity float64
@@ -764,7 +796,11 @@ func RelayImageHelper(c *gin.Context, relayMode int) *relaymodel.ErrorWithStatus
 					return openai.ErrorWrapper(imageInputPriceErr, "calculate_image_quota_failed", http.StatusInternalServerError)
 				}
 				inputQuantity += float64(estimate.ImageInputTokens)
-				inputAmount += float64(estimate.ImageInputTokens) * imageInputPrice / 1000
+				imageAmount, amountErr := billing.AmountFromPrice(imageInputPrice, pricing.PriceUnit, float64(estimate.ImageInputTokens))
+				if amountErr != nil {
+					return openai.ErrorWrapper(amountErr, "calculate_image_quota_failed", http.StatusInternalServerError)
+				}
+				inputAmount += imageAmount
 				billingSnapshot, snapshotErr = billing.ComputeExplicitAmountBillingSnapshot(
 					inputQuantity,
 					estimate.OutputQuantity,

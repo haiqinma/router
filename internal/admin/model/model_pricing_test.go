@@ -906,3 +906,37 @@ func TestResolveVideoRequestPricingFallsBackWhenNoComponentMatches(t *testing.T)
 		t.Fatalf("expected input price 0.5, got %f", pricing.InputPrice)
 	}
 }
+
+func TestPartialChannelAndTierPricesWithMixedTokenUnits(t *testing.T) {
+	for _, legacyProvider := range []bool{false, true} {
+		providerUnit, input, output := ProviderPriceUnitPer1MTokens, 3.0, 12.0
+		overrideUnit, overrideInput, tierOutput := ProviderPriceUnitPer1KTokens, 0.004, 0.018
+		if legacyProvider {
+			providerUnit, input, output = ProviderPriceUnitPer1KTokens, 0.003, 0.012
+			overrideUnit, overrideInput, tierOutput = ProviderPriceUnitPer1MTokens, 4, 18
+		}
+		restore := setModelPricingIndexForTest(buildModelPricingIndexFromProviderDetailsMap(map[string][]ProviderModelDetail{
+			"openai": {{Model: "gpt-4o", Type: "text", InputPrice: input, OutputPrice: output, PriceUnit: providerUnit}},
+		}))
+		alias := ChannelModel{Model: "gpt-4o", Selected: true, PriceUnit: overrideUnit, InputPrice: &overrideInput}
+		price, err := ResolveChannelModelPricing(0, []ChannelModel{alias}, "gpt-4o")
+		restore()
+		if err != nil || price.InputPrice != 4 || price.OutputPrice != 12 || price.PriceUnit != ProviderPriceUnitPer1MTokens {
+			t.Fatalf("partial price %+v, err %v", price, err)
+		}
+		updated := applyTextPriceComponent(price, ProviderModelPriceComponentDetail{PriceUnit: overrideUnit, OutputPrice: tierOutput})
+		if updated.InputPrice != 4 || updated.OutputPrice != 18 || updated.PriceUnit != ProviderPriceUnitPer1MTokens {
+			t.Fatalf("tier %+v", updated)
+		}
+	}
+}
+
+func TestProviderAliasMergedAfterPriceConversion(t *testing.T) {
+	rows := BuildProviderModelStoreRows("openai", []ProviderModelDetail{
+		{Model: "openai/gpt-4o", InputPrice: 0.003, PriceUnit: ProviderPriceUnitPer1KTokens},
+		{Model: "gpt-4o", OutputPrice: 12, PriceUnit: ProviderPriceUnitPer1MTokens},
+	}, 1)
+	if len(rows.Models) != 1 || rows.Models[0].InputPrice != 3 || rows.Models[0].OutputPrice != 12 || rows.Models[0].PriceUnit != ProviderPriceUnitPer1MTokens {
+		t.Fatalf("merged alias prices %+v", rows.Models)
+	}
+}

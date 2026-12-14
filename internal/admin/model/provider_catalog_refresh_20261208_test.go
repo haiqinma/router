@@ -48,10 +48,10 @@ func TestDeepSeekCatalogRefreshUpgradesExistingModels(t *testing.T) {
 		input, output, cache float64
 		endpoints            []string
 	}{
-		{"deepseek-flash", ProviderModelStatusActive, true, 0.0003, 0.0012, 0.000006, activeEndpoints},
-		{"deepseek-v4-pro", ProviderModelStatusActive, false, 0.00132, 0.00396, 0.000044, activeEndpoints},
-		{"deepseek-v4-flash", ProviderModelStatusDeprecated, true, 0.0003, 0.0012, 0.000006, aliasEndpoints},
-		{"deepseek-v4-flash-vision-exp", ProviderModelStatusDeprecated, true, 0.0003, 0.0012, 0.000006, aliasEndpoints},
+		{"deepseek-flash", ProviderModelStatusActive, true, 0.3, 1.2, 0.006, activeEndpoints},
+		{"deepseek-v4-pro", ProviderModelStatusActive, false, 1.32, 3.96, 0.044, activeEndpoints},
+		{"deepseek-v4-flash", ProviderModelStatusDeprecated, true, 0.3, 1.2, 0.006, aliasEndpoints},
+		{"deepseek-v4-flash-vision-exp", ProviderModelStatusDeprecated, true, 0.3, 1.2, 0.006, aliasEndpoints},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -66,7 +66,7 @@ func TestDeepSeekCatalogRefreshUpgradesExistingModels(t *testing.T) {
 				t.Fatalf("unexpected capabilities: %#v", got.Tags)
 			}
 			if got.InputPrice != tt.input || got.OutputPrice != tt.output ||
-				got.PriceUnit != ProviderPriceUnitPer1KTokens || got.Currency != ProviderPriceCurrencyUSD {
+				got.PriceUnit != ProviderPriceUnitPer1MTokens || got.Currency != ProviderPriceCurrencyUSD {
 				t.Fatalf("unexpected pricing: %#v", got)
 			}
 			if len(got.PriceComponents) != 1 {
@@ -74,7 +74,7 @@ func TestDeepSeekCatalogRefreshUpgradesExistingModels(t *testing.T) {
 			}
 			cache := got.PriceComponents[0]
 			if cache.Component != ProviderModelPriceComponentTextCacheRead || cache.Condition != "" ||
-				cache.InputPrice != tt.cache || cache.PriceUnit != ProviderPriceUnitPer1KTokens || cache.Currency != ProviderPriceCurrencyUSD {
+				cache.InputPrice != tt.cache || cache.PriceUnit != ProviderPriceUnitPer1MTokens || cache.Currency != ProviderPriceCurrencyUSD {
 				t.Fatalf("unexpected cache pricing: %#v", cache)
 			}
 		})

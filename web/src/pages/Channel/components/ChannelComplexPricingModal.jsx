@@ -1,3 +1,4 @@
+import { formatPriceUnit } from '../../../helpers/priceUnit';
 import React from 'react';
 import {
   AppButton,
@@ -87,7 +88,7 @@ const ChannelComplexPricingModal = ({
               title: t('channel.edit.model_selector.pricing_detail_table.price_unit'),
               dataIndex: 'price_unit',
               key: 'price_unit',
-              render: (value) => value || '-',
+              render: (value) => formatPriceUnit(value),
             },
             {
               title: t('channel.edit.model_selector.pricing_detail_table.currency'),
@@ -174,7 +175,7 @@ const ChannelComplexPricingModal = ({
                     title: t('channel.edit.model_selector.pricing_detail_table.price_unit'),
                     dataIndex: 'price_unit',
                     key: 'price_unit',
-                    render: (value) => value || '-',
+                    render: (value) => formatPriceUnit(value),
                   },
                   {
                     title: t('channel.edit.model_selector.pricing_detail_table.currency'),

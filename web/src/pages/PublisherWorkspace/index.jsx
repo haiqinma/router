@@ -79,8 +79,8 @@ const emptyOffer = {
   model: '',
   scope: 'public',
   currency: 'USD',
-  input_price_micros: 0,
-  output_price_micros: 0,
+  input_price_usd: 0,
+  output_price_usd: 0,
 };
 
 const statusTag = (value) => (
@@ -291,9 +291,7 @@ function PublisherWorkspace({
       }
       if (!response.data?.success) throw new Error(response.data?.message);
       showSuccess(
-        editingService
-          ? '供给渠道已更新，需要重新验证'
-          : '供给渠道已创建'
+        editingService ? '供给渠道已更新，需要重新验证' : '供给渠道已创建'
       );
       setServiceModal(false);
       setSourceConnectionForService(null);
@@ -352,7 +350,16 @@ function PublisherWorkspace({
   );
   const openOffer = (row = null) => {
     setEditingOffer(row);
-    offerForm.setFieldsValue(row || emptyOffer);
+    offerForm.resetFields();
+    offerForm.setFieldsValue(
+      row
+        ? {
+            ...row,
+            input_price_usd: row.input_price_micros / 1_000_000,
+            output_price_usd: row.output_price_micros / 1_000_000,
+          }
+        : emptyOffer
+    );
     setOfferModal(true);
   };
   const saveOffer = async () => {
@@ -361,7 +368,15 @@ function PublisherWorkspace({
       const [serviceID, model] = String(
         values.service_model || `${values.service_id}::${values.model}`
       ).split('::');
-      const payload = { ...values, service_id: serviceID, model };
+      const payload = {
+        ...values,
+        service_id: serviceID,
+        model,
+        input_price_micros: Math.round(values.input_price_usd * 1_000_000),
+        output_price_micros: Math.round(values.output_price_usd * 1_000_000),
+      };
+      delete payload.input_price_usd;
+      delete payload.output_price_usd;
       delete payload.service_model;
       setSaving(true);
       const response = editingOffer
@@ -479,7 +494,9 @@ function PublisherWorkspace({
     {
       title: '输入 / 输出价格',
       render: (_, row) =>
-        `${row.input_price_micros} / ${row.output_price_micros} 微美元 / 百万 Token`,
+        `${row.input_price_micros / 1_000_000} / ${
+          row.output_price_micros / 1_000_000
+        } USD / 百万 Token`,
     },
     { title: '状态', dataIndex: 'status', width: 96, render: statusTag },
     {
@@ -701,8 +718,8 @@ function PublisherWorkspace({
                 }
               >
                 <p className='publisher-hint'>
-                  报价是供给渠道下的商业声明，不是独立渠道。提交前，发布者必须已通过审核，关联供给渠道必须完成验证。价格使用微美元
-                  / 百万 Token，避免浮点金额误差。
+                  报价是供给渠道下的商业声明，不是独立渠道。提交前，发布者必须已通过审核，关联供给渠道必须完成验证。价格按
+                  USD / 百万 Token 填写。
                 </p>
                 <AppTable
                   rowKey='id'
@@ -909,6 +926,7 @@ function PublisherWorkspace({
           <AppField label='供给渠道和模型' required>
             <AppForm.Item
               name='service_model'
+              getValueFromEvent={(_, detail) => detail.value}
               initialValue={
                 editingOffer
                   ? `${editingOffer.service_id}::${editingOffer.model}`
@@ -937,7 +955,11 @@ function PublisherWorkspace({
             </>
           ) : null}
           <AppField label='报价范围'>
-            <AppForm.Item name='scope' noStyle>
+            <AppForm.Item
+              name='scope'
+              getValueFromEvent={(_, detail) => detail.value}
+              noStyle
+            >
               <AppSelect
                 options={[
                   { value: 'public', label: '公开目录' },
@@ -946,22 +968,24 @@ function PublisherWorkspace({
               />
             </AppForm.Item>
           </AppField>
-          <AppField label='输入价格' required hint='微美元 / 百万 Token'>
+          <AppField label='输入价格' required hint='USD / 百万 Token'>
             <AppForm.Item
-              name='input_price_micros'
+              name='input_price_usd'
+              getValueFromEvent={(_, detail) => detail.value}
               rules={[{ required: true, message: '请输入输入价格' }]}
               noStyle
             >
-              <AppInputNumber min={0} />
+              <AppInputNumber min={0} precision={6} />
             </AppForm.Item>
           </AppField>
-          <AppField label='输出价格' required hint='微美元 / 百万 Token'>
+          <AppField label='输出价格' required hint='USD / 百万 Token'>
             <AppForm.Item
-              name='output_price_micros'
+              name='output_price_usd'
+              getValueFromEvent={(_, detail) => detail.value}
               rules={[{ required: true, message: '请输入输出价格' }]}
               noStyle
             >
-              <AppInputNumber min={0} />
+              <AppInputNumber min={0} precision={6} />
             </AppForm.Item>
           </AppField>
         </AppForm>

@@ -75,3 +75,23 @@ func TestIsChannelModelCostRateFresh(t *testing.T) {
 		t.Fatal("zero cost must not be fresh")
 	}
 }
+
+func TestTokenCostRateLookupNormalizesQuoteBases(t *testing.T) {
+	for _, unit := range []string{ProviderPriceUnitPer1KTokens, ProviderPriceUnitPer1MTokens} {
+		t.Run(unit, func(t *testing.T) {
+			db := newCostRateTestDB(t)
+			base, _ := PriceUnitBaseQuantity(unit)
+			if err := ReplaceChannelModelCostRatesWithDB(db, "channel", []ChannelModelCostRate{{Model: "model", CapacityUnit: unit, UnitCostYyc: 2 * base, AsOf: 100}}); err != nil {
+				t.Fatal(err)
+			}
+			rate, ok := ResolveChannelModelCostRateWithDB(db, "channel", "model", []string{"token"})
+			if !ok || rate.CapacityUnit != "token" || rate.UnitCostYyc != 2 {
+				t.Fatalf("normalized=%+v found=%v", rate, ok)
+			}
+			original, ok := ResolveChannelModelCostRateWithDB(db, "channel", "model", []string{unit})
+			if !ok || original.CapacityUnit != unit || original.UnitCostYyc != 2*base {
+				t.Fatalf("original=%+v found=%v", original, ok)
+			}
+		})
+	}
+}

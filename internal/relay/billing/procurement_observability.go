@@ -226,7 +226,7 @@ func procurementCapacityUnit(logRow *model.Log) string {
 		return "minute"
 	case model.ProviderPriceUnitPerVideo:
 		return "video"
-	case model.ProviderPriceUnitPer1KTokens, "":
+	case model.ProviderPriceUnitPer1MTokens, model.ProviderPriceUnitPer1KTokens, "":
 		return "token"
 	default:
 		return strings.TrimSpace(strings.ToLower(logRow.BillingPriceUnit))

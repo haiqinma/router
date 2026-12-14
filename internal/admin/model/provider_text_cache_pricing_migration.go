@@ -145,12 +145,12 @@ func upsertProviderTextCachePricingRuleWithDB(db *gorm.DB, rule providerTextCach
 	if rule.CacheReadRate > 0 {
 		rows = append(rows, buildProviderTextCachePricingComponent(providerModel, ProviderModelPriceComponentTextCacheRead, rule.CacheReadRate, rule.SourceURL, now, 910))
 	} else if rule.CacheReadPrice > 0 {
-		rows = append(rows, buildProviderTextCachePricingComponentWithPrice(providerModel, ProviderModelPriceComponentTextCacheRead, rule.Condition, rule.CacheReadPrice, rule.SourceURL, now, 910))
+		rows = append(rows, buildProviderTextCachePricingComponentWithPrice(providerModel, ProviderModelPriceComponentTextCacheRead, rule.Condition, cacheRulePriceForProvider(rule.CacheReadPrice, providerModel.PriceUnit), rule.SourceURL, now, 910))
 	}
 	if rule.CacheWriteRate > 0 {
 		rows = append(rows, buildProviderTextCachePricingComponent(providerModel, ProviderModelPriceComponentTextCacheWrite, rule.CacheWriteRate, rule.SourceURL, now, 920))
 	} else if rule.CacheWritePrice > 0 {
-		rows = append(rows, buildProviderTextCachePricingComponentWithPrice(providerModel, ProviderModelPriceComponentTextCacheWrite, rule.Condition, rule.CacheWritePrice, rule.SourceURL, now, 920))
+		rows = append(rows, buildProviderTextCachePricingComponentWithPrice(providerModel, ProviderModelPriceComponentTextCacheWrite, rule.Condition, cacheRulePriceForProvider(rule.CacheWritePrice, providerModel.PriceUnit), rule.SourceURL, now, 920))
 	}
 	if len(rows) == 0 {
 		return nil
@@ -227,4 +227,12 @@ func roundProviderTextCachePrice(value float64) float64 {
 		return 0
 	}
 	return math.Round(value*1_000_000_000_000) / 1_000_000_000_000
+}
+
+func cacheRulePriceForProvider(price float64, priceUnit string) float64 {
+	if priceUnit == ProviderPriceUnitPer1MTokens {
+		converted, _, _ := NormalizeTokenPrices(price, 0, ProviderPriceUnitPer1KTokens)
+		return converted
+	}
+	return price
 }

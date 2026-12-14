@@ -188,11 +188,11 @@ func TestBuildFetchedChannelModelsPreservesExistingSelectionsAndMarksMissingRows
 	if rows[0].Selected {
 		t.Fatalf("rows[0].Selected = true, want false")
 	}
-	if rows[0].InputPrice == nil || *rows[0].InputPrice != 1.2 {
-		t.Fatalf("rows[0].InputPrice = %#v, want 1.2", rows[0].InputPrice)
+	if rows[0].InputPrice == nil || *rows[0].InputPrice != 1200 {
+		t.Fatalf("rows[0].InputPrice = %#v, want 1200", rows[0].InputPrice)
 	}
-	if rows[0].OutputPrice == nil || *rows[0].OutputPrice != 2.4 {
-		t.Fatalf("rows[0].OutputPrice = %#v, want 2.4", rows[0].OutputPrice)
+	if rows[0].OutputPrice == nil || *rows[0].OutputPrice != 2400 {
+		t.Fatalf("rows[0].OutputPrice = %#v, want 2400", rows[0].OutputPrice)
 	}
 	if rows[1].Model != "gpt-image-1" {
 		t.Fatalf("rows[1].Model = %q, want gpt-image-1", rows[1].Model)

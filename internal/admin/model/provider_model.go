@@ -25,7 +25,7 @@ type ProviderModel struct {
 	SupportedEndpoints string  `json:"supported_endpoints" gorm:"type:text;default:''"`
 	InputPrice         float64 `json:"input_price" gorm:"type:double precision;default:0"`
 	OutputPrice        float64 `json:"output_price" gorm:"type:double precision;default:0"`
-	PriceUnit          string  `json:"price_unit" gorm:"type:varchar(64);default:'per_1k_tokens'"`
+	PriceUnit          string  `json:"price_unit" gorm:"type:varchar(64);default:'per_1m_tokens'"`
 	Currency           string  `json:"currency" gorm:"type:varchar(16);default:'USD'"`
 	Source             string  `json:"source" gorm:"type:varchar(32);default:'manual'"`
 	SourceURL          string  `json:"source_url" gorm:"type:varchar(512);default:''"`

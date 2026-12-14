@@ -134,6 +134,14 @@ func ResolveChannelModelPricing(channelProtocol int, channelModels []ChannelMode
 	}
 
 	if hasOverride {
+		// Align token bases before applying a partial override so inherited output
+		// prices and overridden input prices always share the returned unit.
+		if pricing.PriceUnit == ProviderPriceUnitPer1MTokens {
+			normalizeChannelTokenPrices(&override)
+		}
+		if override.PriceUnit == ProviderPriceUnitPer1MTokens {
+			pricing.InputPrice, pricing.OutputPrice, pricing.PriceUnit = NormalizeTokenPrices(pricing.InputPrice, pricing.OutputPrice, pricing.PriceUnit)
+		}
 		hasOverride := false
 		if override.InputPrice != nil && *override.InputPrice > 0 {
 			pricing.InputPrice = *override.InputPrice
@@ -282,6 +290,16 @@ func normalizeProviderPricingLegacySourcesWithDB(db *gorm.DB) error {
 		Update("billing_pricing_source", "provider_migration").Error
 }
 
+// A component can override only one side of a token price. Bring the old
+// token basis to per-million before either side is inherited.
+func alignComponentTokenPrices(pricing *ResolvedModelPricing, component *ProviderModelPriceComponentDetail) {
+	if pricing.PriceUnit == ProviderPriceUnitPer1MTokens && component.PriceUnit == ProviderPriceUnitPer1KTokens {
+		component.InputPrice, component.OutputPrice, component.PriceUnit = NormalizeTokenPrices(component.InputPrice, component.OutputPrice, component.PriceUnit)
+	} else if pricing.PriceUnit == ProviderPriceUnitPer1KTokens && component.PriceUnit == ProviderPriceUnitPer1MTokens {
+		pricing.InputPrice, pricing.OutputPrice, pricing.PriceUnit = NormalizeTokenPrices(pricing.InputPrice, pricing.OutputPrice, pricing.PriceUnit)
+	}
+}
+
 func ResolveImageRequestPricing(pricing ResolvedModelPricing, size string, quality string) ResolvedModelPricing {
 	component, ok := selectProviderPriceComponent(
 		pricing.PriceComponents,
@@ -294,6 +312,7 @@ func ResolveImageRequestPricing(pricing ResolvedModelPricing, size string, quali
 	if !ok {
 		return pricing
 	}
+	alignComponentTokenPrices(&pricing, &component)
 	if !pricing.HasChannelInputPriceOverride {
 		pricing.InputPrice = component.InputPrice
 	}
@@ -368,6 +387,7 @@ func ResolveTextUsagePricing(pricing ResolvedModelPricing, endpoint string, prom
 }
 
 func applyTextPriceComponent(pricing ResolvedModelPricing, component ProviderModelPriceComponentDetail) ResolvedModelPricing {
+	alignComponentTokenPrices(&pricing, &component)
 	if component.InputPrice > 0 && !pricing.HasChannelInputPriceOverride {
 		pricing.InputPrice = component.InputPrice
 	}
@@ -403,6 +423,7 @@ func ResolveAudioRequestPricing(pricing ResolvedModelPricing, output bool) Resol
 	if !ok {
 		return pricing
 	}
+	alignComponentTokenPrices(&pricing, &component)
 	if component.InputPrice > 0 {
 		pricing.InputPrice = component.InputPrice
 	}
@@ -430,6 +451,7 @@ func ResolveVideoRequestPricing(pricing ResolvedModelPricing, attrs map[string]s
 	if !ok {
 		return pricing
 	}
+	alignComponentTokenPrices(&pricing, &component)
 	if component.InputPrice > 0 {
 		pricing.InputPrice = component.InputPrice
 	}

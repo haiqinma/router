@@ -310,7 +310,7 @@ const normalizeTargetMarginOverride = (value) => {
 
 const normalizePriceUnitValue = (value) => {
   const normalized = (value || '').toString().trim().toLowerCase();
-  return normalized || 'per_1k_tokens';
+  return normalized || 'per_1m_tokens';
 };
 
 const normalizeCurrencyValue = (value) => {

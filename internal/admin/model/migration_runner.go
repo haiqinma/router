@@ -2476,6 +2476,11 @@ func mainVersionedMigrations() []versionedMigration {
 				return upsertProviderMigrationProvidersWithDB(tx, "openai")
 			},
 		},
+		{
+			Version:     "202612141200_token_pricing_per_million",
+			Description: "convert live token prices to per-million units",
+			Up:          migrateTokenPricingPerMillion,
+		},
 	}
 }
 

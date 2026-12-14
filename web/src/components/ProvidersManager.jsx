@@ -1,3 +1,4 @@
+import { formatPriceUnit, getPriceUnitOptions } from '../helpers/priceUnit';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -16,7 +17,6 @@ import {
   OFFICIAL_PROVIDER_BASE_URLS,
   MODEL_TAG_OPTIONS,
   PROVIDER_MODEL_STATUS_OPTIONS,
-  PRICE_UNIT_OPTIONS,
   PRICE_COMPONENT_OPTIONS,
   SOURCE_OPTIONS,
   TEXT_ENDPOINT_OPTIONS,
@@ -1019,7 +1019,6 @@ const ProvidersManager = () => {
                 className='router-inline-input'
                 step='0.000001'
                 min={0}
-                precision={6}
                 value={component.input_price ?? ''}
                 disabled={isDisabled}
                 onChange={(e, { value }) =>
@@ -1044,7 +1043,6 @@ const ProvidersManager = () => {
                 className='router-inline-input'
                 step='0.000001'
                 min={0}
-                precision={6}
                 value={component.output_price ?? ''}
                 disabled={isDisabled}
                 onChange={(e, { value }) =>
@@ -1067,7 +1065,7 @@ const ProvidersManager = () => {
             render: (_, component, componentIndex) => (
               <AppSelect
                 className='router-inline-dropdown'
-                options={PRICE_UNIT_OPTIONS}
+                options={getPriceUnitOptions()}
                 value={
                   component.price_unit ??
                   defaultPriceUnitByComponent(component.component)
@@ -1391,7 +1389,6 @@ const ProvidersManager = () => {
                     className='router-inline-input router-inline-input-price'
                     step='0.000001'
                     min={0}
-                    precision={6}
                     value={detail.input_price ?? ''}
                     disabled={disabled}
                     onChange={(e, { value }) =>
@@ -1411,7 +1408,6 @@ const ProvidersManager = () => {
                     className='router-inline-input router-inline-input-price'
                     step='0.000001'
                     min={0}
-                    precision={6}
                     value={detail.output_price ?? ''}
                     disabled={disabled}
                     onChange={(e, { value }) =>
@@ -1432,8 +1428,9 @@ const ProvidersManager = () => {
               key: 'price_unit',
               width: 96,
               render: (_, { detail, index: detailIndex }) => (
-                <AppInput
-                  className='router-inline-input'
+                <AppSelect
+                  className='router-inline-dropdown'
+                  options={getPriceUnitOptions()}
                   value={detail.price_unit ?? ''}
                   disabled={disabled}
                   onChange={(e, { value }) =>
@@ -1942,7 +1939,6 @@ const ProvidersManager = () => {
                   className='router-section-input'
                   min={0}
                   step={0.000001}
-                  precision={6}
                   fluid
                   value={detail.input_price ?? ''}
                   onChange={(e, { value }) =>
@@ -1961,7 +1957,6 @@ const ProvidersManager = () => {
                   className='router-section-input'
                   min={0}
                   step={0.000001}
-                  precision={6}
                   fluid
                   value={detail.output_price ?? ''}
                   onChange={(e, { value }) =>
@@ -1978,8 +1973,9 @@ const ProvidersManager = () => {
             </AppFormRow>
             <AppFormRow className='router-provider-model-detail-form-row router-provider-model-detail-form-row-2'>
               <AppField label={t('channel.providers.model_detail_table.price_unit')}>
-                <AppInput
-                  className='router-section-input'
+                <AppSelect
+                  className='router-section-dropdown'
+                  options={getPriceUnitOptions()}
                   value={detail.price_unit ?? ''}
                   onChange={(e, { value }) =>
                     setModelDetailField(
@@ -2154,7 +2150,6 @@ const ProvidersManager = () => {
                       className='router-inline-input'
                       step='0.000001'
                       min={0}
-                      precision={6}
                       value={component.input_price ?? ''}
                       disabled={saving}
                       onChange={(e, { value }) =>
@@ -2179,7 +2174,6 @@ const ProvidersManager = () => {
                       className='router-inline-input'
                       step='0.000001'
                       min={0}
-                      precision={6}
                       value={component.output_price ?? ''}
                       disabled={saving}
                       onChange={(e, { value }) =>
@@ -2202,7 +2196,7 @@ const ProvidersManager = () => {
                   render: (_, component, componentIndex) => (
                     <AppSelect
                       className='router-inline-dropdown'
-                      options={PRICE_UNIT_OPTIONS}
+                      options={getPriceUnitOptions()}
                       value={
                         component.price_unit ??
                         defaultPriceUnitByComponent(component.component)
@@ -3111,7 +3105,7 @@ const ProvidersManager = () => {
             {
               title: t('channel.providers.model_detail_table.price_unit'),
               key: 'price_unit',
-              render: (_, record) => record?.price_unit || '-',
+              render: (_, record) => formatPriceUnit(record?.price_unit),
             },
             {
               title: t('channel.providers.model_detail_table.currency'),
@@ -3171,7 +3165,7 @@ const ProvidersManager = () => {
               title: t('channel.providers.price_component_table.price_unit'),
               dataIndex: 'price_unit',
               key: 'price_unit',
-              render: (value) => value || '-',
+              render: (value) => formatPriceUnit(value),
             },
             {
               title: t('channel.providers.price_component_table.currency'),

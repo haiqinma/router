@@ -177,7 +177,7 @@ func TestProviderCatalogRefresh20261203UpgradesExistingGoogleCatalogIdempotently
 	if err := db.First(&alias, "provider = ? AND model = ?", "google", "gemini-2.5-pro").Error; err != nil {
 		t.Fatal(err)
 	}
-	if alias.Status != ProviderModelStatusDeprecated || alias.InputPrice != 0.00075 || alias.OutputPrice != 0.00375 {
+	if alias.Status != ProviderModelStatusDeprecated || alias.InputPrice != 0.75 || alias.OutputPrice != 3.75 {
 		t.Fatalf("legacy alias did not upgrade: %#v", alias)
 	}
 	var cacheRows []ProviderModelPriceComponent
@@ -188,7 +188,7 @@ func TestProviderCatalogRefresh20261203UpgradesExistingGoogleCatalogIdempotently
 		t.Fatalf("cache rows=%#v, want new standard rate and preserved manual contract", cacheRows)
 	}
 	for _, row := range cacheRows {
-		if row.Source == "migration" && (row.Condition != "mode=standard" || row.InputPrice != 0.000075) {
+		if row.Source == "migration" && (row.Condition != "mode=standard" || row.InputPrice != 0.075) {
 			t.Fatalf("stale cache tier survived migration: %#v", row)
 		}
 	}
