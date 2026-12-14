@@ -310,6 +310,7 @@ const CALENDAR_GRANULARITY_OPTIONS = [
 }));
 
 const CALENDAR_UNIT_OPTIONS = [
+  { value: 'yyc', labelKey: 'dashboard.spending.calendar.unit.yyc' },
   { value: 'usd', labelKey: 'dashboard.spending.calendar.unit.usd' },
   { value: 'token', labelKey: 'dashboard.spending.calendar.unit.token' },
 ];
@@ -319,7 +320,7 @@ const SpendingCalendar = () => {
   const navigate = useNavigate();
   const [calendarView, setCalendarView] = useState('calendar');
   const [calendarGranularity, setCalendarGranularity] = useState('day');
-  const [calendarUnit, setCalendarUnit] = useState('usd');
+  const [calendarUnit, setCalendarUnit] = useState('yyc');
   const [calendarData, setCalendarData] = useState([]);
   const [displayCurrencyIndex, setDisplayCurrencyIndex] = useState(() =>
     buildPublicDisplayCurrencyIndex([]),
@@ -401,7 +402,8 @@ const SpendingCalendar = () => {
     const ordered = labels.length ? labels : Array.from(bucketMap.keys()).sort();
     return ordered.map((label) => {
       const bucket = bucketMap.get(label) || { requests: 0, tokens: 0, chargeAmount: 0 };
-      const value = calendarUnit === 'usd' ? toUsd(bucket.chargeAmount) : bucket.tokens;
+      const value = calendarUnit === 'token' ? bucket.tokens
+        : calendarUnit === 'usd' ? toUsd(bucket.chargeAmount) : bucket.chargeAmount;
       return {
         label,
         value,
@@ -603,7 +605,7 @@ const SpendingCalendar = () => {
               />
               <Bar
                 dataKey='value'
-                fill={calendarUnit === 'usd' ? chartColors.cost : chartColors.tokens}
+                fill={calendarUnit === 'token' ? chartColors.tokens : chartColors.cost}
                 radius={[4, 4, 0, 0]}
               />
             </BarChart>

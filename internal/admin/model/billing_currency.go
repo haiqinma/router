@@ -85,8 +85,8 @@ func defaultBillingCurrencies() []BillingCurrency {
 	return []BillingCurrency{
 		{
 			Code:       BillingCurrencyCodeYYC,
-			Name:       "Yeying Coin",
-			Symbol:     "Ɏ",
+			Name:       BillingCurrencyCodeYYC,
+			Symbol:     BillingCurrencyCodeYYC,
 			MinorUnit:  defaultYYCMinorUnit,
 			ChargeRate: defaultYYCChargeRate,
 			Status:     BillingCurrencyStatusEnabled,
@@ -324,6 +324,10 @@ func ListBillingCurrencies() ([]BillingCurrency, error) {
 	}
 	for index := range rows {
 		rows[index].Code = normalizeBillingCurrencyCode(rows[index].Code)
+		if rows[index].Code == BillingCurrencyCodeYYC && rows[index].Source == BillingCurrencySourceSystemDefault {
+			rows[index].Name = BillingCurrencyCodeYYC
+			rows[index].Symbol = BillingCurrencyCodeYYC
+		}
 	}
 	return rows, nil
 }

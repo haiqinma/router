@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { API, showError, timestamp2string } from '../../helpers';
-import { renderDisplayAmount, YYC_SYMBOL } from '../../helpers/render';
+import { formatCreditAmount, YYC_DISPLAY_CODE } from '../../helpers/render';
 import {
   AppDetailSection,
   AppFilterHeader,
@@ -247,7 +247,7 @@ function renderRate(rate, currency) {
   const suffix = renderText(currency);
   return suffix === '-'
     ? formatNumber(rate, 6)
-    : `${formatNumber(rate, 6)} ${YYC_SYMBOL}/${suffix}`;
+    : `${formatNumber(rate, 6)} ${YYC_DISPLAY_CODE}/${suffix}`;
 }
 
 function hasFiniteNumber(value) {
@@ -273,7 +273,7 @@ function renderRatio(value) {
 }
 
 function renderYycAmount(value) {
-  return hasFiniteNumber(value) ? `${YYC_SYMBOL} ${formatNumber(value, 0)}` : '-';
+  return hasFiniteNumber(value) ? formatCreditAmount(value) : '-';
 }
 
 function renderPercent(value) {
@@ -1215,7 +1215,7 @@ const LogDetail = () => {
                       </div>
                       <div className='router-detail-value'>
                         {typeof log?.chargeAmount === 'number'
-                          ? renderDisplayAmount(log.chargeAmount, t, 6)
+                          ? formatCreditAmount(log.chargeAmount)
                           : '-'}
                       </div>
                     </div>
@@ -1233,7 +1233,7 @@ const LogDetail = () => {
                       </div>
                       <div className='router-detail-value'>
                         {typeof log?.userDailyChargeAmount === 'number'
-                          ? renderDisplayAmount(log.userDailyChargeAmount, t, 6)
+                          ? formatCreditAmount(log.userDailyChargeAmount)
                           : '-'}
                       </div>
                     </div>
@@ -1243,7 +1243,7 @@ const LogDetail = () => {
                       </div>
                       <div className='router-detail-value'>
                         {typeof log?.userEmergencyChargeAmount === 'number'
-                          ? renderDisplayAmount(log.userEmergencyChargeAmount, t, 6)
+                          ? formatCreditAmount(log.userEmergencyChargeAmount)
                           : '-'}
                       </div>
                     </div>

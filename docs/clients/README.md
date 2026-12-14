@@ -6,8 +6,9 @@
 ## 使用前
 
 - API Base URL：`https://router.yeying.pub`。
-- API Key 为您在夜莺 Router 获取的令牌(YOUR_YEYING_ROUTER_API_KEY)，在配置时请注意替换。
-- 请求中的模型名必须是令牌可访问的模型，目前各个厂家会不定期进行迭代，配置时请注意。
+- 客户端的 API Key 填写在 Router 创建的 API Token。请替换示例中的 `YOUR_YEYING_ROUTER_API_KEY`。
+- 账户余额（Credits）以 YYC 记账。API Token 的消费限额只约束该凭证。
+- 请求中的模型名必须是 API Token 可访问的模型，目前各个厂家会不定期进行迭代，配置时请注意。
 - Router 按协议和端点转发，不会把不支持的端点自动转换成另一种协议。
 - OpenAI 兼容客户端使用 `https://router.yeying.pub/v1`。
 - Claude Code 的`ANTHROPIC_BASE_URL` 填 `https://router.yeying.pub`，客户端会请求 `/v1/messages`。
@@ -48,7 +49,7 @@ experimental_bearer_token = "YOUR_YEYING_ROUTER_API_KEY"
 
 #### 验证
 
-在项目目录运行 `codex`，新建会话并发送 `请只回复 OK`。收到模型回复即表示连通。若客户端提示模型不存在，请先确认该模型在令牌可用范围内，且支持 Responses 端点。
+在项目目录运行 `codex`，新建会话并发送 `请只回复 OK`。收到模型回复即表示连通。若客户端提示模型不存在，请先确认该模型在 API Token 可用范围内，且支持 Responses 端点。
 
 ### Claude Code
 
@@ -136,7 +137,7 @@ experimental_bearer_token = "YOUR_YEYING_ROUTER_API_KEY"
 
 #### 验证
 
-新建会话，发送 `请只回复 OK`。如果成功回复，说明 Codex App 已连通 Router。遇到 401 时先检查配置文件中的令牌，再完全重启应用。
+新建会话，发送 `请只回复 OK`。如果成功回复，说明 Codex App 已连通 Router。遇到 401 时先检查配置文件中的 API Token，再完全重启应用。
 
 ### Cursor
 
@@ -192,13 +193,13 @@ macOS快捷键为 `Cmd+Shift+X`，Windows/Linux快捷键为 `Ctrl+Shift+X`。
 | API Provider | `OpenAI Compatible` |
 | Base URL | `https://router.yeying.pub/v1` |
 | API Key | 夜莺 Router API Key |
-| Model ID | 令牌可用的模型，如 `gpt-6-sol` |
+| Model ID | API Token 可用的模型，如 `gpt-6-sol` |
 
 保存配置并返回 Cline 对话。
 
 #### 验证
 
-发送 `reply exactly OK`。收到 `OK` 表示调用成功。若出现 403 或额度不足，检查令牌额度、套餐和模型权限。
+发送 `reply exactly OK`。收到 `OK` 表示调用成功。若出现 403 或额度不足，检查 API Token 的消费限额、账户余额、套餐和模型权限。
 
 ### Continue
 
@@ -251,7 +252,7 @@ models:
 - 检查 `ANTHROPIC_AUTH_TOKEN` 和 `ANTHROPIC_BASE_URL` 是否在 Claude Code 启动环境中生效。
 - Anthropic Base URL 使用 `https://router.yeying.pub`，不要附加 `/v1`。
 - 如果环境变量保存在 shell 配置中，重开终端后再运行 `claude`。
-- 确认令牌和模型支持 `/v1/messages`。
+- 确认 API Token 和模型支持 `/v1/messages`。
 
 ### Gemini CLI：不能经 Router 调用
 
@@ -260,13 +261,13 @@ models:
 ### Cursor / Cline / Continue / Chatbox / Cherry Studio：401 或模型不存在
 
 - OpenAI 兼容 Base URL 应为 `https://router.yeying.pub/v1`。
-- 确认 API Key 是 Router 令牌，而不是上游供应商 Key。
-- 确认模型 ID 与令牌权限一致，并且该模型支持客户端所调用的端点。
+- 确认客户端的 API Key 填写的是 Router 创建的 API Token。
+- 确认模型 ID 与 API Token 权限一致，并且该模型支持客户端所调用的端点。
 - 保存配置并重启客户端或 VS Code。
 
 ### 403 Forbidden、额度不足或模型无权限
 
-请求通常已到达 Router，但令牌的额度、套餐或模型权限不足。检查令牌状态和可用模型范围，必要时联系管理员。
+请求通常已到达 Router，但 API Token 的消费限额、账户余额、套餐或模型权限不足。检查 API Token 状态和可用模型范围，必要时联系管理员。
 
 
 

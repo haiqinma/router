@@ -16,7 +16,6 @@ import {
 } from '../../router-ui';
 import TopUpWorkspaceProvider from './provider.jsx';
 import {
-  renderTopupIntegerAmountWithExactPopup,
   SupportedModelsSummary,
   useTopUpWorkspace,
 } from './shared.jsx';
@@ -49,7 +48,7 @@ const QuotaCardDetailPageInner = () => {
     const normalized = from.trim();
     return normalized.startsWith('/') ? normalized : '';
   }, [location.state]);
-  const { displayCurrency, displayCurrencyIndex } = useTopUpWorkspace();
+  const { renderDisplayAmount: renderAmount } = useTopUpWorkspace();
   const [card, setCard] = useState(null);
   const [loading, setLoading] = useState(false);
 
@@ -78,16 +77,6 @@ const QuotaCardDetailPageInner = () => {
   useEffect(() => {
     loadCard().then();
   }, [loadCard]);
-
-  const renderAmount = useCallback(
-    (amount) =>
-      renderTopupIntegerAmountWithExactPopup({
-        chargeAmount: Number(amount || 0),
-        displayCurrency,
-        displayCurrencyIndex,
-      }),
-    [displayCurrency, displayCurrencyIndex],
-  );
 
   const isRequestCount = card?.metric === 'request_count';
   const unlimited =

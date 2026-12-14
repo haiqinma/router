@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import InfoHint from '../../components/InfoHint';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { API, showError } from '../../helpers';
@@ -7,7 +8,6 @@ import QuotaCardItem from './QuotaCardItem';
 import SpendingCalendar from './SpendingCalendar';
 import RedeemCodePage from './RedeemCodePage';
 import {
-  renderTopupIntegerAmountWithExactPopup,
   useTopUpWorkspace,
 } from './shared.jsx';
 
@@ -16,7 +16,7 @@ const QuotaPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const currentPagePath = `${location.pathname}${location.search}${location.hash}`;
-  const { displayCurrency, displayCurrencyIndex } = useTopUpWorkspace();
+  const { renderDisplayAmount: renderAmount } = useTopUpWorkspace();
   const [overview, setOverview] = useState(null);
   const [cards, setCards] = useState([]);
   const [spend, setSpend] = useState(null);
@@ -82,16 +82,6 @@ const QuotaPage = () => {
     loadQuotaPage().then();
   }, [loadQuotaPage]);
 
-  const renderAmount = useCallback(
-    (amount) =>
-      renderTopupIntegerAmountWithExactPopup({
-        chargeAmount: Number(amount || 0),
-        displayCurrency,
-        displayCurrencyIndex,
-      }),
-    [displayCurrency, displayCurrencyIndex],
-  );
-
   const openCardDetail = useCallback(
     (card) => {
       const kind = String(card?.kind || '').trim();
@@ -110,7 +100,12 @@ const QuotaPage = () => {
   return (
     <div className='router-topup-quota-layout'>
       <AppSection
-        title={t('topup.quota_overview.title')}
+        title={
+          <span>
+            {t('topup.quota_overview.title')}
+            <InfoHint label={t('topup.quota_overview.title')}>{t('topup.quota_overview.hint')}</InfoHint>
+          </span>
+        }
         extra={
           <>
             <AppButton
@@ -142,7 +137,7 @@ const QuotaPage = () => {
               className='router-accent-statistic router-topup-statistic'
               title={t('topup.quota_overview.total')}
               value={0}
-              formatter={() => renderAmount(overview?.total_amount || 0)}
+              formatter={() => renderAmount(overview?.total_amount)}
             />
           </div>
           <div className='router-quota-summary-item'>
@@ -150,7 +145,7 @@ const QuotaPage = () => {
               className='router-topup-statistic'
               title={t('topup.quota_overview.used')}
               value={0}
-              formatter={() => renderAmount(overview?.used_amount || 0)}
+              formatter={() => renderAmount(overview?.used_amount)}
             />
           </div>
           <div className='router-quota-summary-item'>
@@ -158,7 +153,15 @@ const QuotaPage = () => {
               className='router-topup-statistic'
               title={t('topup.quota_overview.remaining')}
               value={0}
-              formatter={() => renderAmount(overview?.remaining_amount || 0)}
+              formatter={() => renderAmount(overview?.remaining_amount)}
+            />
+          </div>
+          <div className='router-quota-summary-item'>
+            <AppStatistic
+              className='router-topup-statistic'
+              title={t('topup.quota_overview.balance_card')}
+              value={0}
+              formatter={() => renderAmount(overview?.balance?.current_amount)}
             />
           </div>
           <div className='router-quota-summary-item'>
@@ -179,9 +182,6 @@ const QuotaPage = () => {
               }
             />
           </div>
-        </div>
-        <div className='router-form-hint router-quota-summary-hint'>
-          {t('topup.quota_overview.hint')}
         </div>
       </AppSection>
 

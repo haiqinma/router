@@ -18,17 +18,14 @@ import { LIST_PAGE_SIZE } from '../constants';
 import { exportCSV } from '../helpers/csv';
 import {
   renderColorLabel,
-  isChargeDisplayedInCurrency,
-  YYC_SYMBOL,
+  formatCreditAmount,
 } from '../helpers/render';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   buildPublicDisplayCurrencyIndex,
   buildDisplayUnitOptions,
   formatDisplayAmountFromChargeAmount,
-  loadPublicDisplayCurrencyCatalog,
   resolvePreferredDisplayCurrency,
-  YYC_DISPLAY_CODE,
 } from '../helpers/billing';
 import {
   LOG_LIST_COLUMN_WIDTHS,
@@ -852,18 +849,7 @@ const LogsTable = () => {
 
   const loadDisplayUnits = useCallback(async () => {
     try {
-      if (!isAdminScope) {
-        const { currencyIndex: nextIndex } = await loadPublicDisplayCurrencyCatalog();
-        const preferredUnit = isChargeDisplayedInCurrency() ? 'USD' : YYC_DISPLAY_CODE;
-        setCurrencyIndex(nextIndex);
-        setDisplayUnit((current) =>
-          resolvePreferredDisplayCurrency(
-            nextIndex,
-            preferredUnit || current || YYC_DISPLAY_CODE
-          )
-        );
-        return;
-      }
+      if (!isAdminScope) return;
       const res = await API.get('/api/v1/admin/billing/currencies');
       const { success, message, data } = res.data || {};
       if (!success) {
@@ -1615,15 +1601,11 @@ const LogsTable = () => {
                   sorter: true,
                   sortDirections: ['ascend', 'descend'],
                   sortOrder: sortOrderForColumn(sort, 'chargeAmount'),
-                  render: (value) =>
-                    isAdminScope
-                      ? formatDisplayAmountFromChargeAmount(value, displayUnit, currencyIndex)
-                      : value
-                        ? formatDisplayAmountFromChargeAmount(value, displayUnit, currencyIndex, {
-                            includeSymbol: true,
-                            chargeMode: 'compact',
-                          })
-                        : '',
+                  render: (value, log) => {
+                    if (isAdminScope) return formatDisplayAmountFromChargeAmount(value, displayUnit, currencyIndex);
+                    if (!value && log.type !== 2) return '-';
+                    return formatCreditAmount(value);
+                  },
                 },
               ]
             : []),

@@ -14,7 +14,6 @@ import QuotaCardItem from './QuotaCardItem';
 import TopUpWorkspaceProvider from './provider.jsx';
 import useUrlState, { parsePageParam } from '../../hooks/useUrlState';
 import {
-  renderTopupIntegerAmountWithExactPopup,
   useTopUpWorkspace,
 } from './shared.jsx';
 
@@ -25,7 +24,7 @@ export const QuotaHistoryPageInner = ({ embedded = false }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const currentPagePath = `${location.pathname}${location.search}${location.hash}`;
-  const { displayCurrency, displayCurrencyIndex } = useTopUpWorkspace();
+  const { renderDisplayAmount: renderAmount } = useTopUpWorkspace();
   const [cards, setCards] = useState([]);
   const [{ kind, page }, patchQuery] = useUrlState({
     kind: { param: 'hist_kind', default: 'all' },
@@ -69,16 +68,6 @@ export const QuotaHistoryPageInner = ({ embedded = false }) => {
   useEffect(() => {
     loadCards(page).then();
   }, [loadCards, page]);
-
-  const renderAmount = useCallback(
-    (amount) =>
-      renderTopupIntegerAmountWithExactPopup({
-        chargeAmount: Number(amount || 0),
-        displayCurrency,
-        displayCurrencyIndex,
-      }),
-    [displayCurrency, displayCurrencyIndex],
-  );
 
   const totalPages = useMemo(
     () => Math.max(1, Math.ceil(total / PAGE_SIZE)),

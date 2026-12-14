@@ -22,8 +22,8 @@
     "providers": "供应商",
     "group": "分组",
     "entitlement": "权益",
-    "token": "令牌",
-    "token_admin": "全站令牌",
+    "token": "API Token",
+    "token_admin": "全站 API Token",
     "account": "账户",
     "redemption": "兑换",
     "topup": "充值",
@@ -64,7 +64,7 @@
     "stay_here": "留在此页",
     "discard_switch": "放弃修改并切换",
     "my_logs": "我的调用日志",
-    "my_tokens": "我的令牌",
+    "my_tokens": "我的 API Token",
     "workspace": "工作区",
     "messages": {
       "title": "消息",
@@ -124,7 +124,7 @@
     "title": "充值中心",
     "display_currency": "展示币种",
     "mine": {
-      "balance": "余额",
+      "balance": "账户余额",
       "billing": "账务",
       "package": "套餐",
       "spend": "花费",
@@ -141,9 +141,9 @@
       "total": "总额度",
       "used": "已用额度",
       "remaining": "剩余额度",
-      "token_count": "令牌数量",
+      "token_count": "API Token 数量",
       "recent_requests": "近30天请求量",
-      "hint": "金额额度合并计算今日套餐额度与余额；套餐预留中的额度计入已用额度。",
+      "hint": "剩余额度含账户余额和今日套餐剩余额度。已用额度含套餐预占。",
       "count_title": "次数额度",
       "count_total": "总次数",
       "count_used": "已用",
@@ -152,7 +152,7 @@
       "package_card": "套餐额度",
       "package_total": "今日套餐",
       "package_used": "已用",
-      "balance_card": "余额",
+      "balance_card": "账户余额",
       "balance_used_today": "今日已用",
       "balance_gift": "含赠送",
       "history": "历史流水",
@@ -245,9 +245,9 @@
       "package_purchase": "套餐订阅"
     },
     "external_topup": {
-      "title": "额度充值",
-      "current_balance": "当前余额",
-      "total_balance": "赠送余额",
+      "title": "余额充值",
+      "current_balance": "账户余额",
+      "total_balance": "账户余额",
       "topup_balance": "充值余额",
       "redeem_balance": "兑换余额",
       "gift_balance": "赠送余额",
@@ -303,7 +303,8 @@
         "return_confirming": "正在确认支付结果…",
         "native_qr_title": "微信扫码支付",
         "native_qr_hint": "请使用微信扫描二维码完成支付，页面会自动同步订单状态。",
-        "return_success": "支付成功,额度已到账",
+        "credited": "已到账 {{amount}}",
+        "return_success": "支付成功",
         "return_pending": "支付尚未完成,稍后将自动确认",
         "return_failed": "支付未成功,请重试或联系管理员",
         "return_failed_hint": "可打开订单详情,用原参数重新下单。",
@@ -311,15 +312,16 @@
         "return_view_detail": "查看订单详情",
         "return_back_pricing": "返回套餐页",
         "next_steps_title": "下一步",
-        "next_steps_hint": "额度已到账,现在去创建 API 令牌并发起首次调用。",
-        "next_create_token": "创建 API 令牌",
+        "next_steps_hint": "将 API Token 填入客户端即可发起调用。",
+        "next_create_token": "创建 API Token",
         "next_view_guide": "查看接入指南",
         "next_view_quota": "查看我的额度"
       },
       "no_link": "超级管理员未设置充值链接！",
       "plan_hint": "请选择固定充值额度进行下单。",
       "pay_label": "支付 {{amount}}",
-      "credited_label": "到账额度",
+      "unavailable": "暂不可购买",
+      "credited_label": "预计到账",
       "validity_label": "有效期"
     },
     "manage": {
@@ -383,11 +385,11 @@
       "page_title": "购买",
       "subtitle": "你可以购买或调整套餐，也可以充值余额按需使用服务。",
       "balance_vs_package_title": "余额 vs 套餐",
-      "balance_vs_package_body": "余额按量计费,用多少扣多少,适合弹性或试用;套餐定额包时段,适合稳定使用且成本更清晰。两者可以叠加:套餐额度用完后会自动消耗余额。",
+      "balance_vs_package_body": "余额按用量扣费。套餐按周期提供额度或次数，用完后按套餐规则决定是否使用余额。",
       "package_mode_title": "套餐使用",
       "package_hint": "适合稳定使用，按套餐获取每日额度和应急额度，成本与边界更清晰。图片模型按张计次，例如 n=4 记 4 次。",
       "balance_mode_title": "余额使用",
-      "balance_hint": "适合快速试用或弹性消耗，先充值后使用，用多少扣多少。",
+      "balance_hint": "充值后按实际用量扣减余额。",
       "selected": "已选中",
       "select": "点击选择",
       "supported_models": "支持模型",
@@ -429,7 +431,8 @@
         "status": "状态",
         "amount": "金额",
         "detail": "明细",
-        "name": "名称",
+        "name": "充值额 / 套餐",
+        "currency": "支付币种",
         "quota": "额度",
         "package_name": "套餐名称",
         "action": "操作",
@@ -445,8 +448,8 @@
       "fields": {
         "title": "订单标题",
         "paid_amount": "支付金额",
-        "credited_quota": "到账额度",
-        "amount_quota_note": "到账额度按下单时汇率由支付金额换算,币种可能与支付币种不同。",
+        "credited_quota": "到账余额",
+        "order_credits": "充值金额",
         "provider_order_id": "渠道单号",
         "status_message": "状态说明",
         "updated_at": "更新时间"
@@ -1979,23 +1982,23 @@
     }
   },
   "token": {
-    "title": "令牌管理",
+    "title": "API Token 管理",
     "admin": {
-      "title": "全站令牌"
+      "title": "全站 API Token"
     },
     "batch": {
       "enter_selection": "批量操作",
       "cancel_selection": "取消选择",
-      "select_required": "请先选择至少一个令牌。",
+      "select_required": "请先选择 API Token。",
       "enable_selected": "批量启用（{{count}}）",
       "disable_selected": "批量停用（{{count}}）",
       "delete_selected": "批量删除（{{count}}）",
-      "confirm_enable": "确认启用选中的 {{count}} 个令牌？",
-      "confirm_disable": "确认停用选中的 {{count}} 个令牌？",
-      "confirm_delete": "确认删除选中的 {{count}} 个令牌？此操作不可撤销。",
+      "confirm_enable": "启用选中的 {{count}} 个 API Token？",
+      "confirm_disable": "停用选中的 {{count}} 个 API Token？",
+      "confirm_delete": "删除选中的 {{count}} 个 API Token？此操作不可撤销。",
       "done": "批量操作完成：成功 {{success}}，失败 {{failed}}。"
     },
-    "search": "搜索令牌的名称 ...",
+    "search": "搜索 API Token 名称",
     "filter": {
       "status_all": "全部状态"
     },
@@ -2003,13 +2006,13 @@
       "name": "名称",
       "owner": "属主",
       "status": "状态",
-      "token": "令牌",
-      "used_amount": "已用",
-      "remain_amount": "剩余",
+      "token": "API Token",
+      "used_amount": "已消费",
+      "remain_amount": "剩余限额",
       "used_request_count": "已用次数",
       "remain_request_count": "剩余次数",
-      "used_quota": "已用 YYC",
-      "remain_quota": "剩余 YYC",
+      "used_quota": "已消费 YYC",
+      "remain_quota": "剩余限额（YYC）",
       "created_time": "创建时间",
       "updated_time": "更新时间",
       "expired_time": "过期时间",
@@ -2022,35 +2025,35 @@
       "status_expired": "已过期",
       "status_depleted": "已耗尽",
       "status_unknown": "未知状态",
-      "empty_cta": "还没有任何令牌,创建一个即可开始调用模型"
+      "empty_cta": "暂无 API Token"
     },
     "buttons": {
       "copy": "复制",
       "chat": "聊天",
       "delete": "删除",
-      "confirm_delete": "删除令牌",
+      "confirm_delete": "删除 API Token",
       "enable": "启用",
       "disable": "禁用",
       "edit": "编辑",
-      "add": "新增令牌",
+      "add": "新增 API Token",
       "refresh": "刷新"
     },
     "detail": {
-      "title": "令牌详情",
+      "title": "API Token 详情",
       "sections": {
         "models": "模型范围",
         "groups": "分组顺序",
         "usage": "如何调用",
         "limits": "限制设置"
       },
-      "usage_key_note": "示例中的 $ROUTER_API_KEY 请替换为你的令牌(完整令牌仅在创建时展示一次,如遗失请重建令牌)。",
+      "usage_key_note": "将 $ROUTER_API_KEY 替换为创建时保存的 API Token。",
       "buttons": {
         "back": "返回"
       }
     },
     "edit": {
-      "title_edit": "更新令牌信息",
-      "title_create": "新增令牌",
+      "title_edit": "编辑 API Token",
+      "title_create": "新增 API Token",
       "name": "名称",
       "name_placeholder": "请输入名称",
       "models": "模型范围",
@@ -2069,8 +2072,8 @@
       "models_placeholder": "请选择允许使用的模型，留空则不进行限制",
       "models_mode_unrestricted": "跟随账号可用模型",
       "models_mode_manual": "手动限制模型范围",
-      "models_unrestricted_notice": "账号后续新增可用模型时，该令牌会自动可用。",
-      "models_manual_notice": "该令牌只能使用已选模型。表头复选框只影响当前筛选结果。",
+      "models_unrestricted_notice": "自动包含账户后续新增的可用模型。",
+      "models_manual_notice": "仅允许使用已选模型。全选只影响当前筛选结果。",
       "models_no_available_notice": "当前分组没有可用模型。请选择有可用渠道的个人分组或获取平台权益。",
       "models_selected_summary": "已选 {{selected}} / {{total}}",
       "models_select_all": "全选",
@@ -2093,11 +2096,11 @@
       "expire_time_options": {
         "custom": "自定义时间"
       },
-      "quota_notice": "注意，令牌的剩余额度仅限制该令牌自身的可用余额，实际调用仍受到账户剩余额度约束。",
-      "quota": "剩余额度",
-      "quota_placeholder": "请输入剩余额度",
+      "quota_notice": "只限制此 API Token 还能消费多少。调整限额不改变账户余额，调用仍受套餐和余额约束。",
+      "quota": "剩余消费限额",
+      "quota_placeholder": "输入剩余消费限额",
       "request_count": "剩余请求次数",
-      "request_count_notice": "仅限制该令牌自身可调用次数；不限次数时仍受账户套餐、余额和模型范围约束。",
+      "request_count_notice": "仅限制此 API Token 的请求次数。不限次数时仍受账户权益和模型范围约束。",
       "request_count_placeholder": "请输入剩余请求次数",
       "buttons": {
         "never_expire": "永不过期",
@@ -2105,28 +2108,28 @@
         "expire_1_day": "一天后过期",
         "expire_1_hour": "一小时后过期",
         "expire_1_minute": "一分钟后过期",
-        "unlimited_quota": "设为不限额",
+        "unlimited_quota": "不限金额",
         "unlimited_request_count": "不限次数",
         "cancel_unlimited": "取消不限额",
         "submit": "确认",
         "cancel": "取消"
       },
       "messages": {
-        "update_success": "令牌更新成功！",
-        "create_success": "令牌创建成功，请立即复制并妥善保存完整令牌！",
-        "load_failed": "令牌加载失败。",
-        "not_found": "令牌不存在或无权访问",
-        "name_required": "请输入令牌名称。",
-        "id_required": "令牌标识为空，请刷新页面后重试。",
+        "update_success": "API Token 已更新",
+        "create_success": "API Token 已创建，请复制并保存。",
+        "load_failed": "加载 API Token 失败",
+        "not_found": "API Token 不存在或无权访问",
+        "name_required": "请输入 API Token 名称。",
+        "id_required": "缺少 API Token 标识，请刷新后重试。",
         "expire_time_invalid": "过期时间格式错误！",
-        "quota_invalid": "剩余额度格式错误。",
+        "quota_invalid": "请输入有效的消费限额。",
         "request_count_invalid": "剩余请求次数必须大于 0。",
         "models_unavailable": "当前分组没有可用模型。请选择有可用渠道的个人分组或获取平台权益。",
         "models_required": "请至少选择一个模型。"
       }
     },
     "copy_options": {
-      "raw": "复制原始令牌",
+      "raw": "复制 API Token",
       "ama": "复制 AMA 链接",
       "opencat": "复制 OpenCat 链接",
       "next": "复制 Chat 链接",
@@ -2135,14 +2138,14 @@
     "messages": {
       "copy_success": "已复制到剪贴板！",
       "copy_failed": "无法复制到剪贴板，请手动复制。",
-      "chat_open_failed": "无法打开 Chat，请检查聊天页面链接或令牌是否完整。",
+      "chat_open_failed": "无法打开 Chat，请检查地址和 API Token。",
       "operation_success": "操作成功完成！"
     },
     "created": {
-      "title": "令牌已创建",
-      "hint": "令牌只会在创建成功后完整显示一次，请立即复制并保存到你的客户端或密钥管理工具。离开本页后将无法再次查看完整令牌。",
+      "title": "API Token 已创建",
+      "hint": "完整的 API Token 仅显示一次，请立即复制并妥善保存。",
       "usage_title": "如何调用",
-      "usage_desc": "本服务兼容 OpenAI 接口，把下面的接口地址和令牌填入任意 OpenAI 兼容客户端即可开始调用。",
+      "usage_desc": "将接口地址和 API Token 填入客户端。",
       "base_url_label": "接口地址 (Base URL)",
       "example_label": "cURL 示例",
       "example_note": "把示例中的模型名替换为「模型」页里的任一模型名。",
@@ -2374,7 +2377,7 @@
       "type": "类型",
       "model": "模型",
       "username": "用户名",
-      "token_name": "令牌名称",
+      "token_name": "API Token 名称",
       "token_name_placeholder": "可选值",
       "model_name": "模型名称",
       "model_name_placeholder": "可选值",
@@ -2385,8 +2388,8 @@
       "channel_id_placeholder": "可选值",
       "group_id_placeholder": "可选值",
       "username_placeholder": "可选值",
-      "prompt_tokens": "提示词消耗",
-      "completion_tokens": "补全消耗",
+      "prompt_tokens": "输入用量",
+      "completion_tokens": "输出用量",
       "cache_tokens": "缓存读/写",
       "quota": "金额",
       "billing_source": "扣费来源",
@@ -2543,16 +2546,16 @@
         "model": "模型",
         "channel_model": "渠道实际模型",
         "username": "用户名",
-        "token_name": "令牌名称",
+        "token_name": "API Token 名称",
         "trace_id": "Trace ID",
-        "prompt_tokens": "提示词消耗",
-        "completion_tokens": "补全消耗",
+        "prompt_tokens": "输入用量",
+        "completion_tokens": "输出用量",
         "quota": "最终实扣",
         "billing_source": "扣费来源",
         "billing_source_name": "扣费对象",
         "billing_source_detail": "扣费说明",
-        "user_daily_quota": "用户基础金额",
-        "user_emergency_quota": "套餐应急金额",
+        "user_daily_quota": "套餐日额度扣减",
+        "user_emergency_quota": "套餐应急额度扣减",
         "billing_price_unit": "计价单位",
         "billing_currency": "计费币种",
         "billing_pricing_source": "价格来源",
@@ -2718,7 +2721,7 @@
     "actions": {
       "view_pricing": "购买套餐 / 充值",
       "view_guide": "使用说明",
-      "create_token": "创建令牌",
+      "create_token": "创建 API Token",
       "open_chat": "打开 Chat"
     },
     "checklist": {
@@ -2729,13 +2732,13 @@
       "restore": "重新显示清单",
       "items": {
         "token": {
-          "title": "创建令牌",
-          "description": "创建令牌以接入 Router,用于调用 API 或客户端。",
+          "title": "创建 API Token",
+          "description": "用于客户端调用模型。",
           "cta": "去创建"
         },
         "quota": {
           "title": "获取额度",
-          "description": "购买套餐或充值余额,让调用有额度可用。",
+          "description": "购买套餐或充值余额。",
           "cta": "去获取"
         },
         "first_call": {
@@ -2756,8 +2759,8 @@
         "description": "套餐适合稳定使用，余额适合先试后扩。套餐购买和余额充值统一在订阅页面完成。"
       },
       "token": {
-        "title": "再创建令牌",
-        "description": "有了额度后，创建令牌，把 Router 接到你的应用、脚本或客户端。"
+        "title": "创建 API Token",
+        "description": "将 API Token 填入应用、脚本或客户端。"
       },
       "call": {
         "title": "最后发起调用",
@@ -2784,8 +2787,8 @@
       "title": "用户详情",
       "user_id": "用户 ID",
       "package_mode_title": "套餐",
-      "balance_mode_title": "余额",
-      "tokens_title": "令牌",
+      "balance_mode_title": "账户余额",
+      "tokens_title": "API Token",
       "view_logs": "查看使用日志",
       "remaining_amount": "剩余",
       "used_amount": "已用",
@@ -2959,7 +2962,7 @@
       "wallet_address": "钱包地址",
       "group": "分组",
       "package": "套餐",
-      "balance": "余额",
+      "balance": "账户余额",
       "quota": "YYC",
       "role_text": "角色",
       "status_text": "状态",
@@ -3036,7 +3039,7 @@
         "title": "工作区状态",
         "status": {
           "acquire_quota": "当前未配置额度",
-          "create_token": "当前可创建令牌",
+          "create_token": "可创建 API Token",
           "first_call": "当前可发起请求",
           "active": "当前使用中"
         },
@@ -3045,10 +3048,10 @@
             "title": "当前还没有可用额度"
           },
           "create_token": {
-            "title": "额度已就绪，可以创建令牌"
+            "title": "额度已就绪，可以创建 API Token"
           },
           "first_call": {
-            "title": "令牌已就绪，可以发起请求"
+            "title": "API Token 已就绪，可以发起请求"
           },
           "active": {
             "title": "工作区运行正常"
@@ -3056,8 +3059,8 @@
         },
         "actions": {
           "view_pricing": "查看订阅",
-          "create_token": "创建令牌",
-          "view_tokens": "查看令牌",
+          "create_token": "创建 API Token",
+          "view_tokens": "查看 API Token",
           "view_guide": "使用说明",
           "view_logs": "查看日志",
           "copy_example": "复制示例请求"
@@ -3072,7 +3075,7 @@
             "title": "额度"
           },
           "token": {
-            "title": "令牌"
+            "title": "API Token"
           },
           "request": {
             "title": "请求"
@@ -3100,7 +3103,7 @@
         "period_cost": "{{period}}花费（美元）",
         "period_avg_cost": "日均花费（美元）",
         "period_requests": "周期请求数",
-        "period_tokens": "周期 Token",
+        "period_tokens": "周期词元量",
         "yesterday_revenue": "昨日收益（美元）",
         "period_revenue": "{{period}}收益（美元）",
         "drill_hint": "下钻查看趋势与明细",
@@ -3125,8 +3128,9 @@
           "year": "年"
         },
         "unit": {
+          "yyc": "YYC",
           "usd": "美元",
-          "token": "Token"
+          "token": "模型词元"
         },
         "empty": "暂无数据",
         "empty_cta_action": "去发起调用",
@@ -3153,7 +3157,7 @@
       },
       "metrics": {
         "requests": "请求次数",
-        "tokens": "Token 使用",
+        "tokens": "词元用量",
         "cost": "金额花费"
       },
       "sort": {
@@ -3162,7 +3166,7 @@
       },
       "labels": {
         "usd": "美元",
-        "token": "Token",
+        "token": "模型词元",
         "ten_thousand": "万"
       },
       "analysis": {
@@ -5106,7 +5110,7 @@
     "notification": {
       "email_low_balance": "余额不足时邮件提醒",
       "email_low_balance_hint": "关闭后,可用余额低于阈值时不再发送邮件提醒,但站内 banner 仍会出现。",
-      "low_balance_threshold": "低余额阈值",
+      "low_balance_threshold": "低余额阈值（YYC）",
       "low_balance_threshold_hint": "可用余额低于该值时,触发提醒。留空表示使用系统默认阈值。",
       "default_threshold_label": "系统默认:{amount}",
       "save": "保存通知偏好",
@@ -5142,7 +5146,7 @@
     }
   },
   "low_balance_banner": {
-    "message": "当前余额 {balance} 已低于提醒阈值 {threshold},建议尽快充值。",
+    "message": "账户余额 {{balance}} 已低于提醒阈值 {{threshold}}。",
     "action": "去充值",
     "dismiss": "关闭"
   },

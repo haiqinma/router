@@ -16,6 +16,7 @@ import {
   AppQRCode,
   AppSection,
 } from '../../router-ui';
+import { formatCreditAmount } from '../../helpers/render';
 import { isNativePaymentURL } from './shared.jsx';
 
 const TERMINAL_STATUSES = new Set(['paid', 'fulfilled', 'failed', 'canceled']);
@@ -186,7 +187,9 @@ const TopUpOrderReturn = () => {
       return (
         <AppSection>
           <div className='router-empty-cell'>
-            {t('topup.external_topup.sync.return_success')}
+            {order?.status === 'fulfilled' && order?.business_type === 'balance_topup' && order.quota > 0
+              ? t('topup.external_topup.sync.credited', { amount: formatCreditAmount(order.quota) })
+              : t('topup.external_topup.sync.return_success')}
           </div>
           <div className='router-topup-return-next'>
             <div className='router-topup-return-next-title'>

@@ -171,6 +171,23 @@ func DeleteAdminTopupPlan(c *gin.Context) {
 	})
 }
 
+type publicTopupPlan struct {
+	model.TopupPlan
+	CreditAmount int64 `json:"credit_amount,omitempty"`
+}
+
+func publicTopupPlans(items []model.TopupPlan) []publicTopupPlan {
+	plans := make([]publicTopupPlan, len(items))
+	for i, item := range items {
+		plans[i].TopupPlan = item
+		// A missing rate makes only this plan unavailable.
+		if credit, err := item.CreditAmountYYC(); err == nil {
+			plans[i].CreditAmount = credit
+		}
+	}
+	return plans
+}
+
 func GetPublicTopupPlans(c *gin.Context) {
 	items, err := model.ListPublicTopupPlansForUser(strings.TrimSpace(c.GetString(ctxkey.Id)))
 	if err != nil {
@@ -183,6 +200,6 @@ func GetPublicTopupPlans(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    items,
+		"data":    publicTopupPlans(items),
 	})
 }

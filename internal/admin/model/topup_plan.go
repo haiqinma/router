@@ -745,16 +745,23 @@ func resolveTopupPlanForUserWithDB(db *gorm.DB, planID string, userID string, en
 			return ResolvedTopupPlan{}, fmt.Errorf("充值额度不可用")
 		}
 	}
-	chargeRate, err := GetBillingCurrencyChargeRate(item.QuotaCurrency)
+	credit, err := item.CreditAmountYYC()
 	if err != nil {
 		return ResolvedTopupPlan{}, err
 	}
-	quotaChargeAmount := int64(math.Round(item.QuotaAmount * chargeRate))
-	if quotaChargeAmount <= 0 {
-		return ResolvedTopupPlan{}, fmt.Errorf("充值额度不能为空")
+	return ResolvedTopupPlan{TopupPlan: item, ChargeAmount: credit}, nil
+}
+
+// CreditAmountYYC converts the plan's face value for both previews and orders.
+// The amount paid for the plan can differ from the value it grants.
+func (item TopupPlan) CreditAmountYYC() (int64, error) {
+	chargeRate, err := GetBillingCurrencyChargeRate(item.QuotaCurrency)
+	if err != nil {
+		return 0, err
 	}
-	return ResolvedTopupPlan{
-		TopupPlan:    item,
-		ChargeAmount: quotaChargeAmount,
-	}, nil
+	credit := int64(math.Round(item.QuotaAmount * chargeRate))
+	if credit <= 0 {
+		return 0, fmt.Errorf("充值额度不能为空")
+	}
+	return credit, nil
 }
