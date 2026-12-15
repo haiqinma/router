@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/shopspring/decimal"
 	"github.com/yeying-community/router/common/config"
 	"github.com/yeying-community/router/common/random"
 	"gorm.io/driver/postgres"
@@ -468,6 +469,30 @@ func TestYYCAssetCutoverBlocksUnsafeBalanceAggregateWithoutPartialChanges(t *tes
 		if row.RemainingAmount != 2_300_000_000_000_000 || row.YYCVersion != YYCLedgerVersionLegacy {
 			t.Fatalf("blocked cutover partially changed lot %d: %+v", i, row)
 		}
+	}
+}
+
+func TestYYCAssetCutoverBlocksFractionalRedemptionSnapshotWithoutPartialChanges(t *testing.T) {
+	db := openYYCCutoverTestDB(t, t.Name())
+	setYYCCutoverSourceBaseline(t, db)
+	redemption := Redemption{
+		Id: "fractional-redemption", Code: "fractional-code", Status: RedemptionCodeStatusEnabled,
+		QuotaAmountSnapshot: decimal.RequireFromString("0.25"), QuotaCurrencySnapshot: BillingCurrencyCodeYYC,
+		YYCVersion: YYCLedgerVersionLegacy,
+	}
+	if err := db.Create(&redemption).Error; err != nil {
+		t.Fatal(err)
+	}
+	err := runVersionedMigrations(db, migrationScopeMain, []versionedMigration{{Version: yycMainCutoverMigration, Description: "test YYC cutover", Up: migrateYYCAssetCutoverMain}})
+	if err == nil || !strings.Contains(err.Error(), "redemption snapshots that are not integer") {
+		t.Fatalf("expected fractional redemption snapshot to block cutover, got %v", err)
+	}
+	var persisted Redemption
+	if err := db.First(&persisted, "id = ?", redemption.Id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if persisted.YYCVersion != YYCLedgerVersionLegacy || !persisted.QuotaAmountSnapshot.Equal(decimal.RequireFromString("0.25")) {
+		t.Fatalf("blocked cutover modified redemption snapshot: %+v", persisted)
 	}
 }
 

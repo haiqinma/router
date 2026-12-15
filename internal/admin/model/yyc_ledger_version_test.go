@@ -6,6 +6,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/shopspring/decimal"
 	"github.com/yeying-community/router/common/random"
 	"gorm.io/driver/postgres"
 	"gorm.io/driver/sqlite"
@@ -296,6 +297,13 @@ func TestBuildYYCLedgerPreflightDetectsHistoricalDisplayAndAggregateRisks(t *tes
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
+	if err := mainDB.Create(&Redemption{
+		Id: "fractional-legacy-redemption", Code: "fractional-code", Status: RedemptionCodeStatusEnabled,
+		QuotaAmountSnapshot: decimal.RequireFromString("0.25"), QuotaCurrencySnapshot: BillingCurrencyCodeYYC,
+		YYCVersion: YYCLedgerVersionLegacy,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := logDB.Create(&Log{
 		Id: "large-historical-log", Type: LogTypeConsume, Quota: legacyRisk,
 		BillingImageToolChargeAmount: legacyRisk, BillingChargeDeltaAmount: -legacyRisk,
@@ -345,6 +353,9 @@ func TestBuildYYCLedgerPreflightDetectsHistoricalDisplayAndAggregateRisks(t *tes
 	}
 	if preflight.Main.DisplayUnsafeAmountRows == 0 || preflight.Log.DisplayUnsafeAmountRows == 0 {
 		t.Fatalf("expected main and log historical amount risks, got %+v", preflight)
+	}
+	if preflight.Main.NonIntegerAmountRows != 1 {
+		t.Fatalf("non-integer redemption rows=%d, want 1", preflight.Main.NonIntegerAmountRows)
 	}
 	if preflight.UnsafeBalanceAggregateUsers != 1 {
 		t.Fatalf("unsafe aggregate users=%d, want 1", preflight.UnsafeBalanceAggregateUsers)

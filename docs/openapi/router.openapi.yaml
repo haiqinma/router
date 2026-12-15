@@ -2812,7 +2812,7 @@ components:
           items: { type: string }
     YYCLedgerDatabaseCheck:
       type: object
-      required: [database, migration_applied, versioned_tables, missing_tables, rows_checked, rows_with_legacy_version, rows_with_unsupported_version, overflow_risk_rows, display_unsafe_amount_rows, inspection_errors]
+      required: [database, migration_applied, versioned_tables, missing_tables, rows_checked, rows_with_legacy_version, rows_with_unsupported_version, overflow_risk_rows, display_unsafe_amount_rows, non_integer_normalized_amount_rows, inspection_errors]
       properties:
         database: { type: string }
         migration_applied: { type: boolean }
@@ -2823,6 +2823,7 @@ components:
         rows_with_unsupported_version: { type: integer, format: int64 }
         overflow_risk_rows: { type: integer, format: int64 }
         display_unsafe_amount_rows: { type: integer, format: int64, description: Number of historical amount rows whose normalized YYC value exceeds the JavaScript safe-integer range. }
+        non_integer_normalized_amount_rows: { type: integer, format: int64, description: Number of YYC redemption snapshots that are fractional after version normalization and cannot be fulfilled by the integer balance ledger. }
         inspection_errors: { type: integer }
     Readiness:
       type: object

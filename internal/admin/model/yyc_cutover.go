@@ -134,6 +134,9 @@ func migrateYYCLedgerCutoverLog(tx *gorm.DB) error {
 	if check.DisplayUnsafeAmountRows > 0 {
 		return fmt.Errorf("YYC log cutover found %d amounts outside the JavaScript safe-integer range", check.DisplayUnsafeAmountRows)
 	}
+	if check.NonIntegerAmountRows > 0 {
+		return fmt.Errorf("YYC log cutover found %d redemption snapshots that are not integer amounts", check.NonIntegerAmountRows)
+	}
 	return setYYCVersionDefaults(tx, logYYCVersionedModels)
 }
 
@@ -286,6 +289,9 @@ func ensureYYCCutoverCapacity(tx *gorm.DB) error {
 	}
 	if amountCheck.DisplayUnsafeAmountRows > 0 {
 		return fmt.Errorf("YYC asset cutover found %d amounts outside the JavaScript safe-integer range", amountCheck.DisplayUnsafeAmountRows)
+	}
+	if amountCheck.NonIntegerAmountRows > 0 {
+		return fmt.Errorf("YYC asset cutover found %d redemption snapshots that are not integer amounts", amountCheck.NonIntegerAmountRows)
 	}
 	if unsafeUsers, err := countYYCUnsafeAvailableBalanceAggregates(tx); err != nil {
 		return fmt.Errorf("check YYC balance aggregates: %w", err)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
 	"math/big"
 	"strconv"
@@ -248,6 +249,7 @@ type YYCLedgerVersionCheck struct {
 	RowsWithUnsupported     int64  `json:"rows_with_unsupported_version"`
 	OverflowRiskRows        int64  `json:"overflow_risk_rows"`
 	DisplayUnsafeAmountRows int64  `json:"display_unsafe_amount_rows"`
+	NonIntegerAmountRows    int64  `json:"non_integer_normalized_amount_rows"`
 	InspectionErrors        int    `json:"inspection_errors"`
 }
 
@@ -333,6 +335,9 @@ func BuildYYCLedgerPreflight(mainDB, logDB *gorm.DB, runtimeUSDScale float64) YY
 	}
 	if result.Main.DisplayUnsafeAmountRows > 0 || result.Log.DisplayUnsafeAmountRows > 0 || result.UnsafeBalanceAggregateUsers > 0 || result.UnsafeTokenAggregateRows > 0 || result.UnsafePackageAggregateUsers > 0 || result.RetryNotificationUnsafeRows > 0 {
 		result.Blockers = append(result.Blockers, "存在超出 JavaScript 安全整数范围的 YYC 金额或余额合计")
+	}
+	if result.Main.NonIntegerAmountRows > 0 || result.Log.NonIntegerAmountRows > 0 {
+		result.Blockers = append(result.Blockers, "兑换码 YYC 快照归一后不是整数，无法按当前余额账本履约")
 	}
 	if result.RetryNotificationOverflowRows > 0 {
 		result.Blockers = append(result.Blockers, "待重试通知载荷中的 YYC 金额换算会溢出")
@@ -440,7 +445,31 @@ func inspectYYCLedgerDatabase(db *gorm.DB, name string, models []any, amountColu
 		"redemptions":                 {Columns: []string{"quota_amount_snapshot"}, CurrencyColumn: "quota_currency_snapshot", MaxLegacyMagnitude: "4611686018427387903"},
 		"redemption_issue_audit_logs": {Columns: []string{"quota_amount_snapshot"}, CurrencyColumn: "quota_currency_snapshot", MaxLegacyMagnitude: "4611686018427387903"},
 	}, &check.InspectionErrors)
+	check.NonIntegerAmountRows += inspectNonIntegerRedemptionYYCSnapshots(db, "redemptions", &check.InspectionErrors)
+	check.NonIntegerAmountRows += inspectNonIntegerRedemptionYYCSnapshots(db, "redemption_issue_audit_logs", &check.InspectionErrors)
 	return check
+}
+
+func inspectNonIntegerRedemptionYYCSnapshots(db *gorm.DB, table string, inspectionErrors *int) int64 {
+	if !db.Migrator().HasTable(table) {
+		return 0
+	}
+	for _, column := range []string{"yyc_version", "quota_currency_snapshot", "quota_amount_snapshot"} {
+		if !db.Migrator().HasColumn(table, column) {
+			*inspectionErrors++
+			return 0
+		}
+	}
+	var count int64
+	query := fmt.Sprintf(`UPPER(quota_currency_snapshot) = ? AND (
+		(yyc_version = %d AND quota_amount_snapshot * 2 <> ROUND(quota_amount_snapshot * 2, 0)) OR
+		(yyc_version = %d AND quota_amount_snapshot <> ROUND(quota_amount_snapshot, 0))
+	)`, YYCLedgerVersionLegacy, YYCLedgerVersionNext)
+	if err := db.Table(table).Where(query, BillingCurrencyCodeYYC).Count(&count).Error; err != nil {
+		*inspectionErrors++
+		return 0
+	}
+	return count
 }
 
 func countYYCAffectedRows(db *gorm.DB, table string, conditions []string, args []any, extraWhere string) (int64, error) {
@@ -695,6 +724,10 @@ func inspectRetryableYYCNotificationPayloads(db *gorm.DB) (overflowRows, unsafeR
 		decoder.UseNumber()
 		if err := decoder.Decode(&data); err != nil {
 			return overflowRows, unsafeRows, fmt.Errorf("decode retryable top-up notification payload: %w", err)
+		}
+		var trailing any
+		if err := decoder.Decode(&trailing); err != io.EOF {
+			return overflowRows, unsafeRows, fmt.Errorf("retryable top-up notification payload contains trailing data")
 		}
 		number, ok := data["quota"].(json.Number)
 		if !ok {
