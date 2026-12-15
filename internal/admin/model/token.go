@@ -152,7 +152,7 @@ func ConsumeTokenRequestCount(tokenId string, requestCount int64) error {
 		return result.Error
 	}
 	if result.RowsAffected == 0 && !token.UnlimitedRequestCount {
-		return errors.New("令牌请求次数不足")
+		return errors.New("API Token 剩余请求次数不足")
 	}
 	return InvalidateTokenCache(token.Key)
 }
@@ -166,14 +166,14 @@ func PreConsumeTokenQuota(tokenId string, quota int64) (err error) {
 		return err
 	}
 	if !token.UnlimitedQuota && token.RemainQuota < quota {
-		return errors.New("令牌额度不足")
+		return errors.New("API Token 剩余消费限额不足")
 	}
 	userQuota, err := GetEffectiveUserBalanceAmount(token.UserId)
 	if err != nil {
 		return err
 	}
 	if userQuota < quota {
-		return errors.New("用户额度不足")
+		return errors.New("账户余额不足")
 	}
 	quotaTooLow := userQuota >= config.QuotaRemindThreshold && userQuota-quota < config.QuotaRemindThreshold
 	noMoreQuota := userQuota-quota <= 0
@@ -183,20 +183,20 @@ func PreConsumeTokenQuota(tokenId string, quota int64) (err error) {
 			if err != nil {
 				logger.SysError("failed to fetch user email: " + err.Error())
 			}
-			prompt := "额度提醒"
+			prompt := "余额提醒"
 			var contentText string
 			if noMoreQuota {
-				contentText = "您的额度已用尽"
+				contentText = "您的账户余额已用尽"
 			} else {
-				contentText = "您的额度即将用尽"
+				contentText = "您的账户余额即将用尽"
 			}
 			if email != "" {
-				topUpLink := fmt.Sprintf("%s/topup", config.ServerAddress)
+				topUpLink := fmt.Sprintf("%s/workspace/service/pricing", config.ServerAddress)
 				content := message.EmailTemplate(
 					prompt,
 					fmt.Sprintf(`
 						<p>您好！</p>
-						<p>%s，当前剩余额度为 <strong>%d</strong>。</p>
+						<p>%s，当前余额为 <strong>%d YYC</strong>。</p>
 						<p>为了不影响您的使用，请及时充值。</p>
 						<p style="text-align: center; margin: 30px 0;">
 							<a href="%s" style="background-color: #007bff; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">立即充值</a>
@@ -241,7 +241,7 @@ func PreConsumeTokenRemainQuota(tokenId string, quota int64) error {
 		return adjustTokenUsedQuotaOnly(tokenId, quota)
 	}
 	if token.RemainQuota < quota {
-		return errors.New("令牌额度不足")
+		return errors.New("API Token 剩余消费限额不足")
 	}
 	return DecreaseTokenQuota(tokenId, quota)
 }

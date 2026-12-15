@@ -2,7 +2,7 @@ import { getChannelProtocolOption } from './helper';
 import React from 'react';
 import { AppAlert, AppTag, AppTooltip } from '../router-ui';
 
-export const YYC_SYMBOL = 'Ɏ';
+export const YYC_DISPLAY_CODE = 'YYC';
 
 export function renderText(text, limit) {
   if (text.length > limit) {
@@ -86,7 +86,7 @@ export function formatCompactNumber(value) {
   const decimals = Math.max(0, 4 - integerDigits);
   const factor = 10 ** decimals;
   const truncated = Math.trunc(display * factor) / factor;
-  let text = truncated.toFixed(decimals).replace(/\.?0+$/, '');
+  const text = decimals ? truncated.toFixed(decimals).replace(/\.?0+$/, '') : String(truncated);
   return `${text}${unit}`;
 }
 
@@ -144,12 +144,12 @@ export const formatQuotaEquivalentAmount = formatChargeEquivalentAmount;
 export function formatCreditAmount(chargeAmount, compact = false) {
   const normalized = Number(chargeAmount || 0);
   if (!Number.isFinite(normalized)) {
-    return `${YYC_SYMBOL} 0`;
+    return `0 ${YYC_DISPLAY_CODE}`;
   }
   const display = compact
     ? formatCompactNumber(normalized)
     : normalized.toLocaleString();
-  return `${YYC_SYMBOL} ${display}`;
+  return `${display} ${YYC_DISPLAY_CODE}`;
 }
 
 export function formatDecimalNumber(value, maximumFractionDigits = 8) {
@@ -175,7 +175,7 @@ export function formatAmountWithUnit(amount, unit, maximumFractionDigits = 8) {
 
 // Single source of truth for a fiat PAYMENT amount (the money a user actually paid
 // for an order/top-up), as opposed to the credited quota/额度 which has its own
-// Ɏ credit-point rendering (formatCreditAmount / formatAmountWithUnit).
+// YYC rendering (formatCreditAmount / formatAmountWithUnit).
 // Canonical style: currency code first, then a 2-decimal amount — e.g. "CNY 12.00".
 // This intentionally matches the majority of existing payment-amount callsites so
 // adopting it is a pure centralization at those sites; the number-first outliers

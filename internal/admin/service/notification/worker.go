@@ -116,7 +116,7 @@ func renderUserNotification(row model.UserNotificationEvent) (string, string, er
 		}
 		subject := "余额不足提醒"
 		topupURL := baseURL + "/workspace/service/pricing"
-		body := fmt.Sprintf("<p>您的可用余额已低于提醒阈值。</p><p>当前余额：%d</p><p>提醒阈值：%d</p><p><a href=\"%s\">前往充值</a></p>", balancePayload.Balance, balancePayload.Threshold, html.EscapeString(topupURL))
+		body := fmt.Sprintf("<p>您的可用余额已低于提醒阈值。</p><p>当前余额为 %d YYC</p><p>提醒阈值为 %d YYC</p><p><a href=\"%s\">前往充值</a></p>", balancePayload.Balance, balancePayload.Threshold, html.EscapeString(topupURL))
 		return subject, body, nil
 	default:
 		return "", "", fmt.Errorf("unsupported user notification type: %s", row.EventType)

@@ -373,7 +373,7 @@ const BusinessRecordsTable = ({
                 row?.credit_amount || 0,
                 displayUnit,
                 currencyIndex,
-                { fractionDigits: 6, includeSymbol: false, chargeMode: 'fixed' },
+                { fractionDigits: 6, includeSymbol: false },
               ),
           },
           {
@@ -675,7 +675,7 @@ const BusinessRecordsTable = ({
               row.credit_amount || 0,
               unit,
               currencyIndex,
-              { fractionDigits: 6, includeSymbol: false, chargeMode: 'fixed' },
+              { fractionDigits: 6, includeSymbol: false },
             );
             return amountText === '-' ? '-' : `${amountText} ${unit}`;
           },

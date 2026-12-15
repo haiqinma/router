@@ -1,4 +1,5 @@
 /* i18n-skip */
+import InfoHint from '../../components/InfoHint';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -20,7 +21,6 @@ import {
   AppTabs,
   AppTag,
   AppTextarea,
-  AppTooltip,
 } from '../../router-ui';
 import { API, showError, showSuccess, timestamp2string } from '../../helpers';
 import PublisherWorkspace from '../PublisherWorkspace';
@@ -64,20 +64,6 @@ const HEALTH_POINT_COLOR = {
   failure: 'var(--router-status-danger, #dc2626)',
   unknown: 'var(--router-border-strong, #cbd5e1)',
 };
-
-function InfoHint({ label, children }) {
-  return (
-    <AppTooltip title={children} trigger={['hover', 'focus', 'click']}>
-      <button
-        type='button'
-        className='personal-routing-help'
-        aria-label={label}
-      >
-        <AppIcon name='info circle' />
-      </button>
-    </AppTooltip>
-  );
-}
 
 function parseModels(value) {
   return Array.from(
@@ -484,7 +470,7 @@ function PersonalRouting() {
         <span className='personal-routing-section-title'>
           个人默认分组
           <InfoHint label='个人默认分组说明'>
-            启用后可在令牌中选择本组。空闲渠道会自动探测，消耗自己的上游额度。
+            启用后可在 API Token 中选择本组。空闲渠道会自动探测，消耗自己的上游额度。
           </InfoHint>
           {typeof groupEnabled === 'boolean' && (
             <AppSwitch aria-label='启用个人默认分组' checked={groupEnabled}
@@ -666,7 +652,7 @@ function PersonalRouting() {
           <span className='personal-routing-section-title'>
             模型路由规则
             <InfoHint label='模型路由规则说明'>
-              适用于沿用来源策略的令牌。按分组顺序路由的令牌直接使用自己的分组配置。
+              仅对沿用来源策略的 API Token 生效。
             </InfoHint>
           </span>
         }
@@ -722,7 +708,7 @@ function PersonalRouting() {
           <span className='personal-routing-section-title'>
             固定模型报价
             <InfoHint label='固定模型报价说明'>
-              在“模型报价”中选中的报价会固定到对应模型，不会自动切换发布者。移除后恢复 Token 和模型规则的来源策略。
+              在“模型报价”中选中的报价会固定到对应模型，不会自动切换发布者。移除后恢复 API Token 和模型规则的来源策略。
             </InfoHint>
           </span>
         }

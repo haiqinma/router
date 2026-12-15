@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import useWorkspaceLeaveGuard from '../../hooks/useWorkspaceLeaveGuard';
+import InfoHint from '../../components/InfoHint';
 import { useTranslation } from 'react-i18next';
 import {
   useLocation,
@@ -21,7 +22,7 @@ import {
   convertBillingInputValueUnit,
   loadPublicDisplayCurrencyCatalog,
   resolveBillingInputStep,
-  resolveDefaultBillingUnit,
+  YYC_DISPLAY_CODE,
   chargeAmountToBillingInputValue,
 } from '../../helpers/billing';
 import {
@@ -82,7 +83,7 @@ const EditToken = ({ admin = false } = {}) => {
   const [billingCurrencyIndex, setBillingCurrencyIndex] = useState(
     buildPublicDisplayCurrencyIndex([])
   );
-  const [quotaDisplayUnit, setQuotaDisplayUnit] = useState('USD');
+  const [quotaDisplayUnit, setQuotaDisplayUnit] = useState(YYC_DISPLAY_CODE);
   const originInputs = {
     name: '',
     remain_quota: isDetailMode ? 0 : 500000,
@@ -393,14 +394,9 @@ const EditToken = ({ admin = false } = {}) => {
     setGroupRouteOrder(savedGroupRouteOrder);
     setPersistedGroupRouteOrder(savedGroupRouteOrder);
     setExpireTimeMode('custom');
-    setQuotaInputValue(
-      chargeAmountToBillingInputValue(
-        normalizedData.remain_quota,
-        quotaDisplayUnit,
-        billingCurrencyIndex
-      )
-    );
-  }, [billingCurrencyIndex, quotaDisplayUnit]);
+    setQuotaDisplayUnit(YYC_DISPLAY_CODE);
+    setQuotaInputValue(String(normalizedData.remain_quota));
+  }, []);
 
   const handleInputChange = (e, { name, value }) => {
     setInputs((inputs) => ({ ...inputs, [name]: value }));
@@ -712,12 +708,7 @@ const EditToken = ({ admin = false } = {}) => {
       if (disposed) {
         return;
       }
-      const nextUnit = resolveDefaultBillingUnit(nextIndex);
       setBillingCurrencyIndex(nextIndex);
-      setQuotaDisplayUnit(nextUnit);
-      setQuotaInputValue(
-        chargeAmountToBillingInputValue(inputs.remain_quota, nextUnit, nextIndex)
-      );
     });
     return () => {
       disposed = true;
@@ -1294,7 +1285,7 @@ const EditToken = ({ admin = false } = {}) => {
                   <AppField
                     className='router-token-quota-field'
                     label={t('token.edit.quota')}
-                    hint={t('token.edit.quota_notice')}
+                    labelHelp={<InfoHint label={t('token.edit.quota')}>{t('token.edit.quota_notice')}</InfoHint>}
                   >
                     <AppCompact className='router-section-input-with-unit' block>
                       <AppInputNumber
@@ -1305,7 +1296,7 @@ const EditToken = ({ admin = false } = {}) => {
                         value={quotaInputValue}
                         min={0}
                         step={resolveBillingInputStep(quotaDisplayUnit, billingCurrencyIndex)}
-                        precision={6}
+                        precision={quotaDisplayUnit === YYC_DISPLAY_CODE ? 0 : 6}
                         fluid
                         disabled={hasUnlimitedLimitAmount}
                       />
@@ -1331,7 +1322,7 @@ const EditToken = ({ admin = false } = {}) => {
                   <AppField
                     className='router-token-quota-field'
                     label={t('token.edit.request_count')}
-                    hint={t('token.edit.request_count_notice')}
+                    labelHelp={<InfoHint label={t('token.edit.request_count')}>{t('token.edit.request_count_notice')}</InfoHint>}
                   >
                     <AppInputNumber
                       className='router-section-input'
@@ -1485,7 +1476,7 @@ const EditToken = ({ admin = false } = {}) => {
                     <AppField
                       className='router-token-quota-field'
                       label={t('token.edit.quota')}
-                      hint={t('token.edit.quota_notice')}
+                      labelHelp={<InfoHint label={t('token.edit.quota')}>{t('token.edit.quota_notice')}</InfoHint>}
                     >
                       <AppCompact className='router-section-input-with-unit' block>
                         <AppInputNumber
@@ -1496,7 +1487,7 @@ const EditToken = ({ admin = false } = {}) => {
                           value={quotaInputValue}
                           min={0}
                           step={resolveBillingInputStep(quotaDisplayUnit, billingCurrencyIndex)}
-                          precision={6}
+                          precision={quotaDisplayUnit === YYC_DISPLAY_CODE ? 0 : 6}
                           fluid
                           disabled={hasUnlimitedLimitAmount || basicReadonly}
                         />
@@ -1524,7 +1515,7 @@ const EditToken = ({ admin = false } = {}) => {
                     <AppField
                       className='router-token-quota-field'
                       label={t('token.edit.request_count')}
-                      hint={t('token.edit.request_count_notice')}
+                      labelHelp={<InfoHint label={t('token.edit.request_count')}>{t('token.edit.request_count_notice')}</InfoHint>}
                     >
                       <AppInputNumber
                         className='router-section-input'

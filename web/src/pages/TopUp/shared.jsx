@@ -4,7 +4,6 @@ import {
   DEFAULT_FIAT_DISPLAY_CODE,
   buildPublicDisplayCurrencyIndex,
   normalizeDisplayCurrencyCode,
-  resolvePreferredDisplayCurrency,
   YYC_DISPLAY_CODE,
 } from '../../helpers/billing';
 import { formatAmountWithUnit } from '../../helpers/render';
@@ -145,22 +144,6 @@ export const getStoredDisplayCurrency = () => {
   );
 };
 
-export const storeDisplayCurrency = (code) => {
-  if (typeof window === 'undefined') {
-    return;
-  }
-  window.localStorage.setItem(
-    TOPUP_DISPLAY_CURRENCY_STORAGE_KEY,
-    normalizeDisplayCurrencyCode(code),
-  );
-};
-
-export const resolveDisplayCurrency = (currencyIndex, current = '') =>
-  resolvePreferredDisplayCurrency(
-    currencyIndex,
-    current || getStoredDisplayCurrency() || DEFAULT_FIAT_DISPLAY_CODE,
-  );
-
 export const getStoredStatusConfig = () => {
   if (typeof window === 'undefined') {
     return {};
@@ -253,142 +236,23 @@ export const formatTopupBusinessType = (type, t) => {
   }
 };
 
-const splitTopupDisplayTextUnit = (displayText) => {
-  const trimmed = String(displayText || '').trim();
-  if (trimmed === '') {
-    return {
-      amount: '-',
-      unit: '',
-    };
-  }
-  // YYC already contains leading symbol, keep as a single text block.
-  if (trimmed.startsWith('Ɏ ')) {
-    return {
-      amount: trimmed,
-      unit: '',
-    };
-  }
-  const separatorIndex = trimmed.lastIndexOf(' ');
-  if (separatorIndex <= 0) {
-    return {
-      amount: trimmed,
-      unit: '',
-    };
-  }
-  const amount = trimmed.slice(0, separatorIndex).trim();
-  const unit = trimmed.slice(separatorIndex + 1).trim().toUpperCase();
-  if (!/^[A-Z]{2,8}$/.test(unit)) {
-    return {
-      amount: trimmed,
-      unit: '',
-    };
-  }
-  return {
-    amount,
-    unit,
-  };
-};
-
-const renderTopupAmountTrigger = (displayText) => {
-  const { amount, unit } = splitTopupDisplayTextUnit(displayText);
-  if (!unit) {
-    return <span>{amount}</span>;
-  }
-  return (
+// Account amounts always show the exact ledger value. A saved fiat
+// preference only affects the optional estimate in the tooltip.
+export const renderTopupCredits = (chargeAmount, currencyIndex) => {
+  if (chargeAmount == null || !Number.isFinite(Number(chargeAmount))) return '-';
+  const value = (
     <span className='router-topup-amount-trigger'>
-      <span>{amount}</span>
-      <span className='router-topup-amount-unit'>{unit}</span>
+      <span>{Number(chargeAmount).toLocaleString()}</span>
+      <span className='router-topup-amount-unit'>{YYC_DISPLAY_CODE}</span>
     </span>
   );
-};
-
-const formatTopupAmountWithFixedFraction = (amount, unit, fractionDigits = 2) => {
-  const normalizedUnit = (unit || '').toString().trim().toUpperCase();
-  const normalizedAmount = Number(amount);
-  if (!Number.isFinite(normalizedAmount)) {
-    return '-';
-  }
-  const display = new Intl.NumberFormat(undefined, {
-    minimumFractionDigits: fractionDigits,
-    maximumFractionDigits: fractionDigits,
-  }).format(normalizedAmount);
-  return normalizedUnit ? `${display} ${normalizedUnit}` : display;
-};
-
-const buildTopupAmountDisplayTexts = ({
-  chargeAmount,
-  displayCurrency,
-  displayCurrencyIndex,
-  displayFractionDigits = 2,
-  exactFractionDigits = 6,
-}) => {
-  const normalizedChargeAmount = Number(chargeAmount ?? 0);
-  if (!Number.isFinite(normalizedChargeAmount)) {
-    return {
-      displayText: '-',
-      exactText: '-',
-    };
-  }
-  const normalizedDisplayCurrency = normalizeDisplayCurrencyCode(displayCurrency);
-  if (normalizedDisplayCurrency === YYC_DISPLAY_CODE) {
-    return {
-      displayText: formatTopupAmountWithFixedFraction(
-        normalizedChargeAmount,
-        YYC_DISPLAY_CODE,
-        displayFractionDigits,
-      ),
-      exactText: formatAmountWithUnit(
-        normalizedChargeAmount,
-        YYC_DISPLAY_CODE,
-        exactFractionDigits,
-      ),
-    };
-  }
-  const convertedAmount = convertChargeAmountToDisplayAmount(
-    normalizedChargeAmount,
-    normalizedDisplayCurrency,
-    displayCurrencyIndex,
-  );
-  if (!Number.isFinite(convertedAmount)) {
-    return {
-      displayText: '-',
-      exactText: '-',
-    };
-  }
-  return {
-    displayText: formatTopupAmountWithFixedFraction(
-      convertedAmount,
-      normalizedDisplayCurrency,
-      displayFractionDigits,
-    ),
-    exactText: formatAmountWithUnit(
-      convertedAmount,
-      normalizedDisplayCurrency,
-      exactFractionDigits,
-    ),
-  };
-};
-
-export const renderTopupIntegerAmountWithExactPopup = ({
-  chargeAmount,
-  displayCurrency,
-  displayCurrencyIndex,
-  displayFractionDigits = 2,
-  exactFractionDigits = 6,
-}) => {
-  const { displayText, exactText } = buildTopupAmountDisplayTexts({
-    chargeAmount,
-    displayCurrency,
-    displayCurrencyIndex,
-    displayFractionDigits,
-    exactFractionDigits,
-  });
-  if (displayText === '-') {
-    return '-';
-  }
+  const unit = getStoredDisplayCurrency() || DEFAULT_FIAT_DISPLAY_CODE;
+  if (unit === YYC_DISPLAY_CODE) return value;
+  const estimate = convertChargeAmountToDisplayAmount(chargeAmount, unit, currencyIndex);
+  if (!Number.isFinite(estimate)) return value;
   return (
-    <AppTooltip title={exactText}>
-      {renderTopupAmountTrigger(displayText)}
+    <AppTooltip title={`≈ ${formatAmountWithUnit(estimate, unit, 6)}`}>
+      {value}
     </AppTooltip>
   );
 };
@@ -498,5 +362,3 @@ export const SupportedModelsSummary = ({
 };
 
 export const useTopUpWorkspace = () => useContext(TopUpWorkspaceContext);
-
-export { YYC_DISPLAY_CODE };

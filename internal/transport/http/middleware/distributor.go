@@ -810,7 +810,7 @@ func Distribute() func(c *gin.Context) {
 		}
 		if !model.IsPersonalChannelCandidateID(channel.Id) && tokenMonetaryQuotaExhausted(c) {
 			c.Set(ctxkey.RelayErrorCode, "token_quota_exhausted")
-			abortWithMessage(c, http.StatusForbidden, "该令牌额度已用尽")
+			abortWithMessage(c, http.StatusForbidden, errTokenQuotaExhausted.Error())
 			return
 		}
 		logger.Debugf(ctx, "user id %s, user group: %s, request model: %s, using channel #%s", userId, userGroup, requestModel, channel.Id)
@@ -819,7 +819,7 @@ func Distribute() func(c *gin.Context) {
 	}
 }
 
-var errTokenQuotaExhausted = errors.New("该令牌额度已用尽")
+var errTokenQuotaExhausted = errors.New("API Token 消费限额已用尽")
 
 // TokenAuth stores this snapshot before distribution. Enforce the monetary
 // limit only after a community channel has been selected, because private

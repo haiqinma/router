@@ -1,24 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { API, showError, showSuccess } from '../../helpers';
-import { formatAmountWithUnit, renderChargeAmount } from '../../helpers/render';
-import {
-  convertChargeAmountToDisplayAmount,
-  loadPublicDisplayCurrencyCatalog,
-} from '../../helpers/billing';
+import { loadPublicDisplayCurrencyCatalog } from '../../helpers/billing';
 import {
   TopUpWorkspaceContext,
   buildInitialDisplayCurrencyIndex,
   isNativePaymentURL,
   normalizeTopUpResult,
-  resolveDisplayCurrency,
-  storeDisplayCurrency,
-  YYC_DISPLAY_CODE,
+  renderTopupCredits,
 } from './shared.jsx';
 
 const TopUpWorkspaceProvider = ({ children }) => {
   const { t } = useTranslation();
-  const initialCurrencyIndex = buildInitialDisplayCurrencyIndex();
   const [userBalanceAmount, setUserBalanceAmount] = useState(0);
   const [topupBalanceAmount, setTopupBalanceAmount] = useState(0);
   const [redeemBalanceAmount, setRedeemBalanceAmount] = useState(0);
@@ -26,54 +19,18 @@ const TopUpWorkspaceProvider = ({ children }) => {
   const [balanceLots, setBalanceLots] = useState([]);
   const [loadingBalanceLots, setLoadingBalanceLots] = useState(false);
   const [topupPlans, setTopupPlans] = useState([]);
-  const [displayCurrencyIndex, setDisplayCurrencyIndex] = useState(
-    initialCurrencyIndex,
-  );
-  const [displayCurrency, setDisplayCurrency] = useState(
-    resolveDisplayCurrency(initialCurrencyIndex),
-  );
-  const [loadingDisplayCurrencies, setLoadingDisplayCurrencies] =
-    useState(false);
-
+  const [displayCurrencyIndex, setDisplayCurrencyIndex] = useState(buildInitialDisplayCurrencyIndex);
   const renderDisplayAmount = useCallback(
-    (chargeAmount) => {
-      const normalizedAmount = Number(chargeAmount || 0);
-      if (!Number.isFinite(normalizedAmount)) {
-        return renderChargeAmount(0, t);
-      }
-      if (displayCurrency === YYC_DISPLAY_CODE) {
-        return renderChargeAmount(normalizedAmount, t);
-      }
-      const displayAmount = convertChargeAmountToDisplayAmount(
-        normalizedAmount,
-        displayCurrency,
-        displayCurrencyIndex,
-      );
-      if (!Number.isFinite(displayAmount)) {
-        return renderChargeAmount(normalizedAmount, t);
-      }
-      return formatAmountWithUnit(displayAmount, displayCurrency, 6);
-    },
-    [displayCurrency, displayCurrencyIndex, t],
+    (amount) => renderTopupCredits(amount, displayCurrencyIndex),
+    [displayCurrencyIndex],
   );
 
-  const loadDisplayCurrencies = useCallback(async () => {
-    setLoadingDisplayCurrencies(true);
-    try {
-      const { currencyIndex: nextIndex, defaultCurrency } =
-        await loadPublicDisplayCurrencyCatalog();
-      setDisplayCurrencyIndex(nextIndex);
-      setDisplayCurrency((previous) => {
-        const next = resolveDisplayCurrency(
-          nextIndex,
-          previous || defaultCurrency,
-        );
-        storeDisplayCurrency(next);
-        return next;
-      });
-    } finally {
-      setLoadingDisplayCurrencies(false);
-    }
+  useEffect(() => {
+    let active = true;
+    loadPublicDisplayCurrencyCatalog().then(({ currencyIndex }) => {
+      if (active) setDisplayCurrencyIndex(currencyIndex);
+    });
+    return () => { active = false; };
   }, []);
 
   const loadBalanceSummary = useCallback(
@@ -161,9 +118,8 @@ const TopUpWorkspaceProvider = ({ children }) => {
   useEffect(() => {
     loadBalanceSummary().then();
     loadTopupPlans().then();
-    loadDisplayCurrencies().then();
     loadBalanceLots({ silent: true }).then();
-  }, [loadBalanceLots, loadBalanceSummary, loadDisplayCurrencies, loadTopupPlans]);
+  }, [loadBalanceLots, loadBalanceSummary, loadTopupPlans]);
 
   const createTopupOrder = useCallback(
     async (payload) => {
@@ -332,9 +288,6 @@ const TopUpWorkspaceProvider = ({ children }) => {
       balanceLots,
       loadingBalanceLots,
       topupPlans,
-      displayCurrency,
-      displayCurrencyIndex,
-      loadingDisplayCurrencies,
       renderDisplayAmount,
       loadBalanceSummary,
       loadBalanceLots,
@@ -345,12 +298,9 @@ const TopUpWorkspaceProvider = ({ children }) => {
     [
       createTopupOrder,
       balanceLots,
-      displayCurrency,
-      displayCurrencyIndex,
       loadBalanceLots,
       loadBalanceSummary,
       loadingBalanceLots,
-      loadingDisplayCurrencies,
       previewPackagePurchase,
       redeemBalanceAmount,
       giftBalanceAmount,

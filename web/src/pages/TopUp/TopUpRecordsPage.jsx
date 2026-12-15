@@ -250,11 +250,7 @@ const TopUpRecordsPage = ({ embedded = false }) => {
         key: 'amount',
         width: TOPUP_RECORD_COLUMN_WIDTHS.amount,
         render: (_, order) =>
-          order.amount > 0
-            ? formatPaymentAmount(order.amount, order.currency)
-            : order.quota > 0
-              ? renderDisplayAmount(order.quota)
-              : '-',
+          order.amount == null ? '-' : formatPaymentAmount(order.amount, order.currency),
       },
       {
         title: t('topup.external_topup_orders.columns.name'),
@@ -369,8 +365,12 @@ const TopUpRecordsPage = ({ embedded = false }) => {
           label: t('topup.external_topup_orders.columns.amount'),
         },
         {
+          key: 'currency',
+          label: t('topup.external_topup_orders.columns.currency'),
+        },
+        {
           key: 'quota',
-          label: t('topup.external_topup_orders.columns.quota'),
+          label: t('topup.external_topup_orders.fields.order_credits') + ' (YYC)',
         },
         {
           key: 'package_name',

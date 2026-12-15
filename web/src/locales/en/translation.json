@@ -22,8 +22,8 @@
     "providers": "Providers",
     "group": "Group",
     "entitlement": "Entitlements",
-    "token": "Token",
-    "token_admin": "All tokens",
+    "token": "API Tokens",
+    "token_admin": "All API Tokens",
     "account": "Account",
     "redemption": "Redemption",
     "topup": "Top Up",
@@ -64,7 +64,7 @@
     "stay_here": "Stay here",
     "discard_switch": "Discard and switch",
     "my_logs": "My request logs",
-    "my_tokens": "My tokens",
+    "my_tokens": "My API Tokens",
     "workspace": "Workspace",
     "messages": {
       "title": "Messages",
@@ -124,7 +124,7 @@
     "title": "Top Up Center",
     "display_currency": "Display",
     "mine": {
-      "balance": "Balance",
+      "balance": "Credits",
       "billing": "Billing",
       "package": "Package",
       "spend": "Spending",
@@ -141,9 +141,9 @@
       "total": "Total Quota",
       "used": "Used Quota",
       "remaining": "Remaining Quota",
-      "token_count": "Tokens",
+      "token_count": "API Tokens",
       "recent_requests": "Requests (30d)",
-      "hint": "Amount quota combines today's package quota and balance. Reserved package quota is included in used quota.",
+      "hint": "Remaining quota includes credits and today’s remaining package allowance. Used quota includes package reservations.",
       "count_title": "Request Quota",
       "count_total": "Total",
       "count_used": "Used",
@@ -152,13 +152,13 @@
       "package_card": "Package Quota",
       "package_total": "Today's Package",
       "package_used": "Used",
-      "balance_card": "Balance",
+      "balance_card": "Credits",
       "balance_used_today": "Used Today",
       "balance_gift": "Gift Included",
       "history": "History",
       "view_detail": "View Details",
       "package_detail": "Package Details",
-      "balance_detail": "Balance Details",
+      "balance_detail": "Credit details",
       "load_failed": "Failed to load quota overview"
     },
     "model_usage": {
@@ -212,7 +212,7 @@
       "back_to_pricing": "Back to Purchase"
     },
     "nav": {
-      "balance": "Balance Top-up",
+      "balance": "Add credits",
       "package": "Package Subscription",
       "redeem": "Redeem Code",
       "records": "Top-up Records"
@@ -241,16 +241,16 @@
       }
     },
     "business_type": {
-      "balance_topup": "Balance Top-up",
+      "balance_topup": "Credit purchase",
       "package_purchase": "Package Subscription"
     },
     "external_topup": {
-      "title": "Quota Top-up",
-      "current_balance": "Current Balance",
-      "total_balance": "Gift Balance",
-      "topup_balance": "Top-up Balance",
-      "redeem_balance": "Redeem Balance",
-      "gift_balance": "Gift Balance",
+      "title": "Add credits",
+      "current_balance": "Credits",
+      "total_balance": "Credits",
+      "topup_balance": "Purchased credits",
+      "redeem_balance": "Redeemed credits",
+      "gift_balance": "Gift credits",
       "button": "Top Up Now",
       "package_button": "Package Subscription",
       "creating": "Creating order...",
@@ -303,7 +303,8 @@
         "return_confirming": "Confirming payment...",
         "native_qr_title": "Pay with WeChat",
         "native_qr_hint": "Scan this QR code with WeChat to complete payment. The order status will sync automatically.",
-        "return_success": "Payment successful, balance credited.",
+        "credited": "Credits added · {{amount}}",
+        "return_success": "Payment successful",
         "return_pending": "Payment not complete yet, will auto-confirm shortly.",
         "return_failed": "Payment not successful. Please retry or contact admin.",
         "return_failed_hint": "Open the order details to reorder with the same parameters.",
@@ -311,15 +312,16 @@
         "return_view_detail": "View order detail",
         "return_back_pricing": "Back to subscriptions",
         "next_steps_title": "Next steps",
-        "next_steps_hint": "Balance credited. Create an API token and make your first call.",
-        "next_create_token": "Create API token",
+        "next_steps_hint": "Use an API Token in your client to make a request.",
+        "next_create_token": "Create API Token",
         "next_view_guide": "View setup guide",
         "next_view_quota": "View my quota"
       },
       "no_link": "Admin has not set up the top-up link!",
       "plan_hint": "Choose a preset top-up plan to place the order.",
       "pay_label": "Pay {{amount}}",
-      "credited_label": "Credited Amount",
+      "unavailable": "Unavailable",
+      "credited_label": "Estimated credits",
       "validity_label": "Validity"
     },
     "manage": {
@@ -383,11 +385,11 @@
       "page_title": "Purchase",
       "subtitle": "Purchase or adjust a package, or top up balance for on-demand usage.",
       "balance_vs_package_title": "Balance vs packages",
-      "balance_vs_package_body": "Balance is pay-as-you-go: only charged for what you actually use, ideal for elastic or trial usage. Packages are flat-rate plans for a fixed window: predictable cost and clearer boundaries. The two stack — once a package's quota is used up, balance covers any remaining calls automatically.",
+      "balance_vs_package_body": "Credits pay for usage. Packages provide a periodic allowance or request count. Your plan determines whether credits cover further usage.",
       "package_mode_title": "Package Plans",
       "package_hint": "Best for stable usage. You get a daily allowance plus emergency capacity with clearer cost boundaries. Image models count by generated image count, for example n=4 uses 4 package units.",
       "balance_mode_title": "Balance Usage",
-      "balance_hint": "Best for quick trials or elastic usage. Top up first, then pay as you go.",
+      "balance_hint": "Pay for usage with your credits.",
       "selected": "Selected",
       "select": "Select",
       "supported_models": "Models",
@@ -429,7 +431,8 @@
         "status": "Status",
         "amount": "Amount",
         "detail": "Detail",
-        "name": "Name",
+        "name": "Credits / plan",
+        "currency": "Currency",
         "quota": "Quota",
         "package_name": "Package Name",
         "action": "Action",
@@ -445,8 +448,8 @@
       "fields": {
         "title": "Order Title",
         "paid_amount": "Amount Paid",
-        "credited_quota": "Credited Quota",
-        "amount_quota_note": "The credited quota is converted from the amount paid at the order-time exchange rate; its currency may differ from the payment currency.",
+        "credited_quota": "Credits added",
+        "order_credits": "Order credits",
         "provider_order_id": "Provider Order ID",
         "status_message": "Status Message",
         "updated_at": "Updated At"
@@ -484,8 +487,8 @@
       "close": "Close",
       "fields": {
         "redeemed_amount": "Credited Amount",
-        "before_balance": "Balance Before",
-        "after_balance": "Balance After",
+        "before_balance": "Credits before",
+        "after_balance": "Credits after",
         "redemption_name": "Redemption Name",
         "redemption_id": "Redemption Record",
         "group": "Group",
@@ -1979,23 +1982,23 @@
     }
   },
   "token": {
-    "title": "Token Management",
+    "title": "API Tokens",
     "admin": {
-      "title": "All tokens"
+      "title": "All API Tokens"
     },
     "batch": {
       "enter_selection": "Batch Actions",
       "cancel_selection": "Cancel Selection",
-      "select_required": "Select at least one token first.",
+      "select_required": "Select at least one API Token.",
       "enable_selected": "Enable Selected ({{count}})",
       "disable_selected": "Disable Selected ({{count}})",
       "delete_selected": "Delete Selected ({{count}})",
-      "confirm_enable": "Enable the {{count}} selected tokens?",
-      "confirm_disable": "Disable the {{count}} selected tokens?",
-      "confirm_delete": "Delete the {{count}} selected tokens? This action cannot be undone.",
+      "confirm_enable": "Enable {{count}} selected API Tokens?",
+      "confirm_disable": "Disable {{count}} selected API Tokens?",
+      "confirm_delete": "Permanently delete {{count}} selected API Tokens?",
       "done": "Batch actions finished: {{success}} succeeded, {{failed}} failed."
     },
-    "search": "Search tokens by name ...",
+    "search": "Search API Tokens by name",
     "filter": {
       "status_all": "All Status"
     },
@@ -2003,13 +2006,13 @@
       "name": "Name",
       "owner": "Owner",
       "status": "Status",
-      "token": "Token",
-      "used_amount": "Used",
-      "remain_amount": "Remaining",
+      "token": "API Token",
+      "used_amount": "Spent",
+      "remain_amount": "Limit left",
       "used_request_count": "Used Requests",
       "remain_request_count": "Remaining Requests",
-      "used_quota": "Used YYC",
-      "remain_quota": "Remaining YYC",
+      "used_quota": "YYC spent",
+      "remain_quota": "Limit left (YYC)",
       "created_time": "Created Time",
       "updated_time": "Updated Time",
       "expired_time": "Expiry Time",
@@ -2022,35 +2025,35 @@
       "status_expired": "Expired",
       "status_depleted": "Depleted",
       "status_unknown": "Unknown Status",
-      "empty_cta": "No tokens yet — create one to start calling models"
+      "empty_cta": "No API Tokens yet"
     },
     "buttons": {
       "copy": "Copy",
       "chat": "Chat",
       "delete": "Delete",
-      "confirm_delete": "Delete Token",
+      "confirm_delete": "Delete API Token",
       "enable": "Enable",
       "disable": "Disable",
       "edit": "Edit",
-      "add": "Add Token",
+      "add": "Add API Token",
       "refresh": "Refresh"
     },
     "detail": {
-      "title": "Token Detail",
+      "title": "API Token details",
       "sections": {
         "models": "Model Scope",
         "groups": "Group Order",
         "usage": "Usage",
         "limits": "Limits"
       },
-      "usage_key_note": "Replace $ROUTER_API_KEY in the example with your token (the full token is shown only once at creation — recreate the token if lost).",
+      "usage_key_note": "Replace $ROUTER_API_KEY with the API Token you saved when you created it.",
       "buttons": {
         "back": "Back"
       }
     },
     "edit": {
-      "title_edit": "Update Token Information",
-      "title_create": "Add Token",
+      "title_edit": "Edit API Token",
+      "title_create": "Add API Token",
       "name": "Name",
       "name_placeholder": "Please enter name",
       "models": "Model Scope",
@@ -2069,15 +2072,15 @@
       "models_placeholder": "Please select allowed models, leave empty for no restrictions",
       "models_mode_unrestricted": "Follow account models",
       "models_mode_manual": "Manually restrict models",
-      "models_unrestricted_notice": "New account-available models will automatically become available to this token.",
-      "models_manual_notice": "This token can only use selected models. The header checkbox only affects the current filtered results.",
+      "models_unrestricted_notice": "Includes models added to your account later.",
+      "models_manual_notice": "Only selected models are allowed. Select all applies to the current filter.",
       "models_no_available_notice": "No models are available. Select a personal group with an available channel or obtain platform access.",
       "models_selected_summary": "{{selected}} / {{total}} selected",
       "models_select_all": "Select All",
       "models_table_name": "Model",
       "models_table_sources": "Sources",
       "model_source_package": "Package",
-      "model_source_balance": "Account Balance",
+      "model_source_balance": "Credits",
       "model_source_personal_provider": "Personal Provider",
       "models_table_empty": "No available models",
       "models_search_placeholder": "Search models",
@@ -2093,11 +2096,11 @@
       "expire_time_options": {
         "custom": "Custom Time"
       },
-      "quota_notice": "Note: the token's remaining amount only limits this token's own balance. Actual requests are still constrained by the account's remaining amount.",
-      "quota": "Remaining Amount",
-      "quota_placeholder": "Please enter remaining amount",
+      "quota_notice": "Limits further spending through this API Token. Editing the limit leaves your credits unchanged. Plan and credit limits still apply.",
+      "quota": "Remaining spending limit",
+      "quota_placeholder": "Enter remaining limit",
       "request_count": "Remaining Requests",
-      "request_count_notice": "Only limits this token's own request count. Account packages, balance, and model scope still apply when request count is unlimited.",
+      "request_count_notice": "Limits requests through this API Token. Account and model restrictions still apply.",
       "request_count_placeholder": "Please enter remaining requests",
       "buttons": {
         "never_expire": "Never Expire",
@@ -2105,28 +2108,28 @@
         "expire_1_day": "Expire in 1 Day",
         "expire_1_hour": "Expire in 1 Hour",
         "expire_1_minute": "Expire in 1 Minute",
-        "unlimited_quota": "Set No Limit",
+        "unlimited_quota": "No spending limit",
         "unlimited_request_count": "Unlimited Requests",
         "cancel_unlimited": "Cancel No Limit",
         "submit": "Confirm",
         "cancel": "Cancel"
       },
       "messages": {
-        "update_success": "Token updated successfully!",
-        "create_success": "Token created successfully, please copy and save the full token now!",
-        "load_failed": "Failed to load token.",
-        "not_found": "Token does not exist or you do not have access.",
-        "name_required": "Please enter a token name.",
-        "id_required": "Token id is empty. Please refresh the page and try again.",
+        "update_success": "API Token updated",
+        "create_success": "API Token created. Copy and save it now.",
+        "load_failed": "Could not load API Token",
+        "not_found": "API Token unavailable",
+        "name_required": "Enter an API Token name.",
+        "id_required": "Missing API Token ID. Refresh and try again.",
         "expire_time_invalid": "Invalid expiry time format!",
-        "quota_invalid": "Invalid remaining amount.",
+        "quota_invalid": "Enter a valid spending limit.",
         "request_count_invalid": "Remaining requests must be greater than 0.",
         "models_unavailable": "No models are available. Select a personal group with an available channel or obtain platform access.",
         "models_required": "Please select at least one model."
       }
     },
     "copy_options": {
-      "raw": "Copy Raw Token",
+      "raw": "Copy API Token",
       "ama": "Copy AMA Link",
       "opencat": "Copy OpenCat Link",
       "next": "Copy Chat Link",
@@ -2135,14 +2138,14 @@
     "messages": {
       "copy_success": "Copied to clipboard!",
       "copy_failed": "Unable to copy to clipboard, please copy manually.",
-      "chat_open_failed": "Unable to open Chat. Check the Chat page link or token value.",
+      "chat_open_failed": "Check the Chat URL and API Token.",
       "operation_success": "Operation completed successfully!"
     },
     "created": {
-      "title": "Token created",
-      "hint": "The full token is shown only once, right after creation. Copy it now and store it in your client or a secrets manager. You will not be able to view the full token again after leaving this page.",
+      "title": "API Token created",
+      "hint": "Copy and save your API Token now. You can only see the full value once.",
       "usage_title": "How to call",
-      "usage_desc": "This service is OpenAI-compatible. Put the base URL and token below into any OpenAI-compatible client to start calling.",
+      "usage_desc": "Enter the base URL and API Token in your client.",
       "base_url_label": "Base URL",
       "example_label": "cURL example",
       "example_note": "Replace the model name in the example with any model from the Models page.",
@@ -2374,7 +2377,7 @@
       "type": "Type",
       "model": "Model",
       "username": "Username",
-      "token_name": "Token Name",
+      "token_name": "API Token name",
       "token_name_placeholder": "Optional",
       "model_name": "Model Name",
       "model_name_placeholder": "Optional",
@@ -2385,9 +2388,9 @@
       "channel_id_placeholder": "Optional",
       "group_id_placeholder": "Optional",
       "username_placeholder": "Optional",
-      "prompt_tokens": "Prompt Tokens",
-      "completion_tokens": "Completion Tokens",
-      "cache_tokens": "Cache R/W",
+      "prompt_tokens": "Input usage",
+      "completion_tokens": "Output usage",
+      "cache_tokens": "Cache read/write",
       "quota": "Amount",
       "billing_source": "Billing Source",
       "personal_provider": "Personal provider",
@@ -2543,16 +2546,16 @@
         "model": "Model",
         "channel_model": "Channel Model",
         "username": "Username",
-        "token_name": "Token Name",
+        "token_name": "API Token name",
         "trace_id": "Trace ID",
-        "prompt_tokens": "Prompt Tokens",
-        "completion_tokens": "Completion Tokens",
+        "prompt_tokens": "Input usage",
+        "completion_tokens": "Output usage",
         "quota": "Final Charge",
         "billing_source": "Billing Source",
         "billing_source_name": "Charged Object",
         "billing_source_detail": "Charge Detail",
-        "user_daily_quota": "User Base Amount",
-        "user_emergency_quota": "Package Emergency Amount",
+        "user_daily_quota": "Daily allowance used",
+        "user_emergency_quota": "Emergency allowance used",
         "billing_price_unit": "Price Unit",
         "billing_currency": "Billing Currency",
         "billing_pricing_source": "Pricing Source",
@@ -2718,7 +2721,7 @@
     "actions": {
       "view_pricing": "Buy a package / Add balance",
       "view_guide": "Usage guide",
-      "create_token": "Create token",
+      "create_token": "Create API Token",
       "open_chat": "Open Chat"
     },
     "checklist": {
@@ -2729,13 +2732,13 @@
       "restore": "Show the checklist again",
       "items": {
         "token": {
-          "title": "Create a token",
-          "description": "Create a token to connect Router for API calls or client usage.",
+          "title": "Create API Token",
+          "description": "Connect a client to Router.",
           "cta": "Create"
         },
         "quota": {
           "title": "Get quota",
-          "description": "Buy a package or top up balance so calls have quota to use.",
+          "description": "Buy a package or add credits.",
           "cta": "Get quota"
         },
         "first_call": {
@@ -2756,8 +2759,8 @@
         "description": "Packages fit stable usage, while balance fits trial-first usage. Package purchases and balance top-ups happen on the Subscriptions page."
       },
       "token": {
-        "title": "Create a token next",
-        "description": "Once quota is ready, create a token and connect Router to your app, scripts, or client."
+        "title": "Create API Token",
+        "description": "Use an API Token in your app, script or client."
       },
       "call": {
         "title": "Send the first request",
@@ -2784,8 +2787,8 @@
       "title": "User Detail",
       "user_id": "User ID",
       "package_mode_title": "Package",
-      "balance_mode_title": "Balance",
-      "tokens_title": "Tokens",
+      "balance_mode_title": "Credits",
+      "tokens_title": "API Tokens",
       "view_logs": "View usage logs",
       "remaining_amount": "Remaining",
       "used_amount": "Used",
@@ -2959,7 +2962,7 @@
       "wallet_address": "Wallet Address",
       "group": "Group",
       "package": "Package",
-      "balance": "Balance",
+      "balance": "Credits",
       "quota": "YYC",
       "role_text": "Role",
       "status_text": "Status",
@@ -3036,7 +3039,7 @@
         "title": "Workspace Status",
         "status": {
           "acquire_quota": "No quota configured",
-          "create_token": "Token can be created",
+          "create_token": "Ready to create an API Token",
           "first_call": "Ready to send requests",
           "active": "In use"
         },
@@ -3045,10 +3048,10 @@
             "title": "There is no available quota yet"
           },
           "create_token": {
-            "title": "Quota is ready. Create a token"
+            "title": "Create an API Token to get started"
           },
           "first_call": {
-            "title": "Token is ready. Send a request"
+            "title": "Your API Token is ready to use"
           },
           "active": {
             "title": "Workspace is running normally"
@@ -3056,8 +3059,8 @@
         },
         "actions": {
           "view_pricing": "View subscriptions",
-          "create_token": "Create token",
-          "view_tokens": "View tokens",
+          "create_token": "Create API Token",
+          "view_tokens": "View API Tokens",
           "view_guide": "Usage guide",
           "view_logs": "View logs",
           "copy_example": "Copy example request"
@@ -3072,7 +3075,7 @@
             "title": "Quota"
           },
           "token": {
-            "title": "Token"
+            "title": "API Tokens"
           },
           "request": {
             "title": "Request"
@@ -3100,7 +3103,7 @@
         "period_cost": "{{period}} Cost (USD)",
         "period_avg_cost": "Average Daily Cost (USD)",
         "period_requests": "Period Requests",
-        "period_tokens": "Period Tokens",
+        "period_tokens": "Tokens this period",
         "yesterday_revenue": "Yesterday Revenue (USD)",
         "period_revenue": "{{period}} Revenue (USD)",
         "drill_hint": "Drill down for trends and details",
@@ -3125,8 +3128,9 @@
           "year": "Year"
         },
         "unit": {
+          "yyc": "YYC",
           "usd": "USD",
-          "token": "Token"
+          "token": "Model tokens"
         },
         "empty": "No data",
         "empty_cta_action": "Start a call",
@@ -3153,7 +3157,7 @@
       },
       "metrics": {
         "requests": "Requests",
-        "tokens": "Tokens",
+        "tokens": "Token usage",
         "cost": "Cost"
       },
       "sort": {
@@ -3162,7 +3166,7 @@
       },
       "labels": {
         "usd": "USD",
-        "token": "Token",
+        "token": "Model tokens",
         "ten_thousand": "10k"
       },
       "analysis": {
@@ -5014,7 +5018,7 @@
   },
   "entitlement": {
     "metrics": {
-      "yyc": "YYC credits"
+      "yyc": "YYC allowance"
     },
     "placeholder": {
       "search": "Search by name, description, or group"
@@ -5106,7 +5110,7 @@
     "notification": {
       "email_low_balance": "Email me when balance is low",
       "email_low_balance_hint": "When off, low-balance reminder emails are suppressed, but the in-app banner will still appear.",
-      "low_balance_threshold": "Low balance threshold",
+      "low_balance_threshold": "Low credit threshold (YYC)",
       "low_balance_threshold_hint": "A reminder fires when your available balance drops below this value. Leave empty to use the system default.",
       "default_threshold_label": "System default: {amount}",
       "save": "Save notification preferences",
@@ -5142,7 +5146,7 @@
     }
   },
   "low_balance_banner": {
-    "message": "Your current balance {balance} is below the reminder threshold {threshold}. Please top up soon.",
+    "message": "Your credits ({{balance}}) are below the alert threshold ({{threshold}}).",
     "action": "Top up",
     "dismiss": "Dismiss"
   },

@@ -1,20 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import { formatCreditAmount } from '../helpers/render';
 import { API } from '../helpers';
 import { AppAlert, AppButton } from '../router-ui';
 
 const DISMISSED_STORAGE_KEY = 'low_balance_banner_dismissed';
-
-const formatAmount = (value) => {
-  const normalized = Number(value);
-  if (!Number.isFinite(normalized)) {
-    return '0';
-  }
-  return new Intl.NumberFormat(undefined, {
-    maximumFractionDigits: 4,
-  }).format(normalized);
-};
 
 const LowBalanceBanner = () => {
   const { t } = useTranslation();
@@ -96,8 +87,8 @@ const LowBalanceBanner = () => {
         type='warning'
         showIcon
         message={t('low_balance_banner.message', {
-          balance: formatAmount(balance),
-          threshold: formatAmount(threshold),
+          balance: formatCreditAmount(balance),
+          threshold: formatCreditAmount(threshold),
         })}
         className='router-low-balance-banner-alert'
       />

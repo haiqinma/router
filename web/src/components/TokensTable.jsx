@@ -25,7 +25,7 @@ import {
   buildPublicDisplayCurrencyIndex,
   formatDisplayAmountFromChargeAmount,
   loadPublicDisplayCurrencyCatalog,
-  resolvePreferredDisplayCurrency,
+  YYC_DISPLAY_CODE,
 } from '../helpers/billing';
 import {
   AppButton,
@@ -216,9 +216,7 @@ const TokensTable = ({ admin = false, embedded = false, userId = '' } = {}) => {
   const [currencyIndex, setCurrencyIndex] = useState(() =>
     buildPublicDisplayCurrencyIndex([]),
   );
-  const [displayUnit, setDisplayUnit] = useState(() =>
-    resolvePreferredDisplayCurrency(buildPublicDisplayCurrencyIndex([]), 'USD'),
-  );
+  const [displayUnit, setDisplayUnit] = useState(YYC_DISPLAY_CODE);
   const [statusMutatingTokenId, setStatusMutatingTokenId] = useState('');
   const batchActions = useBatchRowActions();
   const {
@@ -454,17 +452,11 @@ const TokensTable = ({ admin = false, embedded = false, userId = '' } = {}) => {
   useEffect(() => {
     let disposed = false;
     loadPublicDisplayCurrencyCatalog().then(
-      ({ currencyIndex: nextIndex, defaultCurrency }) => {
+      ({ currencyIndex: nextIndex }) => {
         if (disposed) {
           return;
         }
         setCurrencyIndex(nextIndex);
-        setDisplayUnit((current) =>
-          resolvePreferredDisplayCurrency(
-            nextIndex,
-            current || defaultCurrency || 'USD',
-          ),
-        );
       },
     );
     return () => {

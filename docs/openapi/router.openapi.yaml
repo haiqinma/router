@@ -138,6 +138,7 @@ paths:
     get:
       tags: [Public User]
       summary: List public top-up plans
+      description: The payment uses amount and amount_currency. Optional credit_amount is the estimated YYC credit for the plan face value. Omitted when the plan cannot be priced.
       security: []
       responses:
         "200": { $ref: "#/components/responses/APIResponse" }
@@ -363,6 +364,7 @@ paths:
     get:
       tags: [Public User]
       summary: Get current user quota overview
+      description: balance.current_amount is the account balance in YYC. remaining_amount also includes the remaining daily package allowance.
       responses:
         "200": { $ref: "#/components/responses/APIResponse" }
   /api/v1/public/user/quota/cards:
@@ -485,6 +487,13 @@ paths:
       summary: List purchasable packages for current user
       responses:
         "200": { $ref: "#/components/responses/APIResponse" }
+  /api/v1/public/user/topup/plans:
+    get:
+      tags: [Public User]
+      summary: List top-up plans available to the current user
+      description: credit_amount is the estimated quantity of YYC to credit, calculated from quota_amount and quota_currency. An unavailable estimate is omitted. The order records the final quantity in quota.
+      responses:
+        "200": { $ref: "#/components/responses/APIResponse" }
   /api/v1/public/user/topup/orders:
     get:
       tags: [Public User]
@@ -538,6 +547,7 @@ paths:
     get:
       tags: [Public User]
       summary: Get current user balance summary
+      description: total_balance_amount is the account balance (Credits) in YYC from valid top-up, redemption and gift lots. Package allowances are separate.
       responses:
         "200": { $ref: "#/components/responses/APIResponse" }
   /api/v1/public/user/topup/balance/lots:
@@ -577,7 +587,8 @@ paths:
   /api/v1/public/token/status:
     get:
       tags: [Public Token]
-      summary: Get current API token status
+      summary: Get current API Token status
+      description: remaining_amount is the remaining spending limit in YYC for this credential. Ignore it when unlimited_quota is true. Account credits and package allowances are tracked separately.
       security:
         - BearerAuth: []
       responses:

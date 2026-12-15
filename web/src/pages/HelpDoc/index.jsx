@@ -46,7 +46,7 @@ function buildClientGuide(markdown) {
     /(<pre><code\b[^>]*>[\s\S]*?<\/code><\/pre>)/g,
     (block) =>
       /YOUR_YEYING_ROUTER_API_KEY|YOUR_OPENAI_API_KEY/.test(block)
-        ? `${block}<div class="router-help-doc-token-tip">需要令牌？<a href="/workspace/token">获取</a></div>`
+        ? `${block}<div class="router-help-doc-token-tip">需要 API Token？<a href="/workspace/token">获取</a></div>`
         : block,
   );
   const nav = toc

@@ -1,7 +1,7 @@
 import { API } from './api';
-import { renderNumber, YYC_SYMBOL } from './render';
+import { YYC_DISPLAY_CODE } from './render';
 
-export const YYC_DISPLAY_CODE = 'YYC';
+export { YYC_DISPLAY_CODE };
 export const DEFAULT_FIAT_DISPLAY_CODE = 'USD';
 
 export const normalizeDisplayCurrencyCode = (value) =>
@@ -47,8 +47,8 @@ export const buildBillingCurrencyIndex = (
   const next = {
     [YYC_DISPLAY_CODE]: {
       code: YYC_DISPLAY_CODE,
-      name: 'Yeying Coin',
-      symbol: YYC_SYMBOL,
+      name: YYC_DISPLAY_CODE,
+      symbol: YYC_DISPLAY_CODE,
       minor_unit: 0,
       charge_rate: 1,
     },
@@ -170,12 +170,10 @@ const buildCurrencyOptionLabel = (item, { includeCode = false } = {}) => {
   if (!code) {
     return '';
   }
+  if (code === YYC_DISPLAY_CODE) return code;
   const symbol = (item?.symbol || '').toString().trim();
   if (includeCode) {
     return symbol ? `${symbol} ${code}` : code;
-  }
-  if (code === YYC_DISPLAY_CODE) {
-    return YYC_SYMBOL;
   }
   return symbol || code;
 };
@@ -294,7 +292,8 @@ export const formatBillingInputAmount = (amount, unit, currencyIndex) => {
   const minorUnit = Number(currencyIndex?.[normalizedUnit]?.minor_unit);
   const fractionDigits =
     Number.isInteger(minorUnit) && minorUnit >= 0 ? Math.min(minorUnit, 8) : 6;
-  return normalizedAmount.toFixed(fractionDigits).replace(/\.?0+$/, '');
+  const text = normalizedAmount.toFixed(fractionDigits);
+  return fractionDigits ? text.replace(/\.?0+$/, '') : text;
 };
 
 export const chargeAmountToBillingInputValue = (chargeValue, unit, currencyIndex) => {
@@ -422,7 +421,6 @@ export const formatDisplayAmountFromChargeAmount = (
   {
     fractionDigits = 6,
     includeSymbol = false,
-    chargeMode = 'fixed',
     invalidValue = '-',
   } = {},
 ) => {
@@ -433,10 +431,8 @@ export const formatDisplayAmountFromChargeAmount = (
 
   const normalizedUnit = normalizeDisplayCurrencyCode(displayUnit);
   if (normalizedUnit === YYC_DISPLAY_CODE) {
-    if (chargeMode === 'compact') {
-      return renderNumber(chargeValue);
-    }
-    return Number(chargeValue).toFixed(fractionDigits);
+    const text = chargeValue.toLocaleString();
+    return includeSymbol ? `${text} ${YYC_DISPLAY_CODE}` : text;
   }
 
   const amount = convertChargeAmountToDisplayAmount(
