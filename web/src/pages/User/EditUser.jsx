@@ -13,6 +13,7 @@ import {
   resolveDefaultBillingUnit,
   resolveBillingInputStep,
 } from '../../helpers/billing';
+import BalanceGroup from '../../components/BalanceGroup';
 import UnitDropdown from '../../components/UnitDropdown';
 import BusinessRecordsTable from '../../components/BusinessRecordsTable';
 import TokensTable from '../../components/TokensTable';
@@ -197,6 +198,8 @@ const renderBalanceLotStatusLabel = (status, t) => {
 
 const formatBalanceLotSource = (sourceType, t) => {
   switch ((sourceType || '').toString().trim()) {
+    case 'community_offer_refund':
+      return t('topup.balance_lots.group.shared');
     case 'topup_order':
       return t('topup.balance_lots.source.topup_order');
     case 'redemption':
@@ -1780,6 +1783,12 @@ const UserDetail = () => {
                             key: 'source',
                             width: BALANCE_LOT_COLUMN_WIDTHS.source,
                             render: (_, lot) => renderBalanceLotSourceCell(lot),
+                          },
+                          {
+                            title: t('topup.balance_lots.group.title'),
+                            key: 'group_id',
+                            width: BALANCE_LOT_COLUMN_WIDTHS.group,
+                            render: (_, lot) => <BalanceGroup lot={lot} showID />,
                           },
                           {
                             title: t('user.detail.balance_lots.columns.source_id'),

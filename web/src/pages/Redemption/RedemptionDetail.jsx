@@ -98,7 +98,8 @@ const RedemptionDetail = () => {
     code_validity_days: 0,
     credit_validity_days: 0,
   });
-  const isEditing = searchParams.get('edit') === '1';
+  const redeemed = redemption?.status === 3;
+  const isEditing = !redeemed && searchParams.get('edit') === '1';
   const returnPath = (() => {
     const from = location.state?.from;
     if (typeof from !== 'string') {
@@ -280,7 +281,7 @@ const RedemptionDetail = () => {
           title={t('common.basic_info')}
           headerStart={redemption ? renderStatus(redemption.status, t) : null}
           headerEnd={
-            isEditing ? (
+            redeemed ? null : isEditing ? (
               <>
                 <AppButton
                   className='router-page-button'

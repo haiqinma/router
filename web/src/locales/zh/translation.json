@@ -362,6 +362,16 @@
     "balance_lots": {
       "title": "余额批次",
       "empty": "暂无有效余额批次",
+      "group": {
+        "title": "归属分组",
+        "available": "分组可用余额",
+        "disabled": "原分组已停用",
+        "missing": "原分组不存在",
+        "unverified": "分组待核实",
+        "shared": "公开报价退款",
+        "refund_hint": "含可跨组抵扣的退款 {{amount}}，账户余额仅计一次。",
+        "retained": "保留余额"
+      },
       "columns": {
         "source": "来源",
         "remaining": "剩余",
@@ -2244,6 +2254,8 @@
     "buttons": {
       "copy": "复制",
       "delete": "删除",
+      "archive": "归档",
+      "confirm_archive": "归档这条已核销记录？",
       "confirm_delete": "确认删除",
       "enable": "启用",
       "disable": "禁用",

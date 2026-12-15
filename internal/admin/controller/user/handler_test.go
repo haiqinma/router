@@ -427,6 +427,7 @@ func TestLoadUserQuotaCardsFiltersSortsPaginatesAndChecksOwnership(t *testing.T)
 	if err := db.Create([]model.TopupOrder{
 		{
 			Id:            "order-active",
+			UserID:        "user-1",
 			TransactionID: "transaction-active",
 			Title:         "有效充值",
 			Status:        model.TopupOrderStatusFulfilled,
@@ -434,6 +435,7 @@ func TestLoadUserQuotaCardsFiltersSortsPaginatesAndChecksOwnership(t *testing.T)
 		},
 		{
 			Id:            "order-other",
+			UserID:        "user-2",
 			TransactionID: "transaction-other",
 			Title:         "其他用户充值",
 			Status:        model.TopupOrderStatusFulfilled,
@@ -441,6 +443,7 @@ func TestLoadUserQuotaCardsFiltersSortsPaginatesAndChecksOwnership(t *testing.T)
 		},
 		{
 			Id:            "order-gift",
+			UserID:        "user-1",
 			TransactionID: "transaction-gift-history",
 			Title:         "注册奖励",
 			Status:        model.TopupOrderStatusFulfilled,
@@ -450,10 +453,11 @@ func TestLoadUserQuotaCardsFiltersSortsPaginatesAndChecksOwnership(t *testing.T)
 		t.Fatalf("create topup orders: %v", err)
 	}
 	if err := db.Create(&model.Redemption{
-		Id:           "redemption-expired",
-		Name:         "历史兑换",
-		Status:       model.RedemptionCodeStatusUsed,
-		RedeemedTime: now - 300,
+		Id:               "redemption-expired",
+		RedeemedByUserId: "user-1",
+		Name:             "历史兑换",
+		Status:           model.RedemptionCodeStatusUsed,
+		RedeemedTime:     now - 300,
 	}).Error; err != nil {
 		t.Fatalf("create redemption: %v", err)
 	}
@@ -598,5 +602,68 @@ func TestLoadUserQuotaCardsFiltersSortsPaginatesAndChecksOwnership(t *testing.T)
 	}
 	if _, err := loadUserQuotaCard("user-1", userQuotaCardKindGift, "lot-active"); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("mismatched lot kind error=%v, want record not found", err)
+	}
+}
+
+func TestBalanceSummaryCountsSharedRefundOnceAndPreservesUnavailableLots(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(db.AutoMigrate(&model.UserBalanceLot{}, &model.TopupOrder{}, &model.Redemption{}, &model.GroupCatalog{}, &model.UserPackageSubscription{}))
+	must(db.Create(&[]model.GroupCatalog{
+		{Id: "a", Name: "A", Enabled: true},
+		{Id: "b", Name: "B", Enabled: true},
+		{Id: "c", Name: "C", Enabled: true},
+		{Id: "d", Name: "No entitlement", Enabled: true},
+		{Id: "off", Name: "Offline"},
+	}).Error)
+	must(db.Create(&model.UserPackageSubscription{Id: "pkg", UserID: "u", GroupID: "c", Status: model.UserPackageSubscriptionStatusActive, StartedAt: 1}).Error)
+	for _, tc := range []struct {
+		id, group, kind string
+		amount          int64
+	}{
+		{"missing-order", "a", model.UserBalanceLotSourceTopup, 20},
+		{"redeem", "a", model.UserBalanceLotSourceRedeem, 15},
+		{"refund", "", model.UserBalanceLotSourceCommunityOfferRefund, 5},
+		{"disabled", "off", model.UserBalanceLotSourceRedeem, 10},
+		{"unknown", "", model.UserBalanceLotSourceRedeem, 30},
+		{"deleted", "old", model.UserBalanceLotSourceRedeem, 40},
+		{"balance-entitlement", "b", model.UserBalanceLotSourceRedeem, 7},
+	} {
+		must(db.Create(&model.UserBalanceLot{Id: tc.id, SourceID: tc.id, GroupID: tc.group, UserID: "u", SourceType: tc.kind, TotalAmount: tc.amount, RemainingAmount: tc.amount}).Error)
+	}
+	summary, err := loadTopUpBalanceSummaryWithDB(db, "u", 100)
+	must(err)
+	if summary.TotalBalanceAmount != 127 || summary.OtherBalanceAmount != 20 || summary.SharedRefundAmount != 5 || len(summary.Groups) != 6 {
+		t.Fatalf("unexpected summary %+v", summary)
+	}
+	want := map[string]groupBalance{
+		"a":   {GroupID: "a", GroupName: "A", GroupStatus: "enabled", RemainingAmount: 35, AvailableAmount: 40},
+		"b":   {GroupID: "b", GroupName: "B", GroupStatus: "enabled", RemainingAmount: 7, AvailableAmount: 12},
+		"c":   {GroupID: "c", GroupName: "C", GroupStatus: "enabled", AvailableAmount: 5},
+		"off": {GroupID: "off", GroupName: "Offline", GroupStatus: "disabled", RemainingAmount: 10},
+		"old": {GroupID: "old", GroupStatus: "missing", RemainingAmount: 40},
+		"":    {GroupStatus: "unverified", RemainingAmount: 30},
+	}
+	for _, row := range summary.Groups {
+		if row != want[row.GroupID] {
+			t.Errorf("unexpected row %+v", row)
+		}
+		delete(want, row.GroupID)
+	}
+	if len(want) != 0 {
+		t.Errorf("missing group balance rows %+v", want)
+	}
+	for _, row := range summary.Groups {
+		if row.GroupID == "d" {
+			t.Fatal("shared refund must not create access for a group without an entitlement")
+		}
 	}
 }

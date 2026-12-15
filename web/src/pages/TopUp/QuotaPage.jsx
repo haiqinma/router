@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { API, showError } from '../../helpers';
 import { AppButton, AppSection, AppSkeleton, AppStatistic } from '../../router-ui';
+import BalanceGroup, { isBalanceGroupPaused } from '../../components/BalanceGroup';
 import QuotaCardItem from './QuotaCardItem';
 import SpendingCalendar from './SpendingCalendar';
 import RedeemCodePage from './RedeemCodePage';
@@ -183,6 +184,32 @@ const QuotaPage = () => {
             />
           </div>
         </div>
+        {overview?.balance?.groups?.length > 0 && (
+          <div className='router-quota-group-list'>
+            <span className='router-text-muted'>
+              {t('topup.balance_lots.group.available')}
+              {overview.balance.shared_refund_amount > 0 && (
+                <InfoHint label={t('topup.balance_lots.group.shared')}>
+                  {t('topup.balance_lots.group.refund_hint', {
+                    amount: renderAmount(overview.balance.shared_refund_amount),
+                  })}
+                </InfoHint>
+              )}
+            </span>
+            {overview.balance.groups.map((group) => (
+              <span key={group.group_id || 'unverified'} className='router-quota-group-row'>
+                <BalanceGroup lot={group} />
+                {isBalanceGroupPaused(group) ? (
+                  <span className='router-text-muted'>
+                    {t('topup.balance_lots.group.retained')} {renderAmount(group.remaining_amount)}
+                  </span>
+                ) : (
+                  <strong>{renderAmount(group.available_amount)}</strong>
+                )}
+              </span>
+            ))}
+          </div>
+        )}
       </AppSection>
 
       <AppSection

@@ -16,6 +16,7 @@ import (
 	"github.com/yeying-community/router/common/logger"
 	"github.com/yeying-community/router/common/random"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const (
@@ -145,9 +146,6 @@ type CreateTopupOrderInput struct {
 	OperationType string
 	ClientType    string
 	Title         string
-	Amount        float64
-	Currency      string
-	Quota         int64
 	PlanID        string
 	PackageID     string
 	ReturnURL     string
@@ -820,12 +818,10 @@ func CreateTopupOrderWithDB(db *gorm.DB, userID string, username string, input C
 	if businessType == "" {
 		return TopupOrder{}, fmt.Errorf("无效的业务类型")
 	}
-	amount := normalizeTopupOrderAmount(input.Amount)
 	normalizedPlanID := strings.TrimSpace(input.PlanID)
-	if amount <= 0 && businessType == TopupOrderBusinessBalance && normalizedPlanID == "" {
-		return TopupOrder{}, fmt.Errorf("支付金额必须大于 0")
+	if businessType == TopupOrderBusinessBalance && normalizedPlanID == "" {
+		return TopupOrder{}, fmt.Errorf("请选择充值档位")
 	}
-	currency := normalizeTopupOrderCurrency(input.Currency)
 	order := TopupOrder{
 		Id:            random.GetUUID(),
 		UserID:        strings.TrimSpace(userID),
@@ -835,9 +831,6 @@ func CreateTopupOrderWithDB(db *gorm.DB, userID string, username string, input C
 		TransactionID: random.GetUUID(),
 		BusinessType:  businessType,
 		OperationType: resolveTopupOrderOperationType(businessType, input.OperationType),
-		Amount:        amount,
-		Currency:      currency,
-		Quota:         normalizeTopupOrderQuota(input.Quota),
 		TopupPlanID:   strings.TrimSpace(input.PlanID),
 		PackageID:     strings.TrimSpace(input.PackageID),
 		ClientType:    strings.TrimSpace(input.ClientType),
@@ -851,45 +844,22 @@ func CreateTopupOrderWithDB(db *gorm.DB, userID string, username string, input C
 	var err error
 	switch order.BusinessType {
 	case TopupOrderBusinessBalance:
-		planID := normalizedPlanID
-		if planID != "" {
-			resolvedPlan, err := ResolveTopupPlanForUser(planID, order.UserID)
-			if err != nil {
-				return TopupOrder{}, err
-			}
-			order.TopupPlanID = strings.TrimSpace(resolvedPlan.Id)
-			order.GroupID = strings.TrimSpace(resolvedPlan.GroupID)
-			order.Amount = normalizeTopupOrderAmount(resolvedPlan.Amount)
-			order.Currency = normalizeTopupOrderCurrency(resolvedPlan.AmountCurrency)
-			order.Quota = normalizeTopupOrderQuota(resolvedPlan.ChargeAmount)
-			order.ValidityDays = normalizeTopupPlanValidityDays(resolvedPlan.ValidityDays)
-			order.MaxConcurrencyPerUser = resolvedPlan.MaxConcurrencyPerUser
-			order.MaxConcurrencyPerPackage = resolvedPlan.MaxConcurrencyPerPackage
-			if strings.TrimSpace(input.Title) != "" {
-				order.Title = strings.TrimSpace(input.Title)
-			} else {
-				order.Title = buildTopupOrderPlanTitle(resolvedPlan)
-			}
+		resolvedPlan, err := resolveTopupPlanForUserWithDB(db, normalizedPlanID, order.UserID, true)
+		if err != nil {
+			return TopupOrder{}, err
+		}
+		order.TopupPlanID = strings.TrimSpace(resolvedPlan.Id)
+		order.GroupID = strings.TrimSpace(resolvedPlan.GroupID)
+		order.Amount = normalizeTopupOrderAmount(resolvedPlan.Amount)
+		order.Currency = normalizeTopupOrderCurrency(resolvedPlan.AmountCurrency)
+		order.Quota = normalizeTopupOrderQuota(resolvedPlan.ChargeAmount)
+		order.ValidityDays = normalizeTopupPlanValidityDays(resolvedPlan.ValidityDays)
+		order.MaxConcurrencyPerUser = resolvedPlan.MaxConcurrencyPerUser
+		order.MaxConcurrencyPerPackage = resolvedPlan.MaxConcurrencyPerPackage
+		if strings.TrimSpace(input.Title) != "" {
+			order.Title = strings.TrimSpace(input.Title)
 		} else {
-			order.TopupPlanID = ""
-			order.GroupID = ""
-			order.Currency = BillingCurrencyCodeCNY
-			if order.Amount <= 0 {
-				return TopupOrder{}, fmt.Errorf("充值金额必须大于 0")
-			}
-			if order.Quota <= 0 {
-				chargeRate, err := GetBillingCurrencyChargeRate(order.Currency)
-				if err != nil {
-					return TopupOrder{}, err
-				}
-				order.Quota = normalizeTopupOrderQuota(int64(math.Round(order.Amount * chargeRate)))
-			}
-			if strings.TrimSpace(input.Title) != "" {
-				order.Title = strings.TrimSpace(input.Title)
-			} else {
-				order.Title = "账户充值"
-			}
-			order.ValidityDays = 0
+			order.Title = buildTopupOrderPlanTitle(resolvedPlan)
 		}
 		if order.Quota <= 0 {
 			return TopupOrder{}, fmt.Errorf("充值额度不能为空")
@@ -1061,12 +1031,8 @@ func findReusableTopupOrderWithDB(db *gorm.DB, order TopupOrder) (TopupOrder, bo
 		query = query.Where("business_type = ?", TopupOrderBusinessBalance).
 			Where("amount = ?", order.Amount).
 			Where("currency = ?", order.Currency).
-			Where("quota = ?", order.Quota)
-		if strings.TrimSpace(order.TopupPlanID) != "" {
-			query = query.Where("topup_plan_id = ?", strings.TrimSpace(order.TopupPlanID))
-		} else {
-			query = query.Where("COALESCE(TRIM(topup_plan_id), '') = ''")
-		}
+			Where("quota = ?", order.Quota).
+			Where("group_id = ? AND topup_plan_id = ?", order.GroupID, order.TopupPlanID)
 	default:
 		return TopupOrder{}, false, nil
 	}
@@ -1326,16 +1292,30 @@ func FulfillTopupOrderWithDB(db *gorm.DB, orderID string) (TopupOrder, bool, err
 	}
 	result := TopupOrder{}
 	fulfilledNow := false
-	fulfilledBalanceQuota := int64(0)
 	previousStatus := ""
 	err := db.Transaction(func(tx *gorm.DB) error {
 		order := TopupOrder{}
-		if err := tx.Set("gorm:query_option", "FOR UPDATE").Where("id = ?", normalizedOrderID).First(&order).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", normalizedOrderID).First(&order).Error; err != nil {
 			return err
 		}
 		normalizeTopupOrderRow(&order)
 		previousStatus = order.Status
 		if order.Status == TopupOrderStatusFulfilled {
+			// A repeated callback must not recreate a missing lot or accept
+			// a different owner, denomination or group for the same credit.
+			if order.BusinessType == TopupOrderBusinessBalance {
+				amount, err := order.DisplayCreditAmount()
+				if err != nil {
+					return err
+				}
+				var existing UserBalanceLot
+				if err := tx.Where("source_type = ? AND source_id = ?", UserBalanceLotSourceTopup, order.Id).Take(&existing).Error; err != nil {
+					return fmt.Errorf("核对已履约充值批次失败: %w", err)
+				}
+				if err := existing.verifyCredit(order.UserID, order.GroupID, amount); err != nil {
+					return err
+				}
+			}
 			result = order
 			return nil
 		}
@@ -1351,7 +1331,6 @@ func FulfillTopupOrderWithDB(db *gorm.DB, orderID string) (TopupOrder, bool, err
 			if convertErr != nil {
 				return fmt.Errorf("转换订单充值额度失败: %w", convertErr)
 			}
-			fulfilledBalanceQuota = convertedQuota
 			effectiveGrantedAt := order.PaidAt
 			if effectiveGrantedAt <= 0 {
 				effectiveGrantedAt = helper.GetTimestamp()
@@ -1359,18 +1338,18 @@ func FulfillTopupOrderWithDB(db *gorm.DB, orderID string) (TopupOrder, bool, err
 			if order.CreditExpiresAt <= 0 {
 				order.CreditExpiresAt = resolveBalanceCreditExpiresAt(effectiveGrantedAt, order.ValidityDays)
 			}
-			lot, creditedNow, err := CreditUserBalanceLotWithDB(tx, UserBalanceLotCreditInput{
+			lot, _, err := CreditUserBalanceLotWithDB(tx, UserBalanceLotCreditInput{
 				UserID:      order.UserID,
 				SourceType:  UserBalanceLotSourceTopup,
 				SourceID:    order.Id,
-				TotalAmount: fulfilledBalanceQuota,
+				GroupID:     order.GroupID,
+				TotalAmount: convertedQuota,
 				GrantedAt:   effectiveGrantedAt,
 				ExpiresAt:   order.CreditExpiresAt,
 			})
 			if err != nil {
 				return err
 			}
-			_ = creditedNow
 			if lot.ExpiresAt > 0 {
 				order.CreditExpiresAt = lot.ExpiresAt
 			}
@@ -1439,7 +1418,7 @@ func GrantTopupPlanToUserWithDB(db *gorm.DB, userID string, username string, pla
 		return TopupOrder{}, fmt.Errorf("充值额度不能为空")
 	}
 	normalizedUsername := strings.TrimSpace(username)
-	resolvedPlan, err := ResolveTopupPlan(normalizedPlanID)
+	resolvedPlan, err := resolveTopupPlanForUserWithDB(db, normalizedPlanID, normalizedUserID, false)
 	if err != nil {
 		return TopupOrder{}, err
 	}
@@ -1497,10 +1476,11 @@ func GrantTopupPlanToUserWithDB(db *gorm.DB, userID string, username string, pla
 		if err := tx.Create(&order).Error; err != nil {
 			return err
 		}
-		lot, creditedNow, err := CreditUserBalanceLotWithDB(tx, UserBalanceLotCreditInput{
+		lot, _, err := CreditUserBalanceLotWithDB(tx, UserBalanceLotCreditInput{
 			UserID:      normalizedUserID,
 			SourceType:  UserBalanceLotSourceTopup,
 			SourceID:    order.Id,
+			GroupID:     order.GroupID,
 			TotalAmount: order.Quota,
 			GrantedAt:   now,
 			ExpiresAt:   order.CreditExpiresAt,
@@ -1508,7 +1488,6 @@ func GrantTopupPlanToUserWithDB(db *gorm.DB, userID string, username string, pla
 		if err != nil {
 			return err
 		}
-		_ = creditedNow
 		if lot.ExpiresAt > 0 && lot.ExpiresAt != order.CreditExpiresAt {
 			order.CreditExpiresAt = lot.ExpiresAt
 			if err := tx.Model(&TopupOrder{}).
@@ -1523,85 +1502,8 @@ func GrantTopupPlanToUserWithDB(db *gorm.DB, userID string, username string, pla
 	if err != nil {
 		return TopupOrder{}, err
 	}
+	RefreshUserGroupCaches(result.UserID)
 	logTopupOrderLifecycle("granted", result, "", result.StatusMessage)
-	return result, nil
-}
-
-func GrantBalanceAmountToUserWithDB(db *gorm.DB, userID string, username string, quota int64, title string, grantedBy string) (TopupOrder, error) {
-	if db == nil {
-		return TopupOrder{}, fmt.Errorf("database handle is nil")
-	}
-	normalizedUserID := strings.TrimSpace(userID)
-	if normalizedUserID == "" {
-		return TopupOrder{}, fmt.Errorf("用户 ID 不能为空")
-	}
-	normalizedQuota := normalizeTopupOrderQuota(quota)
-	if normalizedQuota <= 0 {
-		return TopupOrder{}, fmt.Errorf("充值额度不能为空")
-	}
-	normalizedUsername := strings.TrimSpace(username)
-	normalizedTitle := strings.TrimSpace(title)
-	if normalizedTitle == "" {
-		normalizedTitle = "管理员充值额度"
-	}
-	now := helper.GetTimestamp()
-	result := TopupOrder{}
-	err := db.Transaction(func(tx *gorm.DB) error {
-		user := User{}
-		if err := tx.Select("id").First(&user, "id = ?", normalizedUserID).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return fmt.Errorf("用户不存在")
-			}
-			return err
-		}
-		order := TopupOrder{
-			Id:            random.GetUUID(),
-			UserID:        normalizedUserID,
-			Username:      normalizedUsername,
-			Status:        TopupOrderStatusFulfilled,
-			Source:        TopupOrderSourceTopUpAPI,
-			ProviderName:  "admin",
-			TransactionID: random.GetUUID(),
-			BusinessType:  TopupOrderBusinessBalance,
-			OperationType: TopupOrderOperationTopup,
-			CreditOrigin:  TopupOrderCreditOriginAdmin,
-			Title:         normalizedTitle,
-			Amount:        0,
-			Currency:      BillingCurrencyCodeCNY,
-			Quota:         normalizedQuota,
-			PaidAt:        now,
-			RedeemedAt:    now,
-			CreatedAt:     now,
-			UpdatedAt:     now,
-		}
-		normalizedGrantedBy := strings.TrimSpace(grantedBy)
-		if normalizedGrantedBy != "" {
-			order.StatusMessage = "管理员充值，操作者：" + normalizedGrantedBy
-		} else {
-			order.StatusMessage = "管理员充值"
-		}
-		normalizeTopupOrderRow(&order)
-		if err := tx.Create(&order).Error; err != nil {
-			return err
-		}
-		_, _, err := CreditUserBalanceLotWithDB(tx, UserBalanceLotCreditInput{
-			UserID:      normalizedUserID,
-			SourceType:  UserBalanceLotSourceTopup,
-			SourceID:    order.Id,
-			TotalAmount: order.Quota,
-			GrantedAt:   now,
-			ExpiresAt:   0,
-		})
-		if err != nil {
-			return err
-		}
-		result = order
-		return nil
-	})
-	if err != nil {
-		return TopupOrder{}, err
-	}
-	logTopupOrderLifecycle("granted_balance", result, "", result.StatusMessage)
 	return result, nil
 }
 
@@ -1610,7 +1512,7 @@ func selectTopupOrderForCallbackWithDB(tx *gorm.DB, orderID string, transactionI
 		return TopupOrder{}, fmt.Errorf("database handle is nil")
 	}
 	row := TopupOrder{}
-	query := tx.Set("gorm:query_option", "FOR UPDATE")
+	query := tx.Clauses(clause.Locking{Strength: "UPDATE"})
 	switch {
 	case strings.TrimSpace(orderID) != "":
 		if err := query.Where("id = ?", strings.TrimSpace(orderID)).First(&row).Error; err != nil {

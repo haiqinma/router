@@ -91,10 +91,19 @@ func NewRedemption(redemption *model.Redemption) *Redemption {
 	if redemption == nil {
 		return nil
 	}
+	// PostgreSQL CHAR identifiers are space-padded. Keep URLs and
+	// client-side identity comparisons independent of the storage width.
+	row := *redemption
+	row.Id = strings.TrimSpace(row.Id)
+	row.UserId = strings.TrimSpace(row.UserId)
+	row.RedeemedByUserId = strings.TrimSpace(row.RedeemedByUserId)
+	row.EntitlementProductID = strings.TrimSpace(row.EntitlementProductID)
+	row.GroupID = strings.TrimSpace(row.GroupID)
+	row.GroupIDSnapshot = strings.TrimSpace(row.GroupIDSnapshot)
 	creditAmount, _ := redemption.QuotaAmountSnapshotInt64()
 	displayCreditAmount, _ := redemption.DisplayCreditAmount()
 	return &Redemption{
-		Redemption:          redemption,
+		Redemption:          &row,
 		CreditAmount:        creditAmount,
 		DisplayCreditAmount: displayCreditAmount,
 	}

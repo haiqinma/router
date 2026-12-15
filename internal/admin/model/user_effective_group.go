@@ -38,39 +38,16 @@ func getActivePackageEntitlementGroupWithDB(db *gorm.DB, userID string, now int6
 	`, userID, UserPackageSubscriptionStatusActive, now, now).Row())
 }
 
-func getActiveTopupEntitlementGroupWithDB(db *gorm.DB, userID string, now int64) (string, bool, error) {
+func getActiveBalanceEntitlementGroupWithDB(db *gorm.DB, userID string, now int64) (string, bool, error) {
 	return scanSingleGroupID(db.Raw(`
-		SELECT p.group_id
+		SELECT l.group_id
 		FROM user_balance_lots l
-		JOIN topup_orders o ON o.id = l.source_id
-		JOIN topup_plans p ON p.id = o.topup_plan_id
-		JOIN groups g ON g.id = p.group_id AND g.enabled = TRUE
-		WHERE l.user_id = ?
-		  AND l.source_type = ?
-		  AND l.status = ?
-		  AND l.remaining_amount > 0
-		  AND (l.expires_at = 0 OR l.expires_at > ?)
-		  AND COALESCE(TRIM(p.group_id), '') <> ''
-		ORDER BY l.granted_at DESC, l.created_at DESC, l.id DESC
+		JOIN groups g ON g.id = l.group_id AND g.enabled = TRUE
+		WHERE l.user_id = ? AND l.source_type IN (?, ?) AND TRIM(l.group_id) <> ''
+		  AND l.status = ? AND l.remaining_amount > 0 AND (l.expires_at = 0 OR l.expires_at > ?)
+		ORDER BY CASE WHEN l.source_type = ? THEN 0 ELSE 1 END, l.granted_at DESC, l.created_at DESC, l.id DESC
 		LIMIT 1
-	`, userID, UserBalanceLotSourceTopup, UserBalanceLotStatusActive, now).Row())
-}
-
-func getActiveRedemptionEntitlementGroupWithDB(db *gorm.DB, userID string, now int64) (string, bool, error) {
-	return scanSingleGroupID(db.Raw(`
-		SELECT r.group_id
-		FROM user_balance_lots l
-		JOIN redemptions r ON r.id = l.source_id
-		JOIN groups g ON g.id = r.group_id AND g.enabled = TRUE
-		WHERE l.user_id = ?
-		  AND l.source_type = ?
-		  AND l.status = ?
-		  AND l.remaining_amount > 0
-		  AND (l.expires_at = 0 OR l.expires_at > ?)
-		  AND COALESCE(TRIM(r.group_id), '') <> ''
-		ORDER BY l.granted_at DESC, l.created_at DESC, l.id DESC
-		LIMIT 1
-	`, userID, UserBalanceLotSourceRedeem, UserBalanceLotStatusActive, now).Row())
+	`, userID, UserBalanceLotSourceTopup, UserBalanceLotSourceRedeem, UserBalanceLotStatusActive, now, UserBalanceLotSourceTopup).Row())
 }
 
 func getUserEffectiveGroupWithDB(db *gorm.DB, userID string) (string, error) {
@@ -84,8 +61,7 @@ func getUserEffectiveGroupWithDB(db *gorm.DB, userID string) (string, error) {
 	now := helper.GetTimestamp()
 	resolvers := []func(*gorm.DB, string, int64) (string, bool, error){
 		getActivePackageEntitlementGroupWithDB,
-		getActiveTopupEntitlementGroupWithDB,
-		getActiveRedemptionEntitlementGroupWithDB,
+		getActiveBalanceEntitlementGroupWithDB,
 	}
 	for _, resolve := range resolvers {
 		groupID, ok, err := resolve(db, normalizedUserID, now)

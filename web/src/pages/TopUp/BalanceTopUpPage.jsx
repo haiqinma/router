@@ -79,7 +79,7 @@ const BalanceTopUpPage = () => {
           <div className='router-balance-topup-grid'>
             {(Array.isArray(topupPlans) ? topupPlans : []).map((plan, index) => {
               const planID = resolvePlanID(plan);
-              const available = Number.isSafeInteger(plan.credit_amount) && plan.credit_amount > 0;
+              const available = Boolean(plan.group_id?.trim()) && Number.isSafeInteger(plan.credit_amount) && plan.credit_amount > 0;
               return (
                 <article
                   key={planID || plan?.name || `plan-${index}`}
@@ -88,6 +88,9 @@ const BalanceTopUpPage = () => {
                   <div>
                     <div className='router-balance-topup-card-title'>
                       {plan.name || renderPlanAmount(plan.amount, plan.amount_currency)}
+                    </div>
+                    <div className='router-balance-group'>
+                      {plan.group_name || plan.group_id || t('topup.balance_lots.group.unverified')}
                     </div>
                     <div className='router-balance-topup-payline'>
                       {t('topup.external_topup.pay_label', {

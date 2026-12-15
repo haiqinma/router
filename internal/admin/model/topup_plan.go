@@ -190,9 +190,9 @@ func resolveTopupPlanGroupWithDB(db *gorm.DB, groupRef string) (string, error) {
 	}
 	normalizedRef := strings.TrimSpace(groupRef)
 	if normalizedRef == "" {
-		return resolveDefaultTopupPlanGroupWithDB(db)
+		return "", fmt.Errorf("必须指定充值分组")
 	}
-	row, err := resolveGroupCatalogByReferenceWithDB(db, normalizedRef)
+	row, err := getGroupCatalogByIDWithDB(db, normalizedRef)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return "", fmt.Errorf("分组不存在")
@@ -465,7 +465,7 @@ func listTopupPlansWithDB(db *gorm.DB, enabledOnly bool, userID string) ([]Topup
 	rows := make([]TopupPlan, 0)
 	query := db.Model(&TopupPlan{})
 	if enabledOnly {
-		query = query.Where("enabled = ?", true)
+		query = query.Where("enabled = ? AND group_id IN (SELECT id FROM groups WHERE enabled = ?)", true, true)
 		normalizedUserID := strings.TrimSpace(userID)
 		if normalizedUserID == "" {
 			query = query.Where("COALESCE(visibility_scope, '') = '' OR visibility_scope = ?", ServicePackageVisibilityScopeAll)
@@ -729,6 +729,9 @@ func resolveTopupPlanForUserWithDB(db *gorm.DB, planID string, userID string, en
 	}
 	if !item.Enabled {
 		return ResolvedTopupPlan{}, fmt.Errorf("充值额度已禁用")
+	}
+	if _, err := ResolveEnabledCreditGroupWithDB(db, item.GroupID); err != nil {
+		return ResolvedTopupPlan{}, err
 	}
 	if enforceVisibility && normalizeServicePackageVisibilityScope(item.VisibilityScope) == ServicePackageVisibilityScopeUser {
 		normalizedUserID := strings.TrimSpace(userID)

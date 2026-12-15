@@ -177,7 +177,7 @@ func AddRedemption(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
 		return
 	}
-	resolvedGroup, err := model.ResolveRedemptionGroupWithDB(model.DB, redemption.GroupID)
+	resolvedGroup, err := model.ResolveEnabledCreditGroupWithDB(model.DB, redemption.GroupID)
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{
 			"success": false,
@@ -281,6 +281,14 @@ func createRedemptionsWithDB(tx *gorm.DB, template model.Redemption, creatorID s
 		return nil, err
 	}
 	return codes, nil
+}
+
+func ArchiveRedemption(c *gin.Context) {
+	if err := model.ArchiveRedemption(c.Param("id")); err != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": ""})
 }
 
 func DeleteRedemption(c *gin.Context) {

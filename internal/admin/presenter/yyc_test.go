@@ -48,7 +48,8 @@ func TestNewTokenAddsAmountFields(t *testing.T) {
 
 func TestNewRedemptionAddsAmountField(t *testing.T) {
 	row := &model.Redemption{
-		Id:                    "r1",
+		Id:                    "r1    ",
+		GroupID:               "a    ",
 		YYCVersion:            model.YYCLedgerVersionV1,
 		QuotaAmountSnapshot:   decimal.NewFromInt(2048),
 		QuotaCurrencySnapshot: model.BillingCurrencyCodeYYC,
@@ -56,6 +57,9 @@ func TestNewRedemptionAddsAmountField(t *testing.T) {
 	view := NewRedemption(row)
 	if view == nil {
 		t.Fatal("NewRedemption returned nil")
+	}
+	if view.Id != "r1" || view.GroupID != "a" || row.Id != "r1    " {
+		t.Fatal("redemption IDs must be trimmed on the view only")
 	}
 	if view.CreditAmount != 2048 {
 		t.Fatalf("credit_amount=%d, want 2048", view.CreditAmount)

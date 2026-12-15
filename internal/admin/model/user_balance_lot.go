@@ -33,6 +33,9 @@ type UserBalanceLot struct {
 	YYCVersion      int16  `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:2"`
 	Id              string `json:"id" gorm:"primaryKey;type:char(36)"`
 	UserID          string `json:"user_id" gorm:"type:char(36);not null;index:idx_balance_lot_user_status_expire,priority:1"`
+	GroupID         string `json:"group_id" gorm:"type:char(36);not null;default:''"`
+	GroupName       string `json:"group_name,omitempty" gorm:"-"`
+	GroupStatus     string `json:"group_status,omitempty" gorm:"-"`
 	SourceType      string `json:"source_type" gorm:"type:varchar(32);not null;index:idx_balance_lot_source,unique,priority:1"`
 	SourceID        string `json:"source_id" gorm:"type:char(36);not null;index:idx_balance_lot_source,unique,priority:2"`
 	TotalAmount     int64  `json:"total_amount" gorm:"type:bigint;not null;default:0"`
@@ -48,6 +51,7 @@ type UserBalanceLot struct {
 
 type UserBalanceLotCreditInput struct {
 	UserID      string
+	GroupID     string
 	SourceType  string
 	SourceID    string
 	TotalAmount int64
@@ -149,6 +153,7 @@ func normalizeUserBalanceLotRow(row *UserBalanceLot) {
 		row.Id = random.GetUUID()
 	}
 	row.UserID = strings.TrimSpace(row.UserID)
+	row.GroupID = strings.TrimSpace(row.GroupID)
 	row.SourceType = normalizeUserBalanceLotSourceType(row.SourceType)
 	row.SourceID = strings.TrimSpace(row.SourceID)
 	if row.TotalAmount < 0 {
@@ -258,6 +263,13 @@ func GetUserBalanceLotByIDWithDB(db *gorm.DB, userID string, lotID string) (User
 	return row, nil
 }
 
+func (lot UserBalanceLot) verifyCredit(userID, groupID string, amount int64) error {
+	if strings.TrimSpace(lot.UserID) != userID || strings.TrimSpace(lot.GroupID) != groupID || lot.TotalAmount != amount || lot.YYCVersion != YYCLedgerCurrentVersion {
+		return fmt.Errorf("余额批次与原入账用户、分组或金额不一致")
+	}
+	return nil
+}
+
 func CreditUserBalanceLotWithDB(db *gorm.DB, input UserBalanceLotCreditInput) (UserBalanceLot, bool, error) {
 	if db == nil {
 		return UserBalanceLot{}, false, fmt.Errorf("database handle is nil")
@@ -265,6 +277,7 @@ func CreditUserBalanceLotWithDB(db *gorm.DB, input UserBalanceLotCreditInput) (U
 	row := UserBalanceLot{
 		Id:              random.GetUUID(),
 		UserID:          strings.TrimSpace(input.UserID),
+		GroupID:         input.GroupID,
 		SourceType:      normalizeUserBalanceLotSourceType(input.SourceType),
 		SourceID:        strings.TrimSpace(input.SourceID),
 		TotalAmount:     input.TotalAmount,
@@ -305,6 +318,9 @@ func CreditUserBalanceLotWithDB(db *gorm.DB, input UserBalanceLotCreditInput) (U
 	}
 	existing := UserBalanceLot{}
 	if err := db.Where("source_type = ? AND source_id = ?", row.SourceType, row.SourceID).First(&existing).Error; err != nil {
+		return UserBalanceLot{}, false, err
+	}
+	if err := existing.verifyCredit(row.UserID, row.GroupID, row.TotalAmount); err != nil {
 		return UserBalanceLot{}, false, err
 	}
 	row = existing
@@ -430,26 +446,9 @@ func GetEffectiveUserBalanceAmountForGroupWithDB(db *gorm.DB, userID string, gro
 		query := tx.Model(&UserBalanceLot{}).
 			Select("COALESCE(SUM(remaining_amount), 0)").
 			Where("user_id = ? AND status = ? AND remaining_amount > 0 AND (expires_at = 0 OR expires_at > ?)", normalizedUserID, UserBalanceLotStatusActive, effectiveNow)
+		query = balanceLotsForGroup(query, normalizedGroupID)
 		if normalizedGroupID != "" {
-			query = query.Where(`
-				(
-					source_type = ? AND EXISTS (
-						SELECT 1 FROM topup_orders o
-						WHERE o.id = user_balance_lots.source_id
-						  AND o.business_type = ?
-						  AND COALESCE(o.group_id, '') = ?
-					)
-				)
-				OR
-				(
-					source_type = ? AND EXISTS (
-						SELECT 1 FROM redemptions r
-						WHERE r.id = user_balance_lots.source_id
-						  AND COALESCE(r.group_id, '') = ?
-					)
-				)
-				OR source_type = ?
-			`, UserBalanceLotSourceTopup, TopupOrderBusinessBalance, normalizedGroupID, UserBalanceLotSourceRedeem, normalizedGroupID, UserBalanceLotSourceCommunityOfferRefund)
+			query = query.Where("EXISTS (SELECT 1 FROM groups WHERE id = ? AND enabled = ?)", normalizedGroupID, true)
 		}
 		return query.Scan(&balanceAmount).Error
 	})
@@ -492,27 +491,7 @@ func ConsumeUserBalanceLotsForGroupDetailedWithDB(db *gorm.DB, userID string, gr
 		query := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("user_id = ? AND status = ? AND remaining_amount > 0 AND (expires_at = 0 OR expires_at > ?)", normalizedUserID, UserBalanceLotStatusActive, effectiveNow).
 			Order("CASE WHEN expires_at = 0 THEN 1 ELSE 0 END asc, expires_at asc, created_at asc, id asc")
-		if normalizedGroupID != "" {
-			query = query.Where(`
-				(
-					source_type = ? AND EXISTS (
-						SELECT 1 FROM topup_orders o
-						WHERE o.id = user_balance_lots.source_id
-						  AND o.business_type = ?
-						  AND COALESCE(o.group_id, '') = ?
-					)
-				)
-				OR
-				(
-					source_type = ? AND EXISTS (
-						SELECT 1 FROM redemptions r
-						WHERE r.id = user_balance_lots.source_id
-						  AND COALESCE(r.group_id, '') = ?
-					)
-				)
-				OR source_type = ?
-			`, UserBalanceLotSourceTopup, TopupOrderBusinessBalance, normalizedGroupID, UserBalanceLotSourceRedeem, normalizedGroupID, UserBalanceLotSourceCommunityOfferRefund)
-		}
+		query = balanceLotsForGroup(query, normalizedGroupID)
 		rows := make([]UserBalanceLot, 0)
 		if err := query.Find(&rows).Error; err != nil {
 			return err

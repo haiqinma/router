@@ -318,12 +318,15 @@ const RedemptionsTable = ({ sectionTabs = null, embedded = false }) => {
     loadDisplayUnits().then();
   }, [loadDisplayUnits]);
 
-  const manageRedemption = async (id, action, idx) => {
+  const manageRedemption = async (id, action) => {
     let data = { id };
     let res;
     switch (action) {
+      case 'archive':
+        res = await API.post(`/api/v1/admin/redemption/${id}/archive`);
+        break;
       case 'delete':
-        res = await API.delete(`/api/v1/admin/redemption/${id}/`);
+        res = await API.delete(`/api/v1/admin/redemption/${id}`);
         break;
       case 'enable':
         data.status = 1;
@@ -339,16 +342,17 @@ const RedemptionsTable = ({ sectionTabs = null, embedded = false }) => {
     const { success, message } = res.data;
     if (success) {
       showSuccess(t('token.messages.operation_success'));
-      let redemption = res.data.data;
-      let newRedemptions = [...redemptions];
-      let realIdx = (activePage - 1) * pageSize + idx;
-      if (action === 'delete') {
-        newRedemptions[realIdx].deleted = true;
-        setTotalCount((prev) => Math.max(prev - 1, 0));
+      if (isSearchMode) {
+        await searchRedemptions();
       } else {
-        newRedemptions[realIdx].status = redemption.status;
+        const removed = action === 'delete' || action === 'archive' || statusFilter !== 'all';
+        const lastPage = Math.max(1, Math.ceil((totalCount - Number(removed)) / pageSize));
+        const next = Math.min(activePage, lastPage);
+        setRedemptions([]);
+        await loadRedemptions(next, { status: statusFilter });
+        setActivePage(next);
+        patchQuery({ page: next });
       }
-      setRedemptions(newRedemptions);
     } else {
       showError(message);
     }
@@ -442,7 +446,7 @@ const RedemptionsTable = ({ sectionTabs = null, embedded = false }) => {
           let res;
           if (action === 'delete') {
             res = await API.delete(
-              `/api/v1/admin/redemption/${encodeURIComponent(id)}/`,
+              `/api/v1/admin/redemption/${encodeURIComponent(id)}`,
             );
           } else {
             res = await API.put('/api/v1/admin/redemption/?status_only=true', {
@@ -652,6 +656,7 @@ const RedemptionsTable = ({ sectionTabs = null, embedded = false }) => {
             batchSelectionMode
               ? {
                   ...batchActions.tableSelection,
+                  getCheckboxProps: (row) => ({ disabled: row.status === 3 }),
                   renderCell: (_, __, ___, originNode) => (
                     <span onClick={(event) => event.stopPropagation()}>
                       {originNode}
@@ -773,56 +778,67 @@ const RedemptionsTable = ({ sectionTabs = null, embedded = false }) => {
             key: 'actions',
             className: 'router-table-col-actions-icon',
             width: 120,
-            render: (_, redemption, idx) => (
+            render: (_, redemption) => (
               <div
                 className='router-action-group-tight router-table-actions-icon-compact'
                 onClick={(e) => {
                   e.stopPropagation();
                 }}
               >
-                <AppTableActionButton
-                  icon='copy outline'
-                  title={t('redemption.buttons.copy')}
-                  color='blue'
-                  onClick={async () => {
-                    if (await copy(redemption.code)) {
-                      showSuccess(t('token.messages.copy_success'));
-                    } else {
-                      showWarning(t('token.messages.copy_failed'));
-                      setSearchKeyword(redemption.code);
-                    }
-                  }}
-                />
-                <AppPopconfirm
-                  title={t('redemption.buttons.confirm_delete')}
-                  onConfirm={() => {
-                    manageRedemption(redemption.id, 'delete', idx);
-                  }}
-                >
-                  <span>
+                {redemption.status === 3 ? (
+                  <AppPopconfirm
+                    title={t('redemption.buttons.confirm_archive')}
+                    onConfirm={() => manageRedemption(redemption.id, 'archive')}
+                  >
+                    <span>
+                      <AppTableActionButton icon='archive' title={t('redemption.buttons.archive')} />
+                    </span>
+                  </AppPopconfirm>
+                ) : (
+                  <>
                     <AppTableActionButton
-                      icon='trash'
-                      title={t('redemption.buttons.delete')}
-                      color='red'
+                      icon='copy outline'
+                      title={t('redemption.buttons.copy')}
+                      color='blue'
+                      onClick={async () => {
+                        if (await copy(redemption.code)) {
+                          showSuccess(t('token.messages.copy_success'));
+                        } else {
+                          showWarning(t('token.messages.copy_failed'));
+                          setSearchKeyword(redemption.code);
+                        }
+                      }}
                     />
-                  </span>
-                </AppPopconfirm>
-                <AppTableActionButton
-                  icon={redemption.status === 1 ? 'close' : 'check'}
-                  title={
-                    redemption.status === 1
-                      ? t('redemption.buttons.disable')
-                      : t('redemption.buttons.enable')
-                  }
-                  disabled={redemption.status === 3}
-                  onClick={() => {
-                    manageRedemption(
-                      redemption.id,
-                      redemption.status === 1 ? 'disable' : 'enable',
-                      idx,
-                    );
-                  }}
-                />
+                    <AppPopconfirm
+                      title={t('redemption.buttons.confirm_delete')}
+                      onConfirm={() => {
+                        manageRedemption(redemption.id, 'delete');
+                      }}
+                    >
+                      <span>
+                        <AppTableActionButton
+                          icon='trash'
+                          title={t('redemption.buttons.delete')}
+                          color='red'
+                        />
+                      </span>
+                    </AppPopconfirm>
+                    <AppTableActionButton
+                      icon={redemption.status === 1 ? 'close' : 'check'}
+                      title={
+                        redemption.status === 1
+                          ? t('redemption.buttons.disable')
+                          : t('redemption.buttons.enable')
+                      }
+                      onClick={() => {
+                        manageRedemption(
+                          redemption.id,
+                          redemption.status === 1 ? 'disable' : 'enable',
+                        );
+                      }}
+                    />
+                  </>
+                )}
               </div>
             ),
           },

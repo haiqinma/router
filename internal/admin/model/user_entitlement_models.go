@@ -125,102 +125,30 @@ func listUserEntitlementSourcesWithDB(db *gorm.DB, userID string, now int64) ([]
 		}))
 	}
 
-	topupLots := make([]struct {
-		LotID    string
-		SourceID string
-	}, 0)
+	// Orders and codes only supply display metadata. The lot owns the grant.
+	var lots []struct{ SourceID, SourceType, GroupID, GroupName, TopupPlanID, Title, Name string }
 	if err := db.Table(UserBalanceLotsTableName+" AS l").
-		Select("l.id AS lot_id", "l.source_id").
-		Where("l.user_id = ? AND l.source_type = ? AND l.status = ? AND l.remaining_amount > 0 AND (l.expires_at = 0 OR l.expires_at > ?)",
-			normalizedUserID,
-			UserBalanceLotSourceTopup,
-			UserBalanceLotStatusActive,
-			effectiveNow,
-		).
+		Select("l.source_id, l.source_type, l.group_id, g.name AS group_name, o.topup_plan_id, o.title, r.name").
+		Joins("JOIN groups g ON g.id = l.group_id AND g.enabled = ?", true).
+		Joins("LEFT JOIN topup_orders o ON l.source_type = ? AND o.id = l.source_id AND o.user_id = l.user_id", UserBalanceLotSourceTopup).
+		Joins("LEFT JOIN redemptions r ON l.source_type = ? AND r.id = l.source_id AND r.redeemed_by_user_id = l.user_id", UserBalanceLotSourceRedeem).
+		Where("l.user_id = ? AND l.source_type IN ? AND TRIM(l.group_id) <> '' AND l.status = ? AND l.remaining_amount > 0 AND (l.expires_at = 0 OR l.expires_at > ?)",
+			normalizedUserID, []string{UserBalanceLotSourceTopup, UserBalanceLotSourceRedeem}, UserBalanceLotStatusActive, effectiveNow).
 		Order("l.granted_at desc, l.created_at desc, l.id desc").
-		Scan(&topupLots).Error; err != nil {
+		Scan(&lots).Error; err != nil {
 		return nil, err
 	}
-	if len(topupLots) > 0 {
-		orderIDs := make([]string, 0, len(topupLots))
-		for _, lot := range topupLots {
-			orderID := strings.TrimSpace(lot.SourceID)
-			if orderID != "" {
-				orderIDs = append(orderIDs, orderID)
+	for _, lot := range lots {
+		source := UserEntitlementSource{SourceID: lot.SourceID, GroupID: lot.GroupID, GroupName: lot.GroupName}
+		if lot.SourceType == UserBalanceLotSourceTopup {
+			source.SourceType, source.SourceName, source.Priority = UserEntitlementSourceTopup, lot.Title, 20
+			if strings.TrimSpace(lot.TopupPlanID) != "" {
+				source.SourceID = lot.TopupPlanID
 			}
+		} else {
+			source.SourceType, source.SourceName, source.Priority = UserEntitlementSourceRedemption, lot.Name, 30
 		}
-		if len(orderIDs) > 0 {
-			topupRows := make([]struct {
-				OrderID     string
-				TopupPlanID string
-				GroupID     string
-				Title       string
-			}, 0)
-			if err := db.Table(TopupOrdersTableName+" AS o").
-				Select("o.id AS order_id", "o.topup_plan_id", "o.group_id", "o.title").
-				Joins("JOIN groups g ON g.id = o.group_id AND g.enabled = ?", true).
-				Where("o.id IN ? AND o.business_type = ? AND o.group_id <> ?", orderIDs, TopupOrderBusinessBalance, "").
-				Scan(&topupRows).Error; err != nil {
-				return nil, err
-			}
-			topupByOrderID := make(map[string]struct {
-				OrderID     string
-				TopupPlanID string
-				GroupID     string
-				Title       string
-			}, len(topupRows))
-			for _, item := range topupRows {
-				topupByOrderID[strings.TrimSpace(item.OrderID)] = item
-			}
-			for _, lot := range topupLots {
-				item, ok := topupByOrderID[strings.TrimSpace(lot.SourceID)]
-				if !ok {
-					continue
-				}
-				sourceID := strings.TrimSpace(item.TopupPlanID)
-				if sourceID == "" {
-					sourceID = strings.TrimSpace(item.OrderID)
-				}
-				sources = append(sources, normalizeEntitlementSource(UserEntitlementSource{
-					SourceType: UserEntitlementSourceTopup,
-					SourceID:   sourceID,
-					SourceName: item.Title,
-					GroupID:    item.GroupID,
-					Priority:   20,
-				}))
-			}
-		}
-	}
-
-	redemptionRows := make([]struct {
-		LotID        string
-		RedemptionID string
-		GroupID      string
-		Name         string
-	}, 0)
-	if err := db.Table(UserBalanceLotsTableName+" AS l").
-		Select("l.id AS lot_id", "r.id AS redemption_id", "r.group_id", "r.name").
-		Joins("JOIN redemptions AS r ON r.id = l.source_id").
-		Joins("JOIN groups g ON g.id = r.group_id AND g.enabled = ?", true).
-		Where("l.user_id = ? AND l.source_type = ? AND l.status = ? AND l.remaining_amount > 0 AND (l.expires_at = 0 OR l.expires_at > ?)",
-			normalizedUserID,
-			UserBalanceLotSourceRedeem,
-			UserBalanceLotStatusActive,
-			effectiveNow,
-		).
-		Where("r.group_id <> ?", "").
-		Order("l.granted_at desc, l.created_at desc, l.id desc").
-		Scan(&redemptionRows).Error; err != nil {
-		return nil, err
-	}
-	for _, item := range redemptionRows {
-		sources = append(sources, normalizeEntitlementSource(UserEntitlementSource{
-			SourceType: UserEntitlementSourceRedemption,
-			SourceID:   item.RedemptionID,
-			SourceName: item.Name,
-			GroupID:    item.GroupID,
-			Priority:   30,
-		}))
+		sources = append(sources, source)
 	}
 
 	seen := make(map[string]struct{}, len(sources))
@@ -252,6 +180,32 @@ func listUserEntitlementSourcesWithDB(db *gorm.DB, userID string, now int64) ([]
 
 func ListUserEntitlementSources(userID string) ([]UserEntitlementSource, error) {
 	return listUserEntitlementSourcesWithDB(DB, userID, helper.GetTimestamp())
+}
+
+// ListUserEntitlementGroupIDsWithDB returns the enabled groups that currently
+// authorize the user through an active package or an active balance lot. It
+// intentionally excludes account-wide refund lots because those lots can be
+// spent only within a group that another entitlement already authorizes.
+func ListUserEntitlementGroupIDsWithDB(db *gorm.DB, userID string, now int64) ([]string, error) {
+	sources, err := listUserEntitlementSourcesWithDB(db, userID, now)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]struct{}, len(sources))
+	groupIDs := make([]string, 0, len(sources))
+	for _, source := range sources {
+		groupID := strings.TrimSpace(source.GroupID)
+		if groupID == "" {
+			continue
+		}
+		if _, exists := seen[groupID]; exists {
+			continue
+		}
+		seen[groupID] = struct{}{}
+		groupIDs = append(groupIDs, groupID)
+	}
+	sort.Strings(groupIDs)
+	return groupIDs, nil
 }
 
 func listEntitlementGroupModels(ctx context.Context, db *gorm.DB, groupID string) ([]string, error) {

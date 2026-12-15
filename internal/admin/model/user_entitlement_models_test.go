@@ -136,6 +136,7 @@ func TestBuildUserEntitlementModelsMergesPackageTopupAndRedemption(t *testing.T)
 		UserID:      "user-1",
 		SourceType:  UserBalanceLotSourceTopup,
 		SourceID:    "topup-order-1",
+		GroupID:     "group-topup",
 		TotalAmount: 100,
 		GrantedAt:   now,
 	}); err != nil {
@@ -155,6 +156,7 @@ func TestBuildUserEntitlementModelsMergesPackageTopupAndRedemption(t *testing.T)
 		UserID:      "user-1",
 		SourceType:  UserBalanceLotSourceRedeem,
 		SourceID:    "redemption-1",
+		GroupID:     "group-redeem",
 		TotalAmount: 100,
 		GrantedAt:   now,
 	}); err != nil {
@@ -245,6 +247,7 @@ func TestConsumeUserBalanceLotsForGroupOnlyConsumesMatchingGroup(t *testing.T) {
 			UserID:      "user-1",
 			SourceType:  UserBalanceLotSourceTopup,
 			SourceID:    order.Id,
+			GroupID:     order.GroupID,
 			TotalAmount: 100,
 			GrantedAt:   now,
 		}); err != nil {
@@ -339,6 +342,7 @@ func TestGetEffectiveUserBalanceAmountForGroupOnlyIncludesMatchingActiveLots(t *
 			UserID:      "user-1",
 			SourceType:  UserBalanceLotSourceTopup,
 			SourceID:    order.Id,
+			GroupID:     order.GroupID,
 			TotalAmount: 100,
 			GrantedAt:   now,
 			ExpiresAt:   0,
@@ -350,6 +354,7 @@ func TestGetEffectiveUserBalanceAmountForGroupOnlyIncludesMatchingActiveLots(t *
 		UserID:      "user-1",
 		SourceType:  UserBalanceLotSourceRedeem,
 		SourceID:    "redemption-expired",
+		GroupID:     "group-b",
 		TotalAmount: 80,
 		GrantedAt:   now - 20,
 		ExpiresAt:   now - 1,

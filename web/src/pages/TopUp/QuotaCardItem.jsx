@@ -1,6 +1,7 @@
 import React from 'react';
 import { timestamp2string } from '../../helpers';
 import { formatRequestCount } from '../../helpers/package';
+import BalanceGroup, { isBalanceGroupPaused } from '../../components/BalanceGroup';
 import { AppTag } from '../../router-ui';
 
 const renderQuotaCardStatus = (status, t) => {
@@ -64,11 +65,16 @@ const QuotaCardItem = ({ card, renderAmount, onClick, t }) => {
       <div className='router-quota-card-header'>
         <div className='router-quota-card-heading'>
           <span className='router-quota-card-kind'>
-            {getQuotaCardKindLabel(card?.kind, t)}
+            {card?.balance_lot?.group_status === 'shared'
+              ? t('topup.balance_lots.group.shared')
+              : getQuotaCardKindLabel(card?.kind, t)}
           </span>
           <span className='router-quota-card-name'>{card?.name || '-'}</span>
+          {card?.balance_lot && card.balance_lot.group_status !== 'shared' && (
+            <BalanceGroup lot={card.balance_lot} />
+          )}
         </div>
-        {renderQuotaCardStatus(card?.status, t)}
+        {(!active || !isBalanceGroupPaused(card?.balance_lot)) && renderQuotaCardStatus(card?.status, t)}
       </div>
       <div className='router-quota-card-primary-label'>{primaryLabel}</div>
       <div className='router-quota-card-primary-value'>
