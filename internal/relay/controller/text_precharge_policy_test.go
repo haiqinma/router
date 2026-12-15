@@ -12,12 +12,12 @@ import (
 )
 
 func TestTextPrechargePolicyGlobalDefaultKeepsConfiguredReserve(t *testing.T) {
-	resolved := billing.ResolvePrechargePolicy(nil, config.PreConsumedQuota)
+	resolved := billing.ResolvePrechargePolicy(nil, config.PrechargeReserveTokens)
 	if resolved.Source != "global_default" || resolved.Policy.Type != billing.PrechargeTokenizerEstimate {
 		t.Fatalf("global default resolution = %+v", resolved)
 	}
-	if got := resolved.Policy.ReserveTokens(120, 80); got != config.PreConsumedQuota+200 {
-		t.Fatalf("global default reserve = %d, want %d", got, config.PreConsumedQuota+200)
+	if got := resolved.Policy.ReserveTokens(120, 80); got != config.PrechargeReserveTokens+200 {
+		t.Fatalf("global default reserve = %d, want %d", got, config.PrechargeReserveTokens+200)
 	}
 }
 
@@ -25,7 +25,7 @@ func TestTextPrechargePolicyUsesPublishedBillingVersion(t *testing.T) {
 	spec := &adminmodel.ProviderModelSpecification{Version: 1, Billing: &adminmodel.ProviderModelBillingSpecification{
 		Version: 7, PrechargePolicy: billing.PrechargeFixedReserve, MinimumReserve: 1234,
 	}}
-	resolved := billing.ResolvePrechargePolicy(spec, config.PreConsumedQuota)
+	resolved := billing.ResolvePrechargePolicy(spec, config.PrechargeReserveTokens)
 	if resolved.Version != "billing-v7" || resolved.Policy.ReserveTokens(1000, 1000) != 1234 {
 		t.Fatalf("published resolution = %+v", resolved)
 	}

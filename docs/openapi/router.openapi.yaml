@@ -1590,6 +1590,7 @@ paths:
     put:
       tags: [Admin Billing]
       summary: Update billing currency
+      description: USD and YYC must remain enabled at 1000000 and 1 YYC per unit respectively.
       parameters:
         - $ref: "#/components/parameters/CodePath"
       requestBody: { $ref: "#/components/requestBodies/JSONBody" }
@@ -1598,6 +1599,7 @@ paths:
     delete:
       tags: [Admin Billing]
       summary: Delete billing currency
+      description: USD and YYC cannot be deleted.
       parameters:
         - $ref: "#/components/parameters/CodePath"
       responses:
@@ -1612,10 +1614,10 @@ paths:
     get:
       tags: [Admin Billing]
       summary: Check YYC ledger versions, limits and balance reconciliation without changing data
-      description: Requires administrator authentication. Read-only check for the prepared dual-version ledger. This endpoint does not convert balances, alter rates, or pause traffic.
+      description: Requires administrator authentication. Read-only check for current assets and versioned history. This endpoint does not convert balances, alter rates, or pause traffic.
       responses:
         "200":
-          description: Preparation checks and blocking findings.
+          description: Ledger consistency checks and blocking findings.
           content:
             application/json:
               schema:

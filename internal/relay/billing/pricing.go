@@ -153,18 +153,6 @@ func (snapshot *BillingSnapshot) SetBillingRatioBreakdown(ratio model.BillingRat
 	snapshot.ModelChannelRatio = ratio.ModelChannelRatio
 }
 
-func ComputeTextPreConsumedQuota(promptTokens int, maxCompletionTokens int, pricing model.ResolvedModelPricing, groupRatio float64) (int64, error) {
-	snapshot, err := ComputeTextPreConsumedBillingSnapshot(promptTokens, maxCompletionTokens, pricing, groupRatio)
-	if err != nil {
-		return 0, err
-	}
-	return snapshot.ChargeAmount, nil
-}
-
-func ComputeTextPreConsumedBillingSnapshot(promptTokens int, maxCompletionTokens int, pricing model.ResolvedModelPricing, groupRatio float64) (BillingSnapshot, error) {
-	return ComputeTextPreConsumedBillingSnapshotWithReservedTokens(promptTokens, maxCompletionTokens, config.PreConsumedQuota, pricing, groupRatio)
-}
-
 // ComputeTextPreConsumedBillingSnapshotWithReservedTokens uses an explicit
 // request-time reserve instead of the global default reserve.
 func ComputeTextPreConsumedBillingSnapshotWithReservedTokens(promptTokens int, maxCompletionTokens int, reservedTokens int64, pricing model.ResolvedModelPricing, groupRatio float64) (BillingSnapshot, error) {

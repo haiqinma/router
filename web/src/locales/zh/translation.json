@@ -4129,13 +4129,13 @@
         "new_user_reward": "新客奖励",
         "new_user_reward_description": "新用户注册成功后发放奖励。请选择一个充值额度作为奖励来源，留空表示不发放。",
         "reward_plan_placeholder": "请选择充值额度（默认不发放）",
-        "pre_consume": "预扣金额",
-        "pre_consume_placeholder": "请求结束后按实际消耗补扣或退回",
-        "pre_consume_description": "请求开始时先预留一笔金额，请求完成后再按实际消耗结算，多退少补。",
+        "pre_consume": "预留词元数",
+        "pre_consume_placeholder": "请输入非负整数",
+        "pre_consume_description": "预估扣费时默认预留的词元数，最终按实际用量结算。",
         "inviter_reward": "邀请奖励",
         "inviter_reward_description": "用户通过邀请链接完成注册后，给邀请人发放奖励。请选择一个充值额度作为奖励来源，留空表示不发放。",
         "messages": {
-          "amount_invalid": "金额必须大于或等于 0",
+          "tokens_invalid": "预留词元数必须是非负安全整数",
           "plan_invalid": "充值额度无效，请刷新后重试"
         },
         "buttons": {
@@ -4152,7 +4152,7 @@
         "description": "配置余额提醒和渠道超时阈值。",
         "max_response_time": "渠道超时阈值",
         "max_response_time_placeholder": "单位秒，渠道测试超过该时间会自动禁用",
-        "quota_reminder": "余额告警阈值",
+        "quota_reminder": "余额告警阈值（YYC）",
         "quota_reminder_placeholder": "用户余额低于该值时发送提醒",
         "buttons": {
           "save": "保存监控设置"
@@ -4340,7 +4340,7 @@
     "exchange": {
       "title": "YYC 汇率",
       "description": "维护原币种到 YYC 的计费汇率，以及同步得到的法币货币对汇率。",
-      "subtitle": "手动行用于请求扣费：1 原币种 = N YYC。同步行只用于参考和自动维护汇率来源。",
+      "subtitle": "YYC 折算率用于计费，市场汇率供参考。",
       "empty": "暂无汇率数据",
       "columns": {
         "pair": "货币对",
@@ -4353,7 +4353,8 @@
       },
       "rate_display": "1 {{base}} = {{value}} {{quote}}",
       "providers": {
-        "manual": "手动"
+        "manual": "手动",
+        "fixed": "固定基准"
       },
       "buttons": {
         "sync": "同步",

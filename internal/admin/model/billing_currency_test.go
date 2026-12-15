@@ -24,13 +24,7 @@ func TestNormalizeBillingCurrencyCode(t *testing.T) {
 	}
 }
 
-func TestDefaultBillingCurrenciesUsesQuotaPerUnit(t *testing.T) {
-	origin := config.QuotaPerUnit
-	config.QuotaPerUnit = 600000
-	defer func() {
-		config.QuotaPerUnit = origin
-	}()
-
+func TestDefaultBillingCurrenciesUseFixedYYCBaseline(t *testing.T) {
 	rows := defaultBillingCurrencies()
 	if len(rows) != 3 {
 		t.Fatalf("defaultBillingCurrencies len=%d, want 3", len(rows))
@@ -47,8 +41,8 @@ func TestDefaultBillingCurrenciesUsesQuotaPerUnit(t *testing.T) {
 	if got := byCode[BillingCurrencyCodeYYC].MinorUnit; got != defaultYYCMinorUnit {
 		t.Fatalf("YYC minor_unit=%v, want %v", got, defaultYYCMinorUnit)
 	}
-	if got := byCode[BillingCurrencyCodeUSD].ChargeRate; got != 600000 {
-		t.Fatalf("USD charge_rate=%v, want 600000", got)
+	if got := byCode[BillingCurrencyCodeUSD].ChargeRate; got != config.YYCPerUSD {
+		t.Fatalf("USD charge_rate=%v, want 1000000", got)
 	}
 	if got := byCode[BillingCurrencyCodeUSD].MinorUnit; got != defaultFiatMinorUnit {
 		t.Fatalf("USD minor_unit=%v, want %v", got, defaultFiatMinorUnit)
@@ -143,5 +137,90 @@ func TestMigrateBillingCurrencyChargeRateHandlesCurrentBaselineSchema(t *testing
 		}).Error
 	}); err != nil {
 		t.Fatalf("migration left the current-schema transaction unusable: %v", err)
+	}
+}
+
+func TestFixedBillingRatesAndEditableFiat(t *testing.T) {
+	db, _ := prepareYYCLedgerPreflightDBs(t, t.Name())
+	billingCurrencyIndexLock.RLock()
+	old := billingCurrencyCache
+	billingCurrencyIndexLock.RUnlock()
+	t.Cleanup(func() {
+		billingCurrencyIndexLock.Lock()
+		billingCurrencyCache = old
+		billingCurrencyIndexLock.Unlock()
+	})
+	for code, rate := range map[string]float64{"usd": 1_000_000, "YYC": 1} {
+		if err := DeleteBillingCurrencyWithDB(db, code); err == nil {
+			t.Fatal("deleted fixed currency", code)
+		}
+		for _, mutate := range []func(*BillingCurrency){
+			func(row *BillingCurrency) { row.Status = BillingCurrencyStatusDisabled },
+			func(row *BillingCurrency) { row.ChargeRate /= 2 },
+		} {
+			if _, err := UpdateBillingCurrencyWithDB(db, code, func(row BillingCurrency) (BillingCurrency, error) { mutate(&row); return row, nil }); err == nil {
+				t.Fatal("modified fixed currency", code)
+			}
+		}
+		if _, err := UpdateBillingCurrencyWithDB(db, code, func(row BillingCurrency) (BillingCurrency, error) { row.Name = "updated"; return row, nil }); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := GetBillingCurrencyChargeRate(code); err != nil || got != rate {
+			t.Fatalf("%s rate %v, err %v", code, got, err)
+		}
+	}
+	if _, err := CreateBillingCurrencyWithDB(db, BillingCurrency{Code: "CNY", Name: "Yuan", Status: BillingCurrencyStatusEnabled, ChargeRate: 142000}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := UpdateBillingCurrencyWithDB(db, "cny", func(row BillingCurrency) (BillingCurrency, error) { row.ChargeRate = 143000; return row, nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := GetBillingCurrencyChargeRate("CNY"); err != nil || got != 143000 {
+		t.Fatalf("CNY rate %v, err %v", got, err)
+	}
+	if err := db.Model(&BillingCurrency{}).Where("code = ?", "USD").Update("charge_rate", 500000).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := SyncBillingCurrencyCatalogWithDB(db); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := GetBillingCurrencyChargeRate("USD"); err != nil || got != 1000000 {
+		t.Fatalf("stale USD rate %v, err %v", got, err)
+	}
+	var persisted BillingCurrency
+	if err := db.First(&persisted, "code = ?", "USD").Error; err != nil || persisted.ChargeRate != 500000 {
+		t.Fatalf("catalog reload modified persisted rate: %+v %v", persisted, err)
+	}
+}
+
+func TestDropRetiredRateRequiresCutoverAndPreservesChargeRate(t *testing.T) {
+	db, _ := prepareYYCLedgerPreflightDBs(t, t.Name())
+	if err := dropRetiredBillingCurrencyRate(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("ALTER TABLE billing_currencies ADD COLUMN yyc_per_unit double precision DEFAULT 500000").Error; err != nil {
+		t.Fatal(err)
+	}
+	tx := db.Begin()
+	if err := tx.Where("version = ?", yycMainCutoverMigration).Delete(&SchemaMigration{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := dropRetiredBillingCurrencyRate(tx); err == nil {
+		t.Fatal("dropped old column before cutover")
+	}
+	if err := tx.Rollback().Error; err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := dropRetiredBillingCurrencyRate(db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if has, err := billingCurrencyColumnExistsWithDB(db, "yyc_per_unit"); err != nil || has {
+		t.Fatalf("old column: %t %v", has, err)
+	}
+	var usd BillingCurrency
+	if err := db.First(&usd, "code = ?", "USD").Error; err != nil || usd.ChargeRate != 1000000 {
+		t.Fatalf("current rate changed: %+v %v", usd, err)
 	}
 }

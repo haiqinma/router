@@ -25,14 +25,6 @@ const billingReportCacheTTL = 30 * time.Second
 
 var billingReportCache = cache.NewTTL(256)
 
-func usdChargeRate() float64 {
-	value, err := model.GetBillingCurrencyChargeRate(model.BillingCurrencyCodeUSD)
-	if err != nil || value <= 0 {
-		return config.QuotaPerUnit
-	}
-	return value
-}
-
 type upsertBillingCurrencyRequest struct {
 	Code       string  `json:"code"`
 	Name       string  `json:"name"`
@@ -699,10 +691,10 @@ func GetFinanceConsistency(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": result})
 }
 
-// GetYYCLedgerPreflight inspects the prepared dual-version ledger without
+// GetYYCLedgerPreflight checks current assets and versioned history without
 // changing account data, billing rates, or runtime configuration.
 func GetYYCLedgerPreflight(c *gin.Context) {
-	result := model.BuildYYCLedgerPreflight(model.DB, model.LOG_DB, config.QuotaPerUnit)
+	result := model.BuildYYCLedgerPreflight(model.DB, model.LOG_DB, config.YYCPerUSD)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -910,7 +902,7 @@ func GetPublicBillingCurrencies(c *gin.Context) {
 			Name:       "US Dollar",
 			Symbol:     "$",
 			MinorUnit:  6,
-			ChargeRate: usdChargeRate(),
+			ChargeRate: config.YYCPerUSD,
 		})
 	}
 
@@ -1136,7 +1128,7 @@ func GetSubscription(c *gin.Context) {
 		return
 	}
 	quota := remainQuota + usedQuota
-	amount := float64(quota) / usdChargeRate()
+	amount := float64(quota) / config.YYCPerUSD
 	if token != nil && token.UnlimitedQuota {
 		amount = 100000000
 	}
@@ -1177,7 +1169,7 @@ func GetUsage(c *gin.Context) {
 		})
 		return
 	}
-	amount := float64(quota) / usdChargeRate()
+	amount := float64(quota) / config.YYCPerUSD
 	usage := billingsvc.OpenAIUsageResponse{
 		Object:     "list",
 		TotalUsage: amount * 100,

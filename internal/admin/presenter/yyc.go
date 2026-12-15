@@ -50,17 +50,6 @@ func NewToken(token *model.Token) *Token {
 	}
 }
 
-func NewCreatedToken(token *model.Token) *Token {
-	if token == nil {
-		return nil
-	}
-	return &Token{
-		Token:           token,
-		RemainingAmount: token.RemainQuota,
-		UsedAmount:      token.UsedQuota,
-	}
-}
-
 func NewTokens(tokens []*model.Token) []*Token {
 	items := make([]*Token, 0, len(tokens))
 	for _, token := range tokens {

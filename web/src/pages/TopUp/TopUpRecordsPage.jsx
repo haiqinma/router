@@ -262,8 +262,8 @@ const TopUpRecordsPage = ({ embedded = false }) => {
           if (order.business_type === 'package_purchase') {
             return order.package_name || order.title || '-';
           }
-          if (order.quota > 0) {
-            return renderDisplayAmount(order.display_credit_amount ?? order.quota);
+          if (order.display_credit_amount > 0) {
+            return renderDisplayAmount(order.display_credit_amount);
           }
           return order.title || '-';
         },

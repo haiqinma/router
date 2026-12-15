@@ -1,27 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   API,
   showError,
-  showSuccess,
   timestamp2string,
 } from '../helpers';
-import {
-  applyBillingInputValues,
-  buildBillingCurrencyIndex,
-  buildBillingUnitOptions,
-  convertBillingInputValueUnit,
-  createBillingUnitState,
-  BILLING_OPTION_SETTING_KEYS,
-  billingInputValueToChargeAmount,
-  resolveDefaultBillingUnit,
-  resolveBillingInputStep,
-} from '../helpers/billing';
-import UnitDropdown from './UnitDropdown';
+import { parseReserveTokens } from '../helpers/billingUnits.mjs';
 import {
   AppAlert,
   AppButton,
-  AppCompact,
   AppDivider,
   AppField,
   AppFilterHeader,
@@ -52,11 +39,11 @@ const formatPlanNumber = (value) => {
   return numeric.toFixed(6).replace(/\.?0+$/, '');
 };
 
-const BALANCE_OPTION_KEYS = {
+const OPERATION_KEYS = {
   newUserRewardPlan: 'NewUserRewardTopupPlanID',
   inviterRewardPlan: 'InviterRewardTopupPlanID',
   balanceReminderThreshold: 'QuotaRemindThreshold',
-  preConsumedAmount: 'PreConsumedQuota',
+  reserveTokens: 'PreConsumedQuota',
 };
 
 const PRICING_POLICY_KEYS = {
@@ -70,10 +57,10 @@ const OperationSetting = ({ section = '', showSectionTitle = true }) => {
   const { t } = useTranslation();
   const now = new Date();
   const [inputs, setInputs] = useState({
-    [BALANCE_OPTION_KEYS.newUserRewardPlan]: '',
-    [BALANCE_OPTION_KEYS.inviterRewardPlan]: '',
-    [BALANCE_OPTION_KEYS.balanceReminderThreshold]: 0,
-    [BALANCE_OPTION_KEYS.preConsumedAmount]: 0,
+    [OPERATION_KEYS.newUserRewardPlan]: '',
+    [OPERATION_KEYS.inviterRewardPlan]: '',
+    [OPERATION_KEYS.balanceReminderThreshold]: 0,
+    [OPERATION_KEYS.reserveTokens]: 0,
     ChannelDisableThreshold: 0,
     LogConsumeEnabled: '',
     RetryTimes: 0,
@@ -88,12 +75,6 @@ const OperationSetting = ({ section = '', showSectionTitle = true }) => {
   const [originInputs, setOriginInputs] = useState({});
   const [topupPlanOptions, setTopupPlanOptions] = useState([]);
   const [topupPlanById, setTopupPlanById] = useState({});
-  const [billingCurrencyIndex, setBillingCurrencyIndex] = useState(
-    buildBillingCurrencyIndex([], { activeOnly: true })
-  );
-  const [billingCurrenciesReady, setBillingCurrenciesReady] = useState(false);
-  const [billingUnits, setBillingUnits] = useState(createBillingUnitState('USD'));
-  const [billingDisplayInitialized, setBillingDisplayInitialized] = useState(false);
   const [loading, setLoading] = useState(false);
   const normalizedSection = (section || '').trim().toLowerCase();
   const showAllSections =
@@ -161,7 +142,6 @@ const OperationSetting = ({ section = '', showSectionTitle = true }) => {
         }
         newInputs[item.key] = item.value;
       });
-      setBillingDisplayInitialized(false);
       setInputs(newInputs);
       setOriginInputs(newInputs);
     } else {
@@ -172,13 +152,7 @@ const OperationSetting = ({ section = '', showSectionTitle = true }) => {
   useEffect(() => {
     getOptions().then();
     loadTopupPlans().then();
-    loadBillingCurrencies().then();
   }, []);
-
-  const billingUnitOptions = useMemo(
-    () => buildBillingUnitOptions(billingCurrencyIndex),
-    [billingCurrencyIndex]
-  );
 
   const loadTopupPlans = async () => {
     try {
@@ -233,48 +207,6 @@ const OperationSetting = ({ section = '', showSectionTitle = true }) => {
     }
   };
 
-  const loadBillingCurrencies = async () => {
-    try {
-      const res = await API.get('/api/v1/admin/billing/currencies');
-      const { success, message, data } = res.data || {};
-      if (!success) {
-        showError(message || t('setting.currency.catalog.messages.load_failed'));
-        return;
-      }
-      const rows = (Array.isArray(data) ? data : [])
-        .map((item) => ({
-          ...item,
-          minor_unit: Number(item?.minor_unit ?? 6),
-          charge_rate:
-            item?.charge_rate === 0 || item?.charge_rate
-              ? `${item.charge_rate}`
-              : '',
-          status: Number(item?.status || 1),
-          _isNew: false,
-        }))
-        .sort((a, b) => (a.code || '').localeCompare(b.code || ''));
-      const nextCurrencyIndex = buildBillingCurrencyIndex(rows, {
-        activeOnly: true,
-      });
-      const defaultBillingUnit = resolveDefaultBillingUnit(nextCurrencyIndex);
-      setBillingCurrencyIndex(nextCurrencyIndex);
-      setBillingUnits((prev) =>
-        BILLING_OPTION_SETTING_KEYS.reduce((result, key) => {
-          const currentUnit = (prev?.[key] || '').toString().trim().toUpperCase();
-          result[key] =
-            currentUnit && nextCurrencyIndex[currentUnit]
-              ? currentUnit
-              : defaultBillingUnit;
-          return result;
-        }, {})
-      );
-    } catch (error) {
-      showError(error?.message || t('setting.currency.catalog.messages.load_failed'));
-    } finally {
-      setBillingCurrenciesReady(true);
-    }
-  };
-
   const updateOption = async (key, value) => {
     setLoading(true);
     let nextValue = value;
@@ -285,7 +217,7 @@ const OperationSetting = ({ section = '', showSectionTitle = true }) => {
     }
     const res = await API.put('/api/v1/admin/option/', {
       key,
-      value: nextValue,
+      value: normalizeOptionValue(nextValue),
     });
     const { success, message } = res.data;
     if (success) {
@@ -321,23 +253,23 @@ const OperationSetting = ({ section = '', showSectionTitle = true }) => {
           );
         }
         if (
-          originInputs[BALANCE_OPTION_KEYS.balanceReminderThreshold] !==
-          inputs[BALANCE_OPTION_KEYS.balanceReminderThreshold]
+          originInputs[OPERATION_KEYS.balanceReminderThreshold] !==
+          inputs[OPERATION_KEYS.balanceReminderThreshold]
         ) {
           await updateOption(
-            BALANCE_OPTION_KEYS.balanceReminderThreshold,
-            inputs[BALANCE_OPTION_KEYS.balanceReminderThreshold]
+            OPERATION_KEYS.balanceReminderThreshold,
+            inputs[OPERATION_KEYS.balanceReminderThreshold]
           );
         }
         break;
       case 'balance':
         {
           const newUserRewardPlanID = normalizeOptionValue(
-            inputs[BALANCE_OPTION_KEYS.newUserRewardPlan],
+            inputs[OPERATION_KEYS.newUserRewardPlan],
             '',
           ).trim();
           const inviterRewardPlanID = normalizeOptionValue(
-            inputs[BALANCE_OPTION_KEYS.inviterRewardPlan],
+            inputs[OPERATION_KEYS.inviterRewardPlan],
             '',
           ).trim();
           if (newUserRewardPlanID && !topupPlanById[newUserRewardPlanID]) {
@@ -348,42 +280,34 @@ const OperationSetting = ({ section = '', showSectionTitle = true }) => {
             showError(t('setting.operation.quota.messages.plan_invalid'));
             break;
           }
-          const preConsumedChargeAmount = billingInputValueToChargeAmount(
-            inputs[BALANCE_OPTION_KEYS.preConsumedAmount],
-            billingUnits[BALANCE_OPTION_KEYS.preConsumedAmount],
-            billingCurrencyIndex
+          const reserveTokens = parseReserveTokens(
+            inputs[OPERATION_KEYS.reserveTokens],
           );
-          if (
-            !Number.isFinite(preConsumedChargeAmount) ||
-            preConsumedChargeAmount < 0
-          ) {
-            showError(t('setting.operation.quota.messages.amount_invalid'));
+          if (reserveTokens === null) {
+            showError(t('setting.operation.quota.messages.tokens_invalid'));
             break;
           }
           if (
-            normalizeOptionValue(originInputs[BALANCE_OPTION_KEYS.preConsumedAmount], '0') !==
-            `${Math.trunc(preConsumedChargeAmount)}`
+            normalizeOptionValue(originInputs[OPERATION_KEYS.reserveTokens]) !==
+            String(reserveTokens)
           ) {
-            await updateOption(
-              BALANCE_OPTION_KEYS.preConsumedAmount,
-              `${Math.trunc(preConsumedChargeAmount)}`
-            );
+            await updateOption(OPERATION_KEYS.reserveTokens, String(reserveTokens));
           }
           if (
-            normalizeOptionValue(originInputs[BALANCE_OPTION_KEYS.newUserRewardPlan], '') !==
+            normalizeOptionValue(originInputs[OPERATION_KEYS.newUserRewardPlan], '') !==
             newUserRewardPlanID
           ) {
             await updateOption(
-              BALANCE_OPTION_KEYS.newUserRewardPlan,
+              OPERATION_KEYS.newUserRewardPlan,
               newUserRewardPlanID
             );
           }
           if (
-            normalizeOptionValue(originInputs[BALANCE_OPTION_KEYS.inviterRewardPlan], '') !==
+            normalizeOptionValue(originInputs[OPERATION_KEYS.inviterRewardPlan], '') !==
             inviterRewardPlanID
           ) {
             await updateOption(
-              BALANCE_OPTION_KEYS.inviterRewardPlan,
+              OPERATION_KEYS.inviterRewardPlan,
               inviterRewardPlanID
             );
           }
@@ -481,91 +405,6 @@ const OperationSetting = ({ section = '', showSectionTitle = true }) => {
     }
   };
 
-  useEffect(() => {
-    if (billingDisplayInitialized) {
-      return;
-    }
-    if (!billingCurrenciesReady) {
-      return;
-    }
-    if (Object.keys(originInputs || {}).length === 0) {
-      return;
-    }
-    const defaultBillingUnit = resolveDefaultBillingUnit(billingCurrencyIndex);
-    const nextBillingUnits = BILLING_OPTION_SETTING_KEYS.reduce((result, key) => {
-      const currentUnit = (billingUnits?.[key] || '').toString().trim().toUpperCase();
-      result[key] =
-        currentUnit && billingCurrencyIndex[currentUnit]
-          ? currentUnit
-          : defaultBillingUnit;
-      return result;
-    }, {});
-    setBillingUnits(nextBillingUnits);
-    setInputs((prev) => ({
-      ...prev,
-      ...applyBillingInputValues(originInputs, nextBillingUnits, billingCurrencyIndex),
-    }));
-    setBillingDisplayInitialized(true);
-  }, [
-    billingCurrenciesReady,
-    billingCurrencyIndex,
-    originInputs,
-    billingDisplayInitialized,
-    billingUnits,
-  ]);
-
-  const renderBalanceInputField = (
-    labelKey,
-    optionKey,
-    placeholderKey,
-    descriptionKey = '',
-  ) => (
-    <AppField
-      label={t(labelKey)}
-      hint={descriptionKey ? t(descriptionKey) : ''}
-    >
-      <AppCompact className='router-section-input-with-unit' block>
-        <AppInputNumber
-          className='router-section-input router-section-input-with-unit-field'
-          value={inputs[optionKey] ?? '0'}
-          min={0}
-          step={resolveBillingInputStep(billingUnits[optionKey], billingCurrencyIndex)}
-          placeholder={t(placeholderKey)}
-          precision={6}
-          fluid
-          onChange={(e, { value }) => {
-            setInputs((prev) => ({
-              ...prev,
-              [optionKey]: value ?? '0',
-            }));
-          }}
-        />
-        <UnitDropdown
-          variant='inputUnit'
-          options={billingUnitOptions}
-          value={billingUnits[optionKey] || resolveDefaultBillingUnit(billingCurrencyIndex)}
-          onChange={(_, { value }) => {
-            const nextUnit = (value || 'YYC').toString().trim().toUpperCase();
-            setInputs((prev) => ({
-              ...prev,
-              [optionKey]: convertBillingInputValueUnit(
-                prev[optionKey],
-                billingUnits[optionKey],
-                nextUnit,
-                billingCurrencyIndex
-              ),
-            }));
-            setBillingUnits((prev) => ({
-              ...prev,
-              [optionKey]: nextUnit,
-            }));
-          }}
-          aria-label={t(labelKey)}
-        />
-      </AppCompact>
-    </AppField>
-  );
-
   const renderTopupPlanField = (
     labelKey,
     optionKey,
@@ -600,21 +439,29 @@ const OperationSetting = ({ section = '', showSectionTitle = true }) => {
               ) : null}
               <div className='router-settings-section-body'>
                 <AppFormRow>
-                  {renderBalanceInputField(
-                    'setting.operation.quota.pre_consume',
-                    BALANCE_OPTION_KEYS.preConsumedAmount,
-                    'setting.operation.quota.pre_consume_placeholder',
-                    'setting.operation.quota.pre_consume_description'
-                  )}
+                  <AppField
+                    label={t('setting.operation.quota.pre_consume')}
+                    hint={t('setting.operation.quota.pre_consume_description')}
+                  >
+                    <AppInput
+                      className='router-section-input'
+                      name={OPERATION_KEYS.reserveTokens}
+                      inputMode='numeric'
+                      value={inputs[OPERATION_KEYS.reserveTokens] ?? ''}
+                      placeholder={t('setting.operation.quota.pre_consume_placeholder')}
+                      onChange={handleInputChange}
+                      fluid
+                    />
+                  </AppField>
                   {renderTopupPlanField(
                     'setting.operation.quota.new_user_reward',
-                    BALANCE_OPTION_KEYS.newUserRewardPlan,
+                    OPERATION_KEYS.newUserRewardPlan,
                     'setting.operation.quota.reward_plan_placeholder',
                     'setting.operation.quota.new_user_reward_description'
                   )}
                   {renderTopupPlanField(
                     'setting.operation.quota.inviter_reward',
-                    BALANCE_OPTION_KEYS.inviterRewardPlan,
+                    OPERATION_KEYS.inviterRewardPlan,
                     'setting.operation.quota.reward_plan_placeholder',
                     'setting.operation.quota.inviter_reward_description'
                   )}
@@ -662,9 +509,9 @@ const OperationSetting = ({ section = '', showSectionTitle = true }) => {
                   <AppField label={t('setting.operation.monitor.quota_reminder')}>
                     <AppInputNumber
                       className='router-section-input'
-                      name={BALANCE_OPTION_KEYS.balanceReminderThreshold}
+                      name={OPERATION_KEYS.balanceReminderThreshold}
                       onChange={handleInputChange}
-                      value={inputs[BALANCE_OPTION_KEYS.balanceReminderThreshold]}
+                      value={inputs[OPERATION_KEYS.balanceReminderThreshold]}
                       min={0}
                       precision={0}
                       fluid

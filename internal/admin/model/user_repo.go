@@ -34,8 +34,6 @@ type UserRepository struct {
 	IsAdmin                            func(userId string) bool
 	IsUserEnabled                      func(userId string) (bool, error)
 	ValidateAccessToken                func(token string) *User
-	GetUserQuota                       func(id string) (int64, error)
-	GetUserUsedQuota                   func(id string) (int64, error)
 	GetUserEmail                       func(id string) (string, error)
 	GetUserGroup                       func(id string) (string, error)
 	GetRootUserEmail                   func() string

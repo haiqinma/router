@@ -1,3 +1,4 @@
+import { getYYCPerUSD } from './billingUnits.mjs';
 import { getChannelProtocolOption } from './helper';
 import React from 'react';
 import { AppAlert, AppTag, AppTooltip } from '../router-ui';
@@ -90,56 +91,16 @@ export function formatCompactNumber(value) {
   return `${text}${unit}`;
 }
 
-export function renderDisplayAmount(chargeAmount, t, precision = 2) {
-  const chargeRate = getChargeRateValue();
-  if (chargeRate > 0 && typeof t === 'function') {
-    const amount = (chargeAmount / chargeRate).toFixed(precision);
-    return t('common.quota.display_short', { amount });
-  }
-
-  return renderNumber(chargeAmount);
-}
-
-// Alias kept for quota-named UI callsites that still display charge amounts.
-export const renderQuota = renderDisplayAmount;
-
-export function isChargeDisplayedInCurrency() {
-  return getChargeRateValue() > 0;
-}
-
-// Alias kept for quota-named UI callsites that still display charge amounts.
-export const isQuotaDisplayedInCurrency = isChargeDisplayedInCurrency;
-
-export function getChargeRateValue() {
-  if (typeof window === 'undefined') {
-    return 0;
-  }
-  const value = parseFloat(localStorage.getItem('quota_per_unit') || '0');
-  if (!Number.isFinite(value) || value <= 0) {
-    return 0;
-  }
-  return value;
-}
-
-// Alias kept for quota-named UI callsites that still display charge amounts.
-export const getQuotaPerUnitValue = getChargeRateValue;
-
-export function formatChargeEquivalentAmount(chargeAmount, precision = 6) {
+function formatChargeEquivalentAmount(chargeAmount, precision = 6) {
   const normalized = Number(chargeAmount || 0);
-  const chargeRate = getChargeRateValue();
+  const chargeRate = getYYCPerUSD();
   if (!Number.isFinite(normalized)) {
-    return '';
-  }
-  if (!Number.isFinite(chargeRate) || chargeRate <= 0) {
     return '';
   }
   return (normalized / chargeRate)
     .toFixed(precision)
     .replace(/\.?0+$/, '');
 }
-
-// Alias kept for quota-named UI callsites that still display charge amounts.
-export const formatQuotaEquivalentAmount = formatChargeEquivalentAmount;
 
 export function formatCreditAmount(chargeAmount, compact = false) {
   const normalized = Number(chargeAmount || 0);
@@ -202,55 +163,6 @@ export function renderChargeAmount(chargeAmount, t, compact = true, amountPrecis
     </AppTooltip>
   );
 }
-
-export function chargeAmountToDisplayInputValue(chargeAmount, precision = 6) {
-  const normalized = Number(chargeAmount || 0);
-  if (!Number.isFinite(normalized) || normalized === 0) {
-    return '0';
-  }
-  if (!isChargeDisplayedInCurrency()) {
-    return `${Math.trunc(normalized)}`;
-  }
-  return (normalized / getChargeRateValue())
-    .toFixed(precision)
-    .replace(/\.?0+$/, '');
-}
-
-// Alias kept for quota-named UI callsites that still display charge amounts.
-export const quotaToInputValue = chargeAmountToDisplayInputValue;
-
-export function displayInputToChargeAmount(value) {
-  const normalized = Number(value ?? 0);
-  if (!Number.isFinite(normalized) || normalized < 0) {
-    return NaN;
-  }
-  if (!isChargeDisplayedInCurrency()) {
-    return Math.trunc(normalized);
-  }
-  return Math.round(normalized * getChargeRateValue());
-}
-
-// Alias kept for quota-named UI callsites that still display charge amounts.
-export const quotaInputToStoredValue = displayInputToChargeAmount;
-
-export function displayAmountInputStep() {
-  return isChargeDisplayedInCurrency() ? '0.01' : '1';
-}
-
-// Alias kept for quota-named UI callsites that still display charge amounts.
-export const quotaInputStep = displayAmountInputStep;
-
-export function renderAmountEquivalentPrompt(chargeAmount, t) {
-  if (getChargeRateValue() > 0) {
-    const amount = formatChargeEquivalentAmount(chargeAmount, 2);
-    return ` (${t('common.quota.display', { amount })})`;
-  }
-
-  return '';
-}
-
-// Alias kept for quota-named UI callsites that still display charge amounts.
-export const renderChargeAmountEquivalentPrompt = renderAmountEquivalentPrompt;
 
 const colors = [
   'red',

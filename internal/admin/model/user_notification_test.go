@@ -25,7 +25,7 @@ func TestCreateUserOrderNotificationEventIsIdempotent(t *testing.T) {
 	if err := db.Create(&User{Id: "user-1", Username: "test", Email: "person@example.com"}).Error; err != nil {
 		t.Fatalf("create user: %v", err)
 	}
-	order := TopupOrder{Id: "order-1", UserID: "user-1", BusinessType: TopupOrderBusinessBalance, CreditOrigin: TopupOrderCreditOriginPaid, Status: TopupOrderStatusFulfilled, Quota: 100, YYCVersion: YYCLedgerVersionLegacy}
+	order := TopupOrder{Id: "order-1", UserID: "user-1", BusinessType: TopupOrderBusinessBalance, CreditOrigin: TopupOrderCreditOriginPaid, Status: TopupOrderStatusFulfilled, Quota: 100, YYCVersion: YYCLedgerVersionV1}
 	for range 2 {
 		if err := CreateUserOrderNotificationEventWithDB(db, order); err != nil {
 			t.Fatalf("create notification event: %v", err)
@@ -49,7 +49,7 @@ func TestCreateUserOrderNotificationEventIsIdempotent(t *testing.T) {
 	if payload.Quota != 200 || event.YYCVersion != YYCLedgerCurrentVersion {
 		t.Fatalf("new notification should store current-unit quota: payload=%+v version=%d", payload, event.YYCVersion)
 	}
-	if order.Quota != 100 || order.YYCVersion != YYCLedgerVersionLegacy {
+	if order.Quota != 100 || order.YYCVersion != YYCLedgerVersionV1 {
 		t.Fatalf("notification conversion modified the historical order value: %+v", order)
 	}
 }

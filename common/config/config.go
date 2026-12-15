@@ -35,7 +35,9 @@ var TopUpNodeURL = ""
 var TopUpNodeMerchantID = ""
 var TopUpNodeMerchantSecret = ""
 var ChatLink = ""
-var QuotaPerUnit = 1_000_000.0 // 1 USD equals 1,000,000 YYC
+
+const YYCPerUSD = 1_000_000.0
+
 var FXAutoSyncEnabled = false
 var FXAutoSyncIntervalSeconds = 6 * 60 * 60
 var FXAutoSyncProvider = "frankfurter"
@@ -180,12 +182,19 @@ var NewUserRewardTopupPlanID = ""
 var InviterRewardTopupPlanID = ""
 var ChannelDisableThreshold = 5.0
 var QuotaRemindThreshold int64 = 1000
-var PreConsumedQuota int64 = 500
+var PrechargeReserveTokens int64 = 500
 var RetryTimes = 0
 
 var RootUserEmail = ""
 
 var Mode = RuntimeModeCluster
+
+// ReadPrechargeReserveTokens takes the same lock as the settings refresh.
+func ReadPrechargeReserveTokens() int64 {
+	OptionMapRWMutex.RLock()
+	defer OptionMapRWMutex.RUnlock()
+	return PrechargeReserveTokens
+}
 
 func IsClusterMode() bool {
 	return Mode == RuntimeModeCluster

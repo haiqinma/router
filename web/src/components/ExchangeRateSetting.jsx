@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isFixedBillingCurrency } from '../helpers/billingUnits.mjs';
 import {
   API,
   showError,
@@ -21,7 +22,7 @@ import {
 } from '../router-ui';
 
 const YYC_CODE = 'YYC';
-const MANUAL_RATE_ROW_PREFIX = 'manual:';
+const BILLING_RATE_ROW_PREFIX = 'billing:';
 const MARKET_RATE_ROW_PREFIX = 'market:';
 const pairColumnStyle = { width: 112 };
 const rateColumnStyle = { width: 240 };
@@ -72,14 +73,14 @@ const ExchangeRateSetting = ({ section = '', showSectionTitle = true }) => {
       const marketData = fxPayload.data || {};
       const marketItems = Array.isArray(marketData.items) ? marketData.items : [];
 
-      const manualRows = currencies
+      const billingRows = currencies
         .map((item) => ({
           ...item,
           code: (item?.code || '').toString().trim().toUpperCase(),
         }))
         .filter((item) => item.code && item.code !== YYC_CODE)
         .map((item) => ({
-          id: `${MANUAL_RATE_ROW_PREFIX}${item.code}`,
+          id: `${BILLING_RATE_ROW_PREFIX}${item.code}`,
           pair: `${item.code}/${YYC_CODE}`,
           base: item.code,
           quote: YYC_CODE,
@@ -87,11 +88,13 @@ const ExchangeRateSetting = ({ section = '', showSectionTitle = true }) => {
             item?.charge_rate === 0 || item?.charge_rate
               ? `${item.charge_rate}`
               : '0',
-          provider: t('setting.exchange.providers.manual'),
+          provider: isFixedBillingCurrency(item.code)
+            ? t('setting.exchange.providers.fixed')
+            : t('setting.exchange.providers.manual'),
           rate_date: '',
           created_at: Number(item?.created_at || 0),
           updated_at: Number(item?.updated_at || 0),
-          row_type: 'manual',
+          row_type: isFixedBillingCurrency(item.code) ? 'fixed' : 'manual',
           currency: {
             ...item,
             minor_unit: Number(item?.minor_unit ?? 6),
@@ -117,7 +120,7 @@ const ExchangeRateSetting = ({ section = '', showSectionTitle = true }) => {
         }))
         .sort((a, b) => a.pair.localeCompare(b.pair));
 
-      setRates([...manualRows, ...marketRows]);
+      setRates([...billingRows, ...marketRows]);
     } catch (error) {
       showError(error?.message || t('setting.exchange.messages.load_failed'));
     } finally {
@@ -298,8 +301,9 @@ const ExchangeRateSetting = ({ section = '', showSectionTitle = true }) => {
                 key: 'action',
                 className: 'router-table-col-actions-icon',
                 width: actionColumnStyle.width,
-                render: (_, row) =>
-                  row.row_type === 'manual' ? (
+                render: (_, row) => {
+                  if (row.row_type === 'fixed') return null;
+                  return row.row_type === 'manual' ? (
                     <div className='router-action-group-tight router-table-actions-icon-compact'>
                       <AppTableActionButton
                         icon='edit'
@@ -320,7 +324,8 @@ const ExchangeRateSetting = ({ section = '', showSectionTitle = true }) => {
                         onClick={syncRates}
                       />
                     </div>
-                  ),
+                  );
+                },
               },
             ]}
           />

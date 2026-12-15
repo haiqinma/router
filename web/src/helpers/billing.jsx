@@ -1,4 +1,5 @@
 import { API } from './api';
+import { getYYCPerUSD } from './billingUnits.mjs';
 import { YYC_DISPLAY_CODE } from './render';
 
 export { YYC_DISPLAY_CODE };
@@ -6,17 +7,6 @@ export const DEFAULT_FIAT_DISPLAY_CODE = 'USD';
 
 export const normalizeDisplayCurrencyCode = (value) =>
   (value || '').toString().trim().toUpperCase();
-
-export const getFallbackUSDChargeRate = () => {
-  if (typeof window === 'undefined') {
-    return 0;
-  }
-  const raw = Number(window.localStorage.getItem('quota_per_unit') || '');
-  if (!Number.isFinite(raw) || raw <= 0) {
-    return 0;
-  }
-  return raw;
-};
 
 const PLACEHOLDER_CURRENCY_MAP = {
   [DEFAULT_FIAT_DISPLAY_CODE]: {
@@ -102,7 +92,7 @@ export const buildBillingCurrencyIndex = (
 
 export const buildPublicDisplayCurrencyIndex = (
   rows,
-  fallbackUsdChargeRate = getFallbackUSDChargeRate(),
+  fallbackUsdChargeRate = getYYCPerUSD(),
 ) =>
   buildBillingCurrencyIndex(rows, {
     fallbackUsdChargeRate,
@@ -244,16 +234,6 @@ export const buildFaceValueUnitOptions = (
   return options;
 };
 
-export const BILLING_OPTION_SETTING_KEYS = [
-  'PreConsumedQuota',
-];
-
-export const createBillingUnitState = (defaultUnit = DEFAULT_FIAT_DISPLAY_CODE) =>
-  BILLING_OPTION_SETTING_KEYS.reduce((result, key) => {
-    result[key] = defaultUnit;
-    return result;
-  }, {});
-
 export const resolveDefaultBillingUnit = (currencyIndex) => {
   if (currencyIndex?.[DEFAULT_FIAT_DISPLAY_CODE]) {
     return DEFAULT_FIAT_DISPLAY_CODE;
@@ -351,25 +331,6 @@ export const resolveBillingInputStep = (unit, currencyIndex) => {
   return (1 / 10 ** Math.min(minorUnit, 8)).toFixed(Math.min(minorUnit, 8));
 };
 
-export const applyBillingInputValues = (
-  rawInputs,
-  billingUnits,
-  currencyIndex,
-  settingKeys = BILLING_OPTION_SETTING_KEYS,
-) => {
-  const next = {
-    ...(rawInputs || {}),
-  };
-  (Array.isArray(settingKeys) ? settingKeys : []).forEach((key) => {
-    next[key] = chargeAmountToBillingInputValue(
-      rawInputs?.[key] ?? 0,
-      billingUnits?.[key],
-      currencyIndex,
-    );
-  });
-  return next;
-};
-
 export const convertChargeAmountToDisplayAmount = (
   chargeAmount,
   displayUnit,
@@ -455,7 +416,7 @@ export const formatDisplayAmountFromChargeAmount = (
 };
 
 export const loadPublicDisplayCurrencyCatalog = async () => {
-  const fallbackUsdChargeRate = getFallbackUSDChargeRate();
+  const fallbackUsdChargeRate = getYYCPerUSD();
   try {
     const res = await API.get('/api/v1/public/billing/currencies');
     const { success, data } = res.data || {};

@@ -9,10 +9,7 @@ import (
 )
 
 func LogQuota(quota int64) string {
-	if config.QuotaPerUnit > 0 {
-		return fmt.Sprintf("＄%.6f 额度", float64(quota)/config.QuotaPerUnit)
-	}
-	return fmt.Sprintf("%d 点额度", quota)
+	return fmt.Sprintf("＄%.6f 额度", float64(quota)/config.YYCPerUSD)
 }
 
 // IsValidEthAddress performs a basic checksum/length check

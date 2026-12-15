@@ -4129,13 +4129,13 @@
         "new_user_reward": "New User Reward",
         "new_user_reward_description": "Granted after a new user completes registration. Select a topup plan as reward source; leave empty to disable.",
         "reward_plan_placeholder": "Select a topup plan (empty means disabled)",
-        "pre_consume": "Pre-authorized Amount",
-        "pre_consume_placeholder": "Refund or charge the difference after settlement",
-        "pre_consume_description": "Reserve an estimated amount when a request starts, then settle by actual usage after it finishes.",
+        "pre_consume": "Reserve tokens",
+        "pre_consume_placeholder": "Enter a non-negative integer",
+        "pre_consume_description": "Default token reserve for estimating the initial charge. Actual usage determines the final charge.",
         "inviter_reward": "Invite Reward",
         "inviter_reward_description": "When a user registers through an invite link, the inviter receives this reward. Select a topup plan as reward source; leave empty to disable.",
         "messages": {
-          "amount_invalid": "Amount must be greater than or equal to 0",
+          "tokens_invalid": "Enter a non-negative whole number of reserve tokens within the safe integer range.",
           "plan_invalid": "Invalid topup plan, please refresh and try again"
         },
         "buttons": {
@@ -4152,7 +4152,7 @@
         "description": "Configure balance reminders and channel timeout thresholds.",
         "max_response_time": "Channel Timeout Threshold",
         "max_response_time_placeholder": "In seconds. Channels exceeding this during tests will be disabled automatically",
-        "quota_reminder": "Balance Alert Threshold",
+        "quota_reminder": "Balance alert threshold (YYC)",
         "quota_reminder_placeholder": "Send a reminder when user balance drops below this value",
         "buttons": {
           "save": "Save Monitor Settings"
@@ -4340,7 +4340,7 @@
     "exchange": {
       "title": "YYC Rates",
       "description": "Maintain original-currency to YYC billing rates and synced fiat currency-pair rates.",
-      "subtitle": "Manual rows are used for request charging: 1 original currency unit = N YYC. Synced rows are references and sources for automatic rate maintenance.",
+      "subtitle": "YYC rates apply to billing. Market rates are for reference.",
       "empty": "No rates",
       "columns": {
         "pair": "Pair",
@@ -4353,7 +4353,8 @@
       },
       "rate_display": "1 {{base}} = {{value}} {{quote}}",
       "providers": {
-        "manual": "Manual"
+        "manual": "Manual",
+        "fixed": "Fixed rate"
       },
       "buttons": {
         "sync": "Sync",

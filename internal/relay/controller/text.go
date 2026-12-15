@@ -200,7 +200,7 @@ func RelayTextHelper(c *gin.Context) *model.ErrorWithStatusCode {
 		reservedTokens := policyResolution.Policy.ReserveTokens(promptTokens, maxOutputTokens)
 		preConsumedSnapshot, err = billing.ComputeTextPreConsumedBillingSnapshotWithReservedTokens(promptTokens, maxOutputTokens, reservedTokens, preConsumedPricing, groupRatio)
 		if err != nil {
-			logger.Errorf(ctx, "ComputeTextPreConsumedQuota failed: %s", err.Error())
+			logger.Errorf(ctx, "text precharge calculation failed: %s", err.Error())
 			return openai.ErrorWrapper(err, "calculate_text_quota_failed", http.StatusInternalServerError)
 		}
 		preConsumedSnapshot.SetBillingRatioBreakdown(billingRatio)
@@ -279,7 +279,8 @@ func RelayTextHelper(c *gin.Context) *model.ErrorWithStatusCode {
 }
 
 func resolveTextPrechargePolicy(relayMeta *meta.Meta, pricing adminmodel.ResolvedModelPricing) (billing.PrechargePolicyResolution, error) {
-	defaultResolution := billing.ResolvePrechargePolicy(nil, config.PreConsumedQuota)
+	reserveTokens := config.ReadPrechargeReserveTokens()
+	defaultResolution := billing.ResolvePrechargePolicy(nil, reserveTokens)
 	if relayMeta == nil {
 		return defaultResolution, nil
 	}
@@ -304,7 +305,7 @@ func resolveTextPrechargePolicy(relayMeta *meta.Meta, pricing adminmodel.Resolve
 		if err != nil {
 			return defaultResolution, err
 		}
-		return billing.ResolvePrechargePolicy(specification, config.PreConsumedQuota), nil
+		return billing.ResolvePrechargePolicy(specification, reserveTokens), nil
 	}
 
 	// Older channel rows may not yet carry provider. Preserve their previous
@@ -319,7 +320,7 @@ func resolveTextPrechargePolicy(relayMeta *meta.Meta, pricing adminmodel.Resolve
 	}
 	for _, candidate := range adminmodel.NormalizeProviderLookupCandidates(modelName) {
 		if specification, ok := specifications[candidate]; ok {
-			return billing.ResolvePrechargePolicy(specification, config.PreConsumedQuota), nil
+			return billing.ResolvePrechargePolicy(specification, reserveTokens), nil
 		}
 	}
 	return defaultResolution, nil

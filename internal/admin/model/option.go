@@ -1,6 +1,7 @@
 package model
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -74,8 +75,8 @@ func InitOptionMap() {
 	config.OptionMap["NewUserRewardTopupPlanID"] = config.NewUserRewardTopupPlanID
 	config.OptionMap["InviterRewardTopupPlanID"] = config.InviterRewardTopupPlanID
 	config.OptionMap["QuotaRemindThreshold"] = strconv.FormatInt(config.QuotaRemindThreshold, 10)
-	config.OptionMap["PreConsumedQuota"] = strconv.FormatInt(config.PreConsumedQuota, 10)
-	config.OptionMap["QuotaPerUnit"] = strconv.FormatFloat(config.QuotaPerUnit, 'f', -1, 64)
+	config.OptionMap["PreConsumedQuota"] = strconv.FormatInt(config.PrechargeReserveTokens, 10)
+	config.OptionMap["QuotaPerUnit"] = strconv.FormatFloat(config.YYCPerUSD, 'f', -1, 64)
 	config.OptionMap["RetryTimes"] = strconv.Itoa(config.RetryTimes)
 	config.OptionMapRWMutex.Unlock()
 	loadOptionsFromDatabase()
@@ -113,6 +114,16 @@ func SyncOptions(frequency int) {
 
 func UpdateOption(key string, value string) error {
 	normalizedKey := strings.TrimSpace(key)
+	if normalizedKey == "QuotaPerUnit" {
+		return fmt.Errorf("YYC 记账基准固定，不能通过选项修改")
+	}
+	if normalizedKey == "PreConsumedQuota" {
+		n, err := parseReserveTokens(value)
+		if err != nil {
+			return err
+		}
+		value = strconv.FormatInt(n, 10)
+	}
 	if _, ok := deprecatedRewardOptionKeys[normalizedKey]; ok {
 		if DB != nil {
 			if err := DB.Where("key = ?", normalizedKey).Delete(&Option{}).Error; err != nil {
@@ -129,7 +140,7 @@ func UpdateOption(key string, value string) error {
 		}
 		return UpdateOptionMap(normalizedKey, "")
 	}
-	return mustOptionRepo().UpdateOption(key, value)
+	return mustOptionRepo().UpdateOption(normalizedKey, value)
 }
 
 func normalizeBillingFloatOption(value string, fallback float64, minValue float64, maxValue float64) float64 {
@@ -144,6 +155,14 @@ func normalizeBillingFloatOption(value string, fallback float64, minValue float6
 		return maxValue
 	}
 	return parsed
+}
+
+func parseReserveTokens(value string) (int64, error) {
+	n, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+	if err != nil || n < 0 || n > yycJavaScriptSafeIntegerMax {
+		return 0, fmt.Errorf("预留词元数必须是非负安全整数")
+	}
+	return n, nil
 }
 
 func UpdateOptionMap(key string, value string) (err error) {
@@ -162,6 +181,19 @@ func UpdateOptionMap(key string, value string) (err error) {
 	if _, ok := deprecatedRewardOptionKeys[key]; ok {
 		delete(config.OptionMap, key)
 		return nil
+	}
+	// Retain the public key while ignoring any stale persisted override.
+	if key == "QuotaPerUnit" {
+		config.OptionMap[key] = strconv.FormatFloat(config.YYCPerUSD, 'f', -1, 64)
+		return nil
+	}
+	if key == "PreConsumedQuota" {
+		n, parseErr := parseReserveTokens(value)
+		if parseErr != nil {
+			return parseErr
+		}
+		config.PrechargeReserveTokens = n
+		value = strconv.FormatInt(n, 10)
 	}
 	config.OptionMap[key] = value
 	if strings.HasSuffix(key, "Enabled") {
@@ -208,8 +240,6 @@ func UpdateOptionMap(key string, value string) (err error) {
 		config.InviterRewardTopupPlanID = strings.TrimSpace(value)
 	case "QuotaRemindThreshold":
 		config.QuotaRemindThreshold, _ = strconv.ParseInt(value, 10, 64)
-	case "PreConsumedQuota":
-		config.PreConsumedQuota, _ = strconv.ParseInt(value, 10, 64)
 	case "RetryTimes":
 		limit, _ := strconv.Atoi(value)
 		if limit < 0 {
@@ -271,13 +301,6 @@ func UpdateOptionMap(key string, value string) (err error) {
 		config.OptionMap[key] = strconv.FormatInt(ttl, 10)
 	case "ChannelDisableThreshold":
 		config.ChannelDisableThreshold, _ = strconv.ParseFloat(value, 64)
-	case "QuotaPerUnit":
-		config.QuotaPerUnit, _ = strconv.ParseFloat(value, 64)
-	}
-	if key == "QuotaPerUnit" && DB != nil {
-		if err := SyncBillingCurrencyCatalogWithDB(DB); err != nil {
-			logger.SysError("failed to sync billing currencies after QuotaPerUnit update: " + err.Error())
-		}
 	}
 	return err
 }

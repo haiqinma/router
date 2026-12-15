@@ -106,13 +106,6 @@ func TestPostgresYYCLedgerVersionMigration(t *testing.T) {
 		if err := db.Migrator().DropColumn(item, "YYCVersion"); err != nil {
 			t.Fatalf("drop legacy YYC version column: %v", err)
 		}
-		statement := &gorm.Statement{DB: db}
-		if err := statement.Parse(item); err != nil {
-			t.Fatal(err)
-		}
-		if err := db.Exec("ALTER TABLE \"" + statement.Schema.Table + "\" ADD COLUMN yyc_version SMALLINT NOT NULL DEFAULT 1").Error; err != nil {
-			t.Fatalf("add legacy YYC version column: %v", err)
-		}
 	}
 	if err := db.Exec(`
 		INSERT INTO user_balance_lots
@@ -158,7 +151,7 @@ func TestPostgresYYCLedgerVersionMigration(t *testing.T) {
 	if err := db.First(&lot, "id = ?", "pg-lot-1").Error; err != nil {
 		t.Fatal(err)
 	}
-	if lot.YYCVersion != YYCLedgerVersionLegacy || lot.TotalAmount != 5_000_000 {
+	if lot.YYCVersion != YYCLedgerVersionV1 || lot.TotalAmount != 5_000_000 {
 		t.Fatalf("PostgreSQL migration altered legacy amount or version: %+v", lot)
 	}
 }
@@ -171,13 +164,6 @@ func TestYYCLedgerVersionMigrationPreservesRowsAndIsIdempotent(t *testing.T) {
 	for _, item := range mainYYCVersionedModels {
 		if err := db.Migrator().DropColumn(item, "YYCVersion"); err != nil {
 			t.Fatalf("drop legacy version field: %v", err)
-		}
-		statement := &gorm.Statement{DB: db}
-		if err := statement.Parse(item); err != nil {
-			t.Fatal(err)
-		}
-		if err := db.Exec("ALTER TABLE `" + statement.Schema.Table + "` ADD COLUMN yyc_version SMALLINT NOT NULL DEFAULT 1").Error; err != nil {
-			t.Fatalf("add legacy version field: %v", err)
 		}
 	}
 	if err := db.Exec(`
@@ -198,7 +184,7 @@ func TestYYCLedgerVersionMigrationPreservesRowsAndIsIdempotent(t *testing.T) {
 	if err := db.First(&lot, "id = ?", "lot-1").Error; err != nil {
 		t.Fatal(err)
 	}
-	if lot.YYCVersion != YYCLedgerVersionLegacy || lot.TotalAmount != 5_000_000 || lot.RemainingAmount != 4_000_000 {
+	if lot.YYCVersion != YYCLedgerVersionV1 || lot.TotalAmount != 5_000_000 || lot.RemainingAmount != 4_000_000 {
 		t.Fatalf("legacy balance changed during preparation: %+v", lot)
 	}
 	newLot := UserBalanceLot{Id: "lot-2", UserID: "user-1", SourceType: "topup_order", SourceID: "order-2", TotalAmount: 100, RemainingAmount: 100, Status: UserBalanceLotStatusActive}
@@ -212,7 +198,7 @@ func TestYYCLedgerVersionMigrationPreservesRowsAndIsIdempotent(t *testing.T) {
 
 func TestNormalizeLogYYCAmountsPreservesOriginalValuesAndCurrentVersion(t *testing.T) {
 	legacy := &Log{
-		YYCVersion:                   YYCLedgerVersionLegacy,
+		YYCVersion:                   YYCLedgerVersionV1,
 		Quota:                        100,
 		UserDailyQuota:               20,
 		UserEmergencyQuota:           30,
@@ -229,7 +215,7 @@ func TestNormalizeLogYYCAmountsPreservesOriginalValuesAndCurrentVersion(t *testi
 		legacy.EstimatedChargeAmount != 120 || legacy.BillingChargeDeltaAmount != -20 {
 		t.Fatalf("legacy log amounts were not normalized: %+v", legacy)
 	}
-	if legacy.YYCVersion != YYCLedgerVersionLegacy {
+	if legacy.YYCVersion != YYCLedgerVersionV1 {
 		t.Fatalf("log ledger version changed during display normalization: %d", legacy.YYCVersion)
 	}
 
@@ -251,11 +237,11 @@ func TestBuildYYCLedgerPreflightReadOnlyAndAllowsVersionedHistory(t *testing.T) 
 	if err := mainDB.Create(&UserBalanceLotTransaction{
 		Id: "tx-1", UserID: "user-1", LotID: lot.Id, SourceType: UserBalanceLotSourceTopup,
 		SourceID: "order-1", TxType: UserBalanceLotTxTypeCredit, DeltaAmount: 100,
-		YYCVersion: YYCLedgerVersionLegacy,
+		YYCVersion: YYCLedgerVersionV1,
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := logDB.Create(&Log{Id: "legacy-log", UserId: "user-1", Type: LogTypeConsume, Quota: 100, YYCVersion: YYCLedgerVersionLegacy}).Error; err != nil {
+	if err := logDB.Create(&Log{Id: "legacy-log", UserId: "user-1", Type: LogTypeConsume, Quota: 100, YYCVersion: YYCLedgerVersionV1}).Error; err != nil {
 		t.Fatal(err)
 	}
 	ready := BuildYYCLedgerPreflight(mainDB, logDB, 1_000_000)
@@ -286,35 +272,35 @@ func TestBuildYYCLedgerPreflightDetectsHistoricalDisplayAndAggregateRisks(t *tes
 	legacyRisk := yycJavaScriptSafeIntegerMax/2 + 1
 	if err := mainDB.Create(&TopupOrder{
 		Id: "large-historical-order", UserID: "user-large", BusinessType: TopupOrderBusinessBalance,
-		Quota: legacyRisk, YYCVersion: YYCLedgerVersionLegacy,
+		Quota: legacyRisk, YYCVersion: YYCLedgerVersionV1,
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := mainDB.Create(&PublisherSettlementDelivery{
 		RequestLogID: "large-delivery", OfferID: "offer-1", PublisherID: "publisher-1", ServiceID: "service-1",
 		ConsumerUserID: "user-large", Model: "model-a", Status: PublisherSettlementDeliveryStatusDelivered,
-		RefundedQuota: legacyRisk, YYCVersion: YYCLedgerVersionLegacy,
+		RefundedQuota: legacyRisk, YYCVersion: YYCLedgerVersionV1,
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := mainDB.Create(&Redemption{
 		Id: "fractional-legacy-redemption", Code: "fractional-code", Status: RedemptionCodeStatusEnabled,
 		QuotaAmountSnapshot: decimal.RequireFromString("0.25"), QuotaCurrencySnapshot: BillingCurrencyCodeYYC,
-		YYCVersion: YYCLedgerVersionLegacy,
+		YYCVersion: YYCLedgerVersionV1,
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := logDB.Create(&Log{
 		Id: "large-historical-log", Type: LogTypeConsume, Quota: legacyRisk,
 		BillingImageToolChargeAmount: legacyRisk, BillingChargeDeltaAmount: -legacyRisk,
-		YYCVersion: YYCLedgerVersionLegacy,
+		YYCVersion: YYCLedgerVersionV1,
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := mainDB.Create(&UserNotificationEvent{
 		ID: "large-retry-notification", EventType: UserNotificationEventTypeTopupFulfilled,
 		BusinessID: "large-historical-order", UserID: "user-large", Status: UserNotificationEventStatusFailed,
-		Payload: fmt.Sprintf(`{"quota":%d}`, legacyRisk), YYCVersion: YYCLedgerVersionLegacy,
+		Payload: fmt.Sprintf(`{"quota":%d}`, legacyRisk), YYCVersion: YYCLedgerVersionV1,
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +308,7 @@ func TestBuildYYCLedgerPreflightDetectsHistoricalDisplayAndAggregateRisks(t *tes
 		lot := UserBalanceLot{
 			Id: fmt.Sprintf("aggregate-lot-%d", i), UserID: "user-aggregate", SourceType: UserBalanceLotSourceTopup,
 			SourceID: fmt.Sprintf("aggregate-order-%d", i), RemainingAmount: amount,
-			TotalAmount: amount, Status: UserBalanceLotStatusActive, YYCVersion: YYCLedgerVersionNext,
+			TotalAmount: amount, Status: UserBalanceLotStatusActive, YYCVersion: YYCLedgerVersionV2,
 		}
 		if err := mainDB.Create(&lot).Error; err != nil {
 			t.Fatal(err)
@@ -330,7 +316,7 @@ func TestBuildYYCLedgerPreflightDetectsHistoricalDisplayAndAggregateRisks(t *tes
 	}
 	if err := mainDB.Create(&Token{
 		Id: "aggregate-token", UserId: "user-token-aggregate", RemainQuota: 4_600_000_000_000_000,
-		UsedQuota: 4_600_000_000_000_000, YYCVersion: YYCLedgerVersionNext,
+		UsedQuota: 4_600_000_000_000_000, YYCVersion: YYCLedgerVersionV2,
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +326,7 @@ func TestBuildYYCLedgerPreflightDetectsHistoricalDisplayAndAggregateRisks(t *tes
 			PackageID: fmt.Sprintf("aggregate-package-%d", i), PackageType: ServicePackageTypeYYCQuota,
 			QuotaMetric: ServicePackageQuotaMetricYYC, DailyQuotaLimit: 4_600_000_000_000_000,
 			PackageEmergencyQuotaLimit: 4_600_000_000_000_000, StartedAt: 1,
-			Status: UserPackageSubscriptionStatusActive, YYCVersion: YYCLedgerVersionNext,
+			Status: UserPackageSubscriptionStatusActive, YYCVersion: YYCLedgerVersionV2,
 		}
 		if err := mainDB.Create(&subscription).Error; err != nil {
 			t.Fatal(err)
@@ -373,7 +359,7 @@ func TestBuildYYCLedgerPreflightDetectsHistoricalDisplayAndAggregateRisks(t *tes
 	if err := mainDB.First(&order, "id = ?", "large-historical-order").Error; err != nil {
 		t.Fatal(err)
 	}
-	if order.Quota != legacyRisk || order.YYCVersion != YYCLedgerVersionLegacy {
+	if order.Quota != legacyRisk || order.YYCVersion != YYCLedgerVersionV1 {
 		t.Fatalf("read-only preflight modified historical order: %+v", order)
 	}
 }

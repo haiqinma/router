@@ -16,11 +16,11 @@ import (
 )
 
 const (
-	YYCLedgerVersionLegacy      int16 = 1
-	YYCLedgerVersionNext        int16 = 2
-	YYCLedgerCurrentVersion           = YYCLedgerVersionNext
-	YYCLedgerLegacyUSDScale           = int64(500_000)
-	YYCLedgerNextUSDScale             = int64(1_000_000)
+	YYCLedgerVersionV1          int16 = 1
+	YYCLedgerVersionV2          int16 = 2
+	YYCLedgerCurrentVersion           = YYCLedgerVersionV2
+	YYCLedgerV1USDScale               = int64(500_000)
+	YYCLedgerV2USDScale               = int64(config.YYCPerUSD)
 	yycJavaScriptSafeIntegerMax       = int64(1<<53 - 1)
 	yycMainVersionMigration           = "202612151000_yyc_ledger_version"
 	yycLogVersionMigration            = "202612151010_yyc_log_version"
@@ -38,28 +38,28 @@ var mainYYCVersionedModels = []any{
 	&ChannelModelCostRate{},
 }
 
-var mainYYCAmountColumns = map[string][]string{
-	"users":                            {"used_quota", "low_balance_threshold"},
-	"api_tokens":                       {"remain_quota", "used_quota"},
-	"platform_channels":                {"used_quota"},
-	"user_balance_lots":                {"total_amount", "used_amount", "remaining_amount"},
-	"user_balance_lot_transactions":    {"delta_amount", "lot_remaining_before", "lot_remaining_after"},
-	"topup_orders":                     {"quota"},
-	"user_quota_counters":              {"reserved_quota", "consumed_quota"},
-	"group_quota_counters":             {"reserved_quota", "consumed_quota"},
-	"user_package_usage_counters":      {"limit_amount", "consumed_amount", "reserved_amount"},
-	"user_package_subscriptions":       {"period_limit", "daily_quota_limit", "package_emergency_quota_limit"},
-	"service_packages":                 {"period_limit", "daily_quota_limit", "package_emergency_quota_limit"},
-	"user_balance_notification_states": {"last_balance", "threshold"},
-	"entitlement_products":             {"period_limit"},
-	"publisher_settlement_deliveries":  {"planned_quota", "charged_quota", "refunded_quota"},
-}
+// Only integer columns participate here. Product face values and procurement
+// rates have their own precision checks. Keep the original cutover immutable:
+// the subscription period is reconciled against the published package later.
+var mainYYCAmountColumns, mainYYCAmountFilters = mainYYCIntegerAmounts()
 
-var mainYYCAmountFilters = map[string]string{
-	"user_package_usage_counters": "metric = 'yyc'",
-	"user_package_subscriptions":  "quota_metric = 'yyc'",
-	"service_packages":            "quota_metric = 'yyc'",
-	"entitlement_products":        "kind = 'subscription' AND quota_metric = 'yyc' AND UPPER(quota_currency) = 'YYC'",
+func mainYYCIntegerAmounts() (map[string][]string, map[string]string) {
+	columns := map[string][]string{
+		"user_balance_lot_transactions":   {"delta_amount", "lot_remaining_before", "lot_remaining_after"},
+		"topup_orders":                    {"quota"},
+		"publisher_settlement_deliveries": {"planned_quota", "charged_quota", "refunded_quota"},
+		"entitlement_products":            {"period_limit"},
+	}
+	filters := map[string]string{"entitlement_products": "kind = 'subscription' AND quota_metric = 'yyc' AND UPPER(quota_currency) = 'YYC'"}
+	for _, asset := range yycV2Assets {
+		switch asset.table {
+		case "topup_plans", "entitlement_products", "channel_model_cost_rates":
+			continue
+		}
+		columns[asset.table] = asset.columns
+		filters[asset.table] = asset.where
+	}
+	return columns, filters
 }
 
 var logYYCVersionedModels = []any{&Log{}, &BillingSettlement{}}
@@ -99,13 +99,13 @@ func ConvertYYCAmount(amount int64, fromVersion, toVersion int16) (int64, error)
 	if fromScale == toScale {
 		return amount, nil
 	}
-	if fromScale == YYCLedgerLegacyUSDScale && toScale == YYCLedgerNextUSDScale {
+	if fromScale == YYCLedgerV1USDScale && toScale == YYCLedgerV2USDScale {
 		if amount > math.MaxInt64/2 || amount < math.MinInt64/2 {
 			return 0, fmt.Errorf("YYC amount overflows converting from version %d to %d", fromVersion, toVersion)
 		}
 		return amount * 2, nil
 	}
-	if fromScale == YYCLedgerNextUSDScale && toScale == YYCLedgerLegacyUSDScale {
+	if fromScale == YYCLedgerV2USDScale && toScale == YYCLedgerV1USDScale {
 		if amount%2 != 0 {
 			return 0, fmt.Errorf("YYC amount cannot be represented exactly in version %d", toVersion)
 		}
@@ -116,10 +116,10 @@ func ConvertYYCAmount(amount int64, fromVersion, toVersion int16) (int64, error)
 
 func YYCScaleForVersion(version int16) (int64, error) {
 	switch version {
-	case YYCLedgerVersionLegacy:
-		return YYCLedgerLegacyUSDScale, nil
-	case YYCLedgerVersionNext:
-		return YYCLedgerNextUSDScale, nil
+	case YYCLedgerVersionV1:
+		return YYCLedgerV1USDScale, nil
+	case YYCLedgerVersionV2:
+		return YYCLedgerV2USDScale, nil
 	default:
 		return 0, fmt.Errorf("unsupported YYC ledger version %d", version)
 	}
@@ -147,7 +147,7 @@ func YYCAmountSQL(column string) string {
 }
 
 func yycAmountSQL(amount, version string) string {
-	return fmt.Sprintf("CASE WHEN %s = %d THEN (%s) * %d ELSE %s END", version, YYCLedgerVersionLegacy, amount, YYCLedgerNextUSDScale/YYCLedgerLegacyUSDScale, amount)
+	return fmt.Sprintf("CASE WHEN %s = %d THEN (%s) * %d ELSE %s END", version, YYCLedgerVersionV1, amount, YYCLedgerV2USDScale/YYCLedgerV1USDScale, amount)
 }
 
 func NormalizeLogYYCAmount(row *Log) error {
@@ -235,7 +235,12 @@ func addYYCVersionColumns(tx *gorm.DB, models []any) error {
 		if tx.Migrator().HasColumn(item, "YYCVersion") {
 			continue
 		}
-		if err := tx.Migrator().AddColumn(item, "YYCVersion"); err != nil {
+		// Unversioned existing rows predate v2. Model defaults describe new writes.
+		stmt := &gorm.Statement{DB: tx}
+		if err := stmt.Parse(item); err != nil {
+			return err
+		}
+		if err := tx.Exec("ALTER TABLE " + stmt.Quote(stmt.Schema.Table) + " ADD COLUMN yyc_version SMALLINT NOT NULL DEFAULT 1").Error; err != nil {
 			return fmt.Errorf("add yyc_version to %T: %w", item, err)
 		}
 	}
@@ -279,7 +284,7 @@ type YYCLedgerPreflight struct {
 func BuildYYCLedgerPreflight(mainDB, logDB *gorm.DB, runtimeUSDScale float64) YYCLedgerPreflight {
 	result := YYCLedgerPreflight{
 		ReadOnly: true, CurrentVersion: YYCLedgerCurrentVersion,
-		CurrentUSDScale: YYCLedgerNextUSDScale, TargetUSDScale: YYCLedgerNextUSDScale,
+		CurrentUSDScale: YYCLedgerV2USDScale, TargetUSDScale: YYCLedgerV2USDScale,
 		Blockers: []string{},
 	}
 	if mainDB == nil {
@@ -359,10 +364,10 @@ func BuildYYCLedgerPreflight(mainDB, logDB *gorm.DB, runtimeUSDScale float64) YY
 	if result.RetryNotificationOverflowRows > 0 {
 		result.Blockers = append(result.Blockers, "待重试通知载荷中的 YYC 金额换算会溢出")
 	}
-	if !expectedYYCScale(runtimeUSDScale, float64(YYCLedgerNextUSDScale)) {
+	if !expectedYYCScale(runtimeUSDScale, float64(YYCLedgerV2USDScale)) {
 		result.Blockers = append(result.Blockers, "运行配置 USD 折算率与当前 YYC 基准不一致")
 	}
-	if err := checkYYCBillingRates(mainDB, runtimeUSDScale, YYCLedgerNextUSDScale, &result.Blockers); err != nil {
+	if err := checkYYCBillingRates(mainDB, runtimeUSDScale, YYCLedgerV2USDScale, &result.Blockers); err != nil {
 		result.Blockers = append(result.Blockers, "读取持久化计费基准失败")
 	}
 	result.PreparationReady = len(result.Blockers) == 0
@@ -393,7 +398,7 @@ func inspectYYCLedgerDatabase(db *gorm.DB, name string, models []any, amountColu
 		} else {
 			check.RowsWithNoncurrent += unsupported
 		}
-		if err := db.Model(item).Where("yyc_version < ? OR yyc_version > ?", YYCLedgerVersionLegacy, YYCLedgerVersionNext).Count(&unsupported).Error; err != nil {
+		if err := db.Model(item).Where("yyc_version < ? OR yyc_version > ?", YYCLedgerVersionV1, YYCLedgerVersionV2).Count(&unsupported).Error; err != nil {
 			check.InspectionErrors++
 		} else {
 			check.RowsWithUnsupported += unsupported
@@ -416,11 +421,11 @@ func inspectYYCLedgerDatabase(db *gorm.DB, name string, models []any, amountColu
 				check.InspectionErrors++
 				continue
 			}
-			overflowConditions = append(overflowConditions, fmt.Sprintf("(yyc_version = %d AND (%s > ? OR %s < ?))", YYCLedgerVersionLegacy, column, column))
+			overflowConditions = append(overflowConditions, fmt.Sprintf("(yyc_version = %d AND (%s > ? OR %s < ?))", YYCLedgerVersionV1, column, column))
 			overflowArgs = append(overflowArgs, int64(math.MaxInt64/2), int64(math.MinInt64/2))
 			unsafeConditions = append(unsafeConditions,
-				fmt.Sprintf("(yyc_version = %d AND (%s > ? OR %s < ?))", YYCLedgerVersionLegacy, column, column),
-				fmt.Sprintf("(yyc_version = %d AND (%s > ? OR %s < ?))", YYCLedgerVersionNext, column, column),
+				fmt.Sprintf("(yyc_version = %d AND (%s > ? OR %s < ?))", YYCLedgerVersionV1, column, column),
+				fmt.Sprintf("(yyc_version = %d AND (%s > ? OR %s < ?))", YYCLedgerVersionV2, column, column),
 			)
 			unsafeArgs = append(unsafeArgs, yycJavaScriptSafeIntegerMax/2, -yycJavaScriptSafeIntegerMax/2,
 				yycJavaScriptSafeIntegerMax, -yycJavaScriptSafeIntegerMax)
@@ -478,7 +483,7 @@ func inspectNonIntegerRedemptionYYCSnapshots(db *gorm.DB, table string, inspecti
 	query := fmt.Sprintf(`UPPER(quota_currency_snapshot) = ? AND (
 		(yyc_version = %d AND quota_amount_snapshot * 2 <> ROUND(quota_amount_snapshot * 2, 0)) OR
 		(yyc_version = %d AND quota_amount_snapshot <> ROUND(quota_amount_snapshot, 0))
-	)`, YYCLedgerVersionLegacy, YYCLedgerVersionNext)
+	)`, YYCLedgerVersionV1, YYCLedgerVersionV2)
 	if err := db.Table(table).Where(query, BillingCurrencyCodeYYC).Count(&count).Error; err != nil {
 		*inspectionErrors++
 		return 0
@@ -534,12 +539,12 @@ func inspectDecimalYYCAmountRows(db *gorm.DB, specs map[string]yycDecimalAmountS
 				currentLimit = "9223372036854775807"
 			}
 			conditions = append(conditions,
-				fmt.Sprintf("(yyc_version = %d AND (%s > ? OR %s < ?))", YYCLedgerVersionLegacy, column, column),
-				fmt.Sprintf("(yyc_version = %d AND (%s > ? OR %s < ?))", YYCLedgerVersionNext, column, column),
+				fmt.Sprintf("(yyc_version = %d AND (%s > ? OR %s < ?))", YYCLedgerVersionV1, column, column),
+				fmt.Sprintf("(yyc_version = %d AND (%s > ? OR %s < ?))", YYCLedgerVersionV2, column, column),
 			)
 			args = append(args, legacyLimit, "-"+legacyLimit, currentLimit, "-"+currentLimit)
 			if spec.ProductNumericPrecision {
-				conditions = append(conditions, fmt.Sprintf("(yyc_version = %d AND (%s > ? OR %s < ?))", YYCLedgerVersionLegacy, column, column))
+				conditions = append(conditions, fmt.Sprintf("(yyc_version = %d AND (%s > ? OR %s < ?))", YYCLedgerVersionV1, column, column))
 				args = append(args, "499999999999.999999", "-499999999999.999999")
 			}
 		}
@@ -785,14 +790,9 @@ func expectedYYCScale(value, expected float64) bool {
 }
 
 func countYYCAssetRowsWithNoncurrentVersion(db *gorm.DB) (int64, error) {
-	tables := []string{
-		"users", "api_tokens", "platform_channels", "user_balance_lots",
-		"user_quota_counters", "group_quota_counters", "user_package_usage_counters",
-		"user_package_subscriptions", "service_packages", "topup_plans",
-		"entitlement_products", "user_balance_notification_states", "channel_model_cost_rates",
-	}
 	var total int64
-	for _, table := range tables {
+	for _, asset := range yycV2Assets {
+		table := asset.table
 		if !db.Migrator().HasTable(table) || !db.Migrator().HasColumn(table, "yyc_version") {
 			return total, fmt.Errorf("YYC current-asset table or version field is missing: %s", table)
 		}
@@ -844,7 +844,7 @@ func checkYYCBillingRates(db *gorm.DB, runtimeUSDScale float64, expectedUSDScale
 		}
 	} else if err != gorm.ErrRecordNotFound {
 		return err
-	} else if !expectedYYCScale(config.QuotaPerUnit, float64(expectedUSDScale)) {
+	} else if !expectedYYCScale(config.YYCPerUSD, float64(expectedUSDScale)) {
 		*blockers = append(*blockers, "QuotaPerUnit 未持久化且运行配置与当前 YYC 基准不一致")
 	}
 	return nil

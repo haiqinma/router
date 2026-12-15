@@ -2506,6 +2506,11 @@ func mainVersionedMigrations() []versionedMigration {
 			Description: "restore the v2 period limit of matching YYC subscription products",
 			Up:          repairYYCSubscriptionProductLimits,
 		},
+		{
+			Version:     "202612151130_drop_retired_yyc_per_unit",
+			Description: "remove retired billing currency conversion column after v2 cutover",
+			Up:          dropRetiredBillingCurrencyRate,
+		},
 	}
 }
 

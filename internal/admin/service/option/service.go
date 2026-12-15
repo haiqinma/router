@@ -7,7 +7,7 @@ import (
 	"github.com/yeying-community/router/common/config"
 	"github.com/yeying-community/router/common/helper"
 	"github.com/yeying-community/router/internal/admin/model"
-	optionrepo "github.com/yeying-community/router/internal/admin/repository/option"
+	_ "github.com/yeying-community/router/internal/admin/repository/option"
 )
 
 func isFileManagedOptionKey(key string) bool {
@@ -45,5 +45,5 @@ func UpdateOption(key string, value string) error {
 	if strings.TrimSpace(key) == "DefaultUserGroup" {
 		return fmt.Errorf("DefaultUserGroup 已废弃，请通过套餐、充值或兑换码配置用户权益")
 	}
-	return optionrepo.Update(key, value)
+	return model.UpdateOption(strings.TrimSpace(key), value)
 }

@@ -473,10 +473,7 @@ export const isActiveCircuitBreaker = (circuitBreaker) =>
     normalizeCircuitBreakerState(circuitBreaker?.state),
   );
 
-// Dashboard figures are shown in USD via a fixed fallback charge rate rather
-// than the runtime currency table: passing [] makes buildPublicDisplayCurrencyIndex
-// fall back to getFallbackUSDChargeRate(), so this is intentional (no runtime
-// currency load needed for the operator's USD-only overview).
+// The USD overview only needs the current YYC baseline.
 export const useUsdFormatter = () => {
   const displayCurrencyIndex = useMemo(
     () => buildPublicDisplayCurrencyIndex([]),

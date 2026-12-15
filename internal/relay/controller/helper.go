@@ -13,7 +13,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/yeying-community/router/common"
-	"github.com/yeying-community/router/common/config"
 	"github.com/yeying-community/router/common/logger"
 	"github.com/yeying-community/router/internal/admin/model"
 	"github.com/yeying-community/router/internal/relay/adaptor/anthropic"
@@ -63,14 +62,6 @@ func getAndValidateTextRequest(c *gin.Context, relayMode int) (*relaymodel.Gener
 		}
 	}
 	return textRequest, rawBody, nil
-}
-
-func getPreConsumedQuota(textRequest *relaymodel.GeneralOpenAIRequest, promptTokens int, ratio float64) int64 {
-	preConsumedTokens := config.PreConsumedQuota + int64(promptTokens)
-	if maxOutputTokens := resolveTextMaxOutputTokens(textRequest); maxOutputTokens != 0 {
-		preConsumedTokens += int64(maxOutputTokens)
-	}
-	return int64(float64(preConsumedTokens) * ratio)
 }
 
 func resolveTextMaxOutputTokens(textRequest *relaymodel.GeneralOpenAIRequest) int {

@@ -89,7 +89,7 @@ function formatByCurrencyMinorUnit(amount, currency) {
 function normalizeRedemptionRow(row) {
   return {
     ...(row || {}),
-    creditedChargeAmount: Number(row?.display_credit_amount ?? row?.credit_amount ?? 0),
+    creditedChargeAmount: Number(row?.display_credit_amount ?? 0),
     groupLabel: renderGroupLabel(row),
     createdTime: Number(row?.created_time ?? 0),
     redeemedTime: Number(row?.redeemed_time ?? 0),

@@ -89,6 +89,10 @@ func TestYYCRepairOnlyMatchesExactCutoverPattern(t *testing.T) {
 			if err := tx.Model(&EntitlementProduct{}).Where("id = ?", "sub-package").Updates(values).Error; err != nil {
 				t.Fatal(err)
 			}
+			var before EntitlementProduct
+			if err := tx.First(&before).Error; err != nil {
+				t.Fatal(err)
+			}
 			if err := repairYYCSubscriptionProductLimits(tx); err != nil {
 				t.Fatal(err)
 			}
@@ -96,7 +100,7 @@ func TestYYCRepairOnlyMatchesExactCutoverPattern(t *testing.T) {
 			if err := tx.First(&p).Error; err != nil {
 				t.Fatal(err)
 			}
-			if p.PeriodLimit != int64(values["period_limit"].(int)) {
+			if p.PeriodLimit != before.PeriodLimit {
 				t.Fatalf("unexpected repair: %+v", p)
 			}
 		})

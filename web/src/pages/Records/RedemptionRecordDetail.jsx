@@ -232,7 +232,7 @@ const RedemptionRecordDetail = () => {
                       {t('topup.external_topup_orders.columns.quota')}
                     </div>
                     <pre className='router-detail-value'>
-                      {formatChargeAmount(record?.display_credit_amount ?? record?.credit_amount)}
+                      {formatChargeAmount(record?.display_credit_amount)}
                     </pre>
                   </div>
                   <div className='router-detail-item'>
