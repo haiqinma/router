@@ -96,7 +96,7 @@ func resolveGrantTopupOrderCreditOrigin(grantedBy string) string {
 }
 
 type TopupOrder struct {
-	YYCVersion               int16   `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
+	YYCVersion               int16   `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:2"`
 	Id                       string  `json:"id" gorm:"type:char(36);primaryKey"`
 	UserID                   string  `json:"user_id" gorm:"type:char(36);index"`
 	Username                 string  `json:"username" gorm:"type:varchar(255);default:'';index"`
@@ -129,6 +129,15 @@ type TopupOrder struct {
 	RedeemedAt               int64   `json:"redeemed_at" gorm:"bigint;index"`
 	CreatedAt                int64   `json:"created_at" gorm:"bigint;index"`
 	UpdatedAt                int64   `json:"updated_at" gorm:"bigint;index"`
+}
+
+// DisplayCreditAmount returns the order's credited balance expressed in the
+// currently configured YYC unit. Quota remains the immutable order snapshot.
+func (order *TopupOrder) DisplayCreditAmount() (int64, error) {
+	if order == nil {
+		return 0, fmt.Errorf("充值订单不能为空")
+	}
+	return NormalizeYYCAmount(order.Quota, order.YYCVersion)
 }
 
 type CreateTopupOrderInput struct {
@@ -1317,6 +1326,7 @@ func FulfillTopupOrderWithDB(db *gorm.DB, orderID string) (TopupOrder, bool, err
 	}
 	result := TopupOrder{}
 	fulfilledNow := false
+	fulfilledBalanceQuota := int64(0)
 	previousStatus := ""
 	err := db.Transaction(func(tx *gorm.DB) error {
 		order := TopupOrder{}
@@ -1337,6 +1347,11 @@ func FulfillTopupOrderWithDB(db *gorm.DB, orderID string) (TopupOrder, bool, err
 			if order.Quota <= 0 {
 				return fmt.Errorf("充值额度不能为空")
 			}
+			convertedQuota, convertErr := NormalizeYYCAmount(order.Quota, order.YYCVersion)
+			if convertErr != nil {
+				return fmt.Errorf("转换订单充值额度失败: %w", convertErr)
+			}
+			fulfilledBalanceQuota = convertedQuota
 			effectiveGrantedAt := order.PaidAt
 			if effectiveGrantedAt <= 0 {
 				effectiveGrantedAt = helper.GetTimestamp()
@@ -1348,7 +1363,7 @@ func FulfillTopupOrderWithDB(db *gorm.DB, orderID string) (TopupOrder, bool, err
 				UserID:      order.UserID,
 				SourceType:  UserBalanceLotSourceTopup,
 				SourceID:    order.Id,
-				TotalAmount: order.Quota,
+				TotalAmount: fulfilledBalanceQuota,
 				GrantedAt:   effectiveGrantedAt,
 				ExpiresAt:   order.CreditExpiresAt,
 			})

@@ -94,7 +94,8 @@ func NewAdminTokens(tokens []*model.Token, nameByID map[string]string) []*AdminT
 
 type Redemption struct {
 	*model.Redemption
-	CreditAmount int64 `json:"credit_amount"`
+	CreditAmount        int64 `json:"credit_amount"`
+	DisplayCreditAmount int64 `json:"display_credit_amount"`
 }
 
 func NewRedemption(redemption *model.Redemption) *Redemption {
@@ -102,9 +103,11 @@ func NewRedemption(redemption *model.Redemption) *Redemption {
 		return nil
 	}
 	creditAmount, _ := redemption.QuotaAmountSnapshotInt64()
+	displayCreditAmount, _ := redemption.DisplayCreditAmount()
 	return &Redemption{
-		Redemption:   redemption,
-		CreditAmount: creditAmount,
+		Redemption:          redemption,
+		CreditAmount:        creditAmount,
+		DisplayCreditAmount: displayCreditAmount,
 	}
 }
 
@@ -114,6 +117,34 @@ func NewRedemptions(redemptions []*model.Redemption) []*Redemption {
 		items = append(items, NewRedemption(redemption))
 	}
 	return items
+}
+
+type TopupOrder struct {
+	*model.TopupOrder
+	DisplayCreditAmount int64 `json:"display_credit_amount"`
+}
+
+func NewTopupOrder(order *model.TopupOrder) (*TopupOrder, error) {
+	if order == nil {
+		return nil, nil
+	}
+	displayCreditAmount, err := order.DisplayCreditAmount()
+	if err != nil {
+		return nil, err
+	}
+	return &TopupOrder{TopupOrder: order, DisplayCreditAmount: displayCreditAmount}, nil
+}
+
+func NewTopupOrders(orders []model.TopupOrder) ([]*TopupOrder, error) {
+	items := make([]*TopupOrder, 0, len(orders))
+	for i := range orders {
+		item, err := NewTopupOrder(&orders[i])
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, nil
 }
 
 type PlatformChannel struct {

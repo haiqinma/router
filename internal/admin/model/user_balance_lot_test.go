@@ -118,6 +118,19 @@ func TestSumUserBalanceConsumedAmountWithDBUsesRequestedTimeRange(t *testing.T) 
 			OccurredAt:  199,
 		},
 		{
+			YYCVersion:         YYCLedgerVersionLegacy,
+			Id:                 "legacy-consume",
+			UserID:             "user-1",
+			LotID:              "lot-1",
+			SourceType:         UserBalanceLotSourceTopup,
+			SourceID:           "source-1",
+			TxType:             UserBalanceLotTxTypeConsume,
+			DeltaAmount:        -5,
+			LotRemainingBefore: 25,
+			LotRemainingAfter:  20,
+			OccurredAt:         120,
+		},
+		{
 			Id:          "credit",
 			UserID:      "user-1",
 			LotID:       "lot-1",
@@ -146,8 +159,33 @@ func TestSumUserBalanceConsumedAmountWithDBUsesRequestedTimeRange(t *testing.T) 
 	if err != nil {
 		t.Fatalf("sum consumed amount: %v", err)
 	}
-	if consumed != 50 {
-		t.Fatalf("consumed=%d, want 50", consumed)
+	if consumed != 60 {
+		t.Fatalf("consumed=%d, want 60 including normalized legacy YYC", consumed)
+	}
+
+	page, _, err := ListUserBalanceLotTransactionsPageWithDB(db, "user-1", "", "", 1, 100)
+	if err != nil {
+		t.Fatalf("list balance transactions: %v", err)
+	}
+	foundLegacy := false
+	for _, row := range page {
+		if row.Id != "legacy-consume" {
+			continue
+		}
+		foundLegacy = true
+		if row.DeltaAmount != -10 || row.LotRemainingBefore != 50 || row.LotRemainingAfter != 40 || row.YYCVersion != YYCLedgerVersionLegacy {
+			t.Fatalf("legacy transaction was not normalized for current display: %+v", row)
+		}
+	}
+	if !foundLegacy {
+		t.Fatal("legacy balance transaction is missing from the page")
+	}
+	stored := UserBalanceLotTransaction{}
+	if err := db.First(&stored, "id = ?", "legacy-consume").Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.DeltaAmount != -5 || stored.LotRemainingBefore != 25 || stored.LotRemainingAfter != 20 || stored.YYCVersion != YYCLedgerVersionLegacy {
+		t.Fatalf("display normalization modified the stored transaction: %+v", stored)
 	}
 }
 

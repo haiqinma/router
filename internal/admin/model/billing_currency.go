@@ -28,7 +28,7 @@ const (
 	BillingCurrencySourceFXAuto        = "fx_auto"
 
 	defaultUSDCNYExchangeRate = 7.0
-	defaultUSDChargeRate      = 500 * 1000.0
+	defaultUSDChargeRate      = 1_000_000.0
 	defaultCNYChargeRate      = defaultUSDChargeRate / defaultUSDCNYExchangeRate
 	defaultYYCChargeRate      = 1.0
 	defaultYYCMinorUnit       = 0

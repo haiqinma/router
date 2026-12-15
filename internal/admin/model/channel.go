@@ -26,7 +26,7 @@ const (
 var channelIdentifierPattern = regexp.MustCompile(`^[a-z0-9-]+$`)
 
 type PlatformChannel struct {
-	YYCVersion            int16          `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
+	YYCVersion            int16          `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:2"`
 	Id                    string         `json:"id" gorm:"type:char(36);primaryKey"`
 	Protocol              string         `json:"protocol" gorm:"type:varchar(64);default:'openai';index"`
 	Key                   string         `json:"key" gorm:"type:text"`

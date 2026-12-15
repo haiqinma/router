@@ -217,7 +217,14 @@ func Redeem(ctx context.Context, code string, userId string) (model.RedemptionRe
 			redemption.GroupID = strings.TrimSpace(groupRow.Id)
 			redemption.GroupName = strings.TrimSpace(groupRow.Name)
 		}
-		quotaAmount, err := redemption.QuotaAmountSnapshotInt64()
+		quotaSnapshot := redemption.QuotaAmountSnapshot
+		if strings.EqualFold(strings.TrimSpace(redemption.QuotaCurrencySnapshot), model.BillingCurrencyCodeYYC) {
+			quotaSnapshot, err = model.ConvertYYCDecimalAmount(quotaSnapshot, redemption.YYCVersion, model.YYCLedgerCurrentVersion)
+			if err != nil {
+				return err
+			}
+		}
+		quotaAmount, err := model.RedemptionQuotaAmountInt64(quotaSnapshot)
 		if err != nil {
 			return err
 		}

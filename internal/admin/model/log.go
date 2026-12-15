@@ -7,7 +7,7 @@ import (
 const EventLogsTableName = "event_logs"
 
 type Log struct {
-	YYCVersion                       int16   `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
+	YYCVersion                       int16   `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:2"`
 	Id                               string  `json:"id" gorm:"type:char(36);primaryKey"`
 	UserId                           string  `json:"user_id" gorm:"type:char(36);index"`
 	CreatedAt                        int64   `json:"created_at" gorm:"bigint;index:idx_created_at_type"`

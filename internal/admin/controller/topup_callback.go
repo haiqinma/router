@@ -164,13 +164,18 @@ func ProcessTopupCallback(c *gin.Context) {
 		}
 		order = fulfilledOrder
 		if fulfilledNow && order.BusinessType == model.TopupOrderBusinessBalance && order.Quota > 0 {
-			quotaText := strconv.FormatInt(order.Quota, 10)
-			usersvc.RecordTopupLog(
-				c.Request.Context(),
-				order.UserID,
-				"外部支付充值 "+quotaText+" 额度",
-				order.Quota,
-			)
+			displayQuota, displayErr := order.DisplayCreditAmount()
+			if displayErr != nil {
+				logger.Errorf(c.Request.Context(), "normalize fulfilled top-up amount failed order_id=%s err=%v", order.Id, displayErr)
+			} else {
+				quotaText := strconv.FormatInt(displayQuota, 10)
+				usersvc.RecordTopupLog(
+					c.Request.Context(),
+					order.UserID,
+					"外部支付充值 "+quotaText+" 额度",
+					displayQuota,
+				)
+			}
 		}
 	}
 

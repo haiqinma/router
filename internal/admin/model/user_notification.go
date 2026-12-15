@@ -24,7 +24,7 @@ const (
 )
 
 type UserNotificationEvent struct {
-	YYCVersion      int16  `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
+	YYCVersion      int16  `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:2"`
 	ID              string `gorm:"type:char(36);primaryKey"`
 	EventType       string `gorm:"type:varchar(64);not null;uniqueIndex:idx_user_notification_event_dedupe,priority:1"`
 	BusinessID      string `gorm:"type:varchar(128);not null;uniqueIndex:idx_user_notification_event_dedupe,priority:2"`
@@ -44,7 +44,7 @@ type UserNotificationEvent struct {
 func (UserNotificationEvent) TableName() string { return "user_notification_events" }
 
 type UserBalanceNotificationState struct {
-	YYCVersion  int16  `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
+	YYCVersion  int16  `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:2"`
 	UserID      string `gorm:"type:char(36);primaryKey"`
 	IsBelow     bool   `gorm:"not null;default:false;index"`
 	Cycle       int    `gorm:"not null;default:0"`
@@ -96,6 +96,13 @@ func CreateUserOrderNotificationEventWithDB(db *gorm.DB, order TopupOrder) error
 		OrderID: order.Id, Title: order.Title, Amount: order.Amount, Currency: order.Currency,
 		Quota: order.Quota, PackageName: order.PackageName, OperationType: order.OperationType,
 		FulfilledAt: order.RedeemedAt,
+	}
+	if eventType == UserNotificationEventTypeTopupFulfilled {
+		normalizedQuota, err := NormalizeYYCAmount(order.Quota, order.YYCVersion)
+		if err != nil {
+			return fmt.Errorf("normalize fulfilled order notification quota: %w", err)
+		}
+		payloadValue.Quota = normalizedQuota
 	}
 	if eventType == UserNotificationEventTypeSubscriptionActive {
 		subscription := UserPackageSubscription{}

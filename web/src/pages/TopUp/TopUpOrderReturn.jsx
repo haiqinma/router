@@ -188,7 +188,7 @@ const TopUpOrderReturn = () => {
         <AppSection>
           <div className='router-empty-cell'>
             {order?.status === 'fulfilled' && order?.business_type === 'balance_topup' && order.quota > 0
-              ? t('topup.external_topup.sync.credited', { amount: formatCreditAmount(order.quota) })
+              ? t('topup.external_topup.sync.credited', { amount: formatCreditAmount(order.display_credit_amount ?? order.quota) })
               : t('topup.external_topup.sync.return_success')}
           </div>
           <div className='router-topup-return-next'>

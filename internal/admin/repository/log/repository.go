@@ -358,6 +358,9 @@ func GetAll(logType int, startTimestamp int64, endTimestamp int64, modelName str
 	if err := hydrateLogsWithFinanceRecords(logs); err != nil {
 		return nil, err
 	}
+	if err := model.NormalizeLogsYYCAmounts(logs); err != nil {
+		return nil, err
+	}
 	return logs, err
 }
 
@@ -391,6 +394,9 @@ func GetUser(userId string, logType int, startTimestamp int64, endTimestamp int6
 	if err := hydrateLogsWithFinanceRecords(logs); err != nil {
 		return nil, err
 	}
+	if err := model.NormalizeLogsYYCAmounts(logs); err != nil {
+		return nil, err
+	}
 	return logs, nil
 }
 
@@ -407,6 +413,9 @@ func GetByID(logID string) (*model.Log, error) {
 		return nil, err
 	}
 	if err := hydrateLogsWithFinanceRecords([]*model.Log{row}); err != nil {
+		return nil, err
+	}
+	if err := model.NormalizeLogYYCAmount(row); err != nil {
 		return nil, err
 	}
 	return row, nil
@@ -428,6 +437,9 @@ func GetUserByID(userId string, logID string) (*model.Log, error) {
 	if err := hydrateLogsWithFinanceRecords([]*model.Log{row}); err != nil {
 		return nil, err
 	}
+	if err := model.NormalizeLogYYCAmount(row); err != nil {
+		return nil, err
+	}
 	return row, nil
 }
 
@@ -435,6 +447,9 @@ func SearchAll(keyword string) ([]*model.Log, error) {
 	var logs []*model.Log
 	err := model.LOG_DB.Where("type = ? or content LIKE ?", keyword, keyword+"%").Order("created_at desc").Limit(config.MaxRecentItems).Find(&logs).Error
 	if err != nil {
+		return nil, err
+	}
+	if err := model.NormalizeLogsYYCAmounts(logs); err != nil {
 		return nil, err
 	}
 	if err := hydrateLogsWithChannelNames(logs); err != nil {
@@ -449,6 +464,9 @@ func SearchUser(userId string, keyword string) ([]*model.Log, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := model.NormalizeLogsYYCAmounts(logs); err != nil {
+		return nil, err
+	}
 	if err := hydrateLogsWithChannelNames(logs); err != nil {
 		return nil, err
 	}
@@ -456,7 +474,7 @@ func SearchUser(userId string, keyword string) ([]*model.Log, error) {
 }
 
 func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, channel string) int64 {
-	tx := model.LOG_DB.Table(model.EventLogsTableName).Select("COALESCE(sum(quota),0)")
+	tx := model.LOG_DB.Table(model.EventLogsTableName).Select("COALESCE(sum(" + model.YYCAmountSQL("quota") + "),0)")
 	if username != "" {
 		tx = tx.Where("username = ?", username)
 	}
@@ -503,7 +521,7 @@ func SumUsedToken(logType int, startTimestamp int64, endTimestamp int64, modelNa
 }
 
 func SumUsedQuotaByUserId(logType int, userId string, startTimestamp int64, endTimestamp int64) (int64, error) {
-	tx := model.LOG_DB.Table(model.EventLogsTableName).Select("COALESCE(sum(quota),0)")
+	tx := model.LOG_DB.Table(model.EventLogsTableName).Select("COALESCE(sum(" + model.YYCAmountSQL("quota") + "),0)")
 	tx = tx.Where("user_id = ?", userId)
 	if startTimestamp != 0 {
 		tx = tx.Where("created_at >= ?", startTimestamp)
@@ -517,7 +535,7 @@ func SumUsedQuotaByUserId(logType int, userId string, startTimestamp int64, endT
 }
 
 func SumUsedQuotaByUserIdWithModels(logType int, userId string, startTimestamp int64, endTimestamp int64, models []string) (int64, error) {
-	tx := model.LOG_DB.Table(model.EventLogsTableName).Select("COALESCE(sum(quota),0)")
+	tx := model.LOG_DB.Table(model.EventLogsTableName).Select("COALESCE(sum(" + model.YYCAmountSQL("quota") + "),0)")
 	tx = tx.Where("user_id = ?", userId)
 	if startTimestamp != 0 {
 		tx = tx.Where("created_at >= ?", startTimestamp)
@@ -534,7 +552,7 @@ func SumUsedQuotaByUserIdWithModels(logType int, userId string, startTimestamp i
 }
 
 func SumUsedQuotaByUserIdWithModelAndToken(logType int, userId string, startTimestamp int64, endTimestamp int64, modelName string, tokenName string) (int64, error) {
-	tx := model.LOG_DB.Table(model.EventLogsTableName).Select("COALESCE(sum(quota),0)").
+	tx := model.LOG_DB.Table(model.EventLogsTableName).Select("COALESCE(sum("+model.YYCAmountSQL("quota")+"),0)").
 		Where("user_id = ?", userId)
 	if startTimestamp != 0 {
 		tx = tx.Where("created_at >= ?", startTimestamp)
@@ -589,14 +607,14 @@ func SearchLogsByPeriodAndModel(userId string, start, end int, granularity strin
 	query := fmt.Sprintf(`
 		SELECT `+groupSelect+`,
 		%s AS model_name, count(1) as request_count,
-		sum(quota) as quota,
+		sum(%s) as quota,
 		sum(prompt_tokens) as prompt_tokens,
 		sum(completion_tokens) as completion_tokens
 		FROM %s
 		WHERE type=2
 		AND user_id= ?
 		AND created_at BETWEEN ? AND ?
-	`, userVisibleModelNameExpr, model.EventLogsTableName)
+	`, userVisibleModelNameExpr, model.YYCAmountSQL("quota"), model.EventLogsTableName)
 	args := []interface{}{userId, start, end}
 	if len(models) > 0 {
 		query += " AND " + userVisibleModelNameExpr + " IN ?"

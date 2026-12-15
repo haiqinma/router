@@ -369,7 +369,7 @@ const TopUpOrderDetailInner = () => {
               label: order.status === 'fulfilled'
                 ? t('topup.external_topup_orders.fields.credited_quota')
                 : t('topup.external_topup_orders.fields.order_credits'),
-              value: renderDisplayAmount(order.quota),
+              value: renderDisplayAmount(order.display_credit_amount ?? order.quota),
             },
           ]
         : []),

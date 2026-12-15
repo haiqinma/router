@@ -4,26 +4,29 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 )
 
 type AdminTopupOrderRecord struct {
-	ID              string  `json:"id"`
-	UserID          string  `json:"user_id"`
-	Username        string  `json:"username"`
-	Status          string  `json:"status"`
-	Source          string  `json:"source"`
-	ProviderName    string  `json:"provider_name"`
-	ProviderOrderID string  `json:"provider_order_id"`
-	Amount          float64 `json:"amount"`
-	Currency        string  `json:"currency"`
-	CreditAmount    int64   `json:"credit_amount"`
-	TransactionID   string  `json:"transaction_id"`
-	StatusMessage   string  `json:"status_message"`
-	PaidAt          int64   `json:"paid_at"`
-	RedeemedAt      int64   `json:"redeemed_at"`
-	CreatedAt       int64   `json:"created_at"`
-	UpdatedAt       int64   `json:"updated_at"`
+	ID                  string  `json:"id"`
+	UserID              string  `json:"user_id"`
+	Username            string  `json:"username"`
+	Status              string  `json:"status"`
+	Source              string  `json:"source"`
+	ProviderName        string  `json:"provider_name"`
+	ProviderOrderID     string  `json:"provider_order_id"`
+	Amount              float64 `json:"amount"`
+	Currency            string  `json:"currency"`
+	CreditAmount        int64   `json:"credit_amount"`
+	YYCVersion          int16   `json:"yyc_version"`
+	DisplayCreditAmount int64   `json:"display_credit_amount"`
+	TransactionID       string  `json:"transaction_id"`
+	StatusMessage       string  `json:"status_message"`
+	PaidAt              int64   `json:"paid_at"`
+	RedeemedAt          int64   `json:"redeemed_at"`
+	CreatedAt           int64   `json:"created_at"`
+	UpdatedAt           int64   `json:"updated_at"`
 }
 
 type AdminUserPackageRecord struct {
@@ -47,17 +50,20 @@ type AdminUserPackageRecord struct {
 }
 
 type AdminRedemptionRecord struct {
-	ID                 string  `json:"id"`
-	RedeemedByUserID   string  `json:"redeemed_by_user_id"`
-	RedeemedByUsername string  `json:"redeemed_by_username"`
-	GroupID            string  `json:"group_id"`
-	GroupName          string  `json:"group_name"`
-	Name               string  `json:"name"`
-	FaceValueAmount    float64 `json:"face_value_amount"`
-	FaceValueUnit      string  `json:"face_value_unit"`
-	CreditAmount       int64   `json:"credit_amount"`
-	RedeemedTime       int64   `json:"redeemed_time"`
-	CreatedTime        int64   `json:"created_time"`
+	ID                  string          `json:"id"`
+	RedeemedByUserID    string          `json:"redeemed_by_user_id"`
+	RedeemedByUsername  string          `json:"redeemed_by_username"`
+	GroupID             string          `json:"group_id"`
+	GroupName           string          `json:"group_name"`
+	Name                string          `json:"name"`
+	FaceValueAmount     float64         `json:"face_value_amount"`
+	FaceValueUnit       string          `json:"face_value_unit"`
+	CreditAmount        int64           `json:"credit_amount"`
+	YYCVersion          int16           `json:"yyc_version"`
+	DisplayCreditAmount int64           `json:"display_credit_amount"`
+	QuotaAmountSnapshot decimal.Decimal `json:"-" gorm:"column:quota_amount_snapshot"`
+	RedeemedTime        int64           `json:"redeemed_time"`
+	CreatedTime         int64           `json:"created_time"`
 }
 
 type AdminTopupReconcileRecord struct {
@@ -218,6 +224,7 @@ func ListAdminTopupOrderRecordsPageWithDB(db *gorm.DB, page int, pageSize int, k
 			o.amount,
 			o.currency,
 			COALESCE(o.quota, 0) AS credit_amount,
+			o.yyc_version,
 			o.transaction_id,
 			o.status_message,
 			o.paid_at,
@@ -229,6 +236,13 @@ func ListAdminTopupOrderRecordsPageWithDB(db *gorm.DB, page int, pageSize int, k
 		Offset((page - 1) * pageSize).
 		Scan(&rows).Error; err != nil {
 		return nil, 0, err
+	}
+	for i := range rows {
+		displayAmount, err := NormalizeYYCAmount(rows[i].CreditAmount, rows[i].YYCVersion)
+		if err != nil {
+			return nil, 0, fmt.Errorf("normalize top-up record credit amount: %w", err)
+		}
+		rows[i].DisplayCreditAmount = displayAmount
 	}
 	return rows, total, nil
 }
@@ -256,6 +270,7 @@ func GetAdminTopupOrderRecordByIDWithDB(db *gorm.DB, id string) (AdminTopupOrder
 			o.amount,
 			o.currency,
 			COALESCE(o.quota, 0) AS credit_amount,
+			o.yyc_version,
 			o.transaction_id,
 			o.status_message,
 			o.paid_at,
@@ -266,6 +281,11 @@ func GetAdminTopupOrderRecordByIDWithDB(db *gorm.DB, id string) (AdminTopupOrder
 	if err != nil {
 		return AdminTopupOrderRecord{}, err
 	}
+	displayAmount, err := NormalizeYYCAmount(row.CreditAmount, row.YYCVersion)
+	if err != nil {
+		return AdminTopupOrderRecord{}, fmt.Errorf("normalize top-up record credit amount: %w", err)
+	}
+	row.DisplayCreditAmount = displayAmount
 	return row, nil
 }
 
@@ -396,6 +416,8 @@ func ListAdminRedemptionRecordsPageWithDB(db *gorm.DB, page int, pageSize int, k
 			r.quota_amount_snapshot AS face_value_amount,
 			r.quota_currency_snapshot AS face_value_unit,
 			CAST(r.quota_amount_snapshot AS BIGINT) AS credit_amount,
+			r.quota_amount_snapshot,
+		r.yyc_version,
 			r.redeemed_time,
 			r.created_time`).
 		Order("r.redeemed_time desc, r.id desc").
@@ -403,6 +425,20 @@ func ListAdminRedemptionRecordsPageWithDB(db *gorm.DB, page int, pageSize int, k
 		Offset((page - 1) * pageSize).
 		Scan(&rows).Error; err != nil {
 		return nil, 0, err
+	}
+	for i := range rows {
+		displayAmount := rows[i].CreditAmount
+		if strings.EqualFold(strings.TrimSpace(rows[i].FaceValueUnit), BillingCurrencyCodeYYC) {
+			converted, err := ConvertYYCDecimalAmount(rows[i].QuotaAmountSnapshot, rows[i].YYCVersion, YYCLedgerCurrentVersion)
+			if err != nil {
+				return nil, 0, fmt.Errorf("normalize redemption record credit amount: %w", err)
+			}
+			displayAmount, err = RedemptionQuotaAmountInt64(converted)
+			if err != nil {
+				return nil, 0, err
+			}
+		}
+		rows[i].DisplayCreditAmount = displayAmount
 	}
 	return rows, total, nil
 }
@@ -430,12 +466,26 @@ func GetAdminRedemptionRecordByIDWithDB(db *gorm.DB, id string) (AdminRedemption
 			r.quota_amount_snapshot AS face_value_amount,
 			r.quota_currency_snapshot AS face_value_unit,
 			CAST(r.quota_amount_snapshot AS BIGINT) AS credit_amount,
+		r.quota_amount_snapshot,
+		r.yyc_version,
 			r.redeemed_time,
 			r.created_time`).
 		Take(&row).Error
 	if err != nil {
 		return AdminRedemptionRecord{}, err
 	}
+	displayAmount := row.CreditAmount
+	if strings.EqualFold(strings.TrimSpace(row.FaceValueUnit), BillingCurrencyCodeYYC) {
+		converted, err := ConvertYYCDecimalAmount(row.QuotaAmountSnapshot, row.YYCVersion, YYCLedgerCurrentVersion)
+		if err != nil {
+			return AdminRedemptionRecord{}, fmt.Errorf("normalize redemption record credit amount: %w", err)
+		}
+		displayAmount, err = RedemptionQuotaAmountInt64(converted)
+		if err != nil {
+			return AdminRedemptionRecord{}, err
+		}
+	}
+	row.DisplayCreditAmount = displayAmount
 	return row, nil
 }
 

@@ -124,7 +124,7 @@ export const normalizeRedemptionRecord = (raw) => {
   return {
     ...raw,
     created_at: normalizedTime,
-    chargeAmount: Number(raw?.charge_amount ?? raw?.credit_amount ?? raw?.quota ?? 0) || 0,
+    chargeAmount: Number(raw?.charge_amount ?? raw?.display_credit_amount ?? raw?.credit_amount ?? raw?.quota ?? 0) || 0,
     redemptionName:
       String(raw?.redemption_name || raw?.name || '').trim(),
     redemptionCode: String(raw?.code || '').trim(),

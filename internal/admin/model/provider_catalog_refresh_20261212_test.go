@@ -126,11 +126,11 @@ func TestProviderCatalogRefresh20261212OpenAIGPT63AstraIsIdempotent(t *testing.T
 		t.Fatal(err)
 	}
 	want := providerMigrationDetailsByProvider(t)["openai"]["gpt-6.3-astra"]
-    want.InputPrice, want.OutputPrice, want.PriceUnit = NormalizeTokenPrices(want.InputPrice, want.OutputPrice, want.PriceUnit)
-    for i := range want.PriceComponents {
-        c := &want.PriceComponents[i]
-        c.InputPrice, c.OutputPrice, c.PriceUnit = NormalizeTokenPrices(c.InputPrice, c.OutputPrice, c.PriceUnit)
-    }
+	want.InputPrice, want.OutputPrice, want.PriceUnit = NormalizeTokenPrices(want.InputPrice, want.OutputPrice, want.PriceUnit)
+	for i := range want.PriceComponents {
+		c := &want.PriceComponents[i]
+		c.InputPrice, c.OutputPrice, c.PriceUnit = NormalizeTokenPrices(c.InputPrice, c.OutputPrice, c.PriceUnit)
+	}
 	for _, got := range catalog["openai"] {
 		if got.Model != want.Model {
 			continue

@@ -16,7 +16,7 @@ const (
 )
 
 type Redemption struct {
-	YYCVersion            int16           `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
+	YYCVersion            int16           `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:2"`
 	Id                    string          `json:"id" gorm:"type:char(36);primaryKey"`
 	UserId                string          `json:"user_id" gorm:"type:char(36);index"`
 	RedeemedByUserId      string          `json:"redeemed_by_user_id" gorm:"type:char(36);index"`
@@ -70,6 +70,23 @@ func (redemption *Redemption) QuotaAmountSnapshotInt64() (int64, error) {
 		return 0, fmt.Errorf("兑换码不能为空")
 	}
 	return RedemptionQuotaAmountInt64(redemption.QuotaAmountSnapshot)
+}
+
+// DisplayCreditAmount returns the redemption's YYC face value expressed in
+// the current ledger unit. The stored snapshot remains unchanged.
+func (redemption *Redemption) DisplayCreditAmount() (int64, error) {
+	if redemption == nil {
+		return 0, fmt.Errorf("兑换码不能为空")
+	}
+	amount := redemption.QuotaAmountSnapshot
+	if strings.EqualFold(strings.TrimSpace(redemption.QuotaCurrencySnapshot), BillingCurrencyCodeYYC) {
+		var err error
+		amount, err = ConvertYYCDecimalAmount(amount, redemption.YYCVersion, YYCLedgerCurrentVersion)
+		if err != nil {
+			return 0, err
+		}
+	}
+	return RedemptionQuotaAmountInt64(amount)
 }
 
 type RedemptionResult struct {

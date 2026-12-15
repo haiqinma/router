@@ -95,9 +95,9 @@ func LoadModelUsageMetrics(query ModelUsageMetricQuery) (map[string]ModelUsageMe
 			COUNT(DISTINCT user_id) AS distinct_user_count,
 			COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
 			COALESCE(SUM(completion_tokens), 0) AS output_tokens,
-			COALESCE(SUM(quota), 0) AS spend_quota,
+			COALESCE(SUM(%s), 0) AS spend_quota,
 			COALESCE(MAX(created_at), 0) AS last_used_at
-		`, modelUsageVisibleNameExpression)).
+		`, modelUsageVisibleNameExpression, YYCAmountSQL("quota"))).
 		Where("type = ?", LogTypeConsume).
 		Where("created_at BETWEEN ? AND ?", query.Window.StartAt, query.Window.EndAt).
 		Where(modelUsageVisibleNameExpression + " IS NOT NULL")

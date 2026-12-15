@@ -19,7 +19,7 @@ const (
 )
 
 type UserQuotaCounter struct {
-	YYCVersion    int16  `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
+	YYCVersion    int16  `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:2"`
 	UserID        string `json:"user_id" gorm:"primaryKey;type:char(36)"`
 	CounterType   string `json:"counter_type" gorm:"primaryKey;type:varchar(32)"`
 	PeriodKey     string `json:"period_key" gorm:"primaryKey;type:varchar(32)"`

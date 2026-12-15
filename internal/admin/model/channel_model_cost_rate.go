@@ -27,6 +27,7 @@ const (
 )
 
 type ChannelModelCostRate struct {
+	YYCVersion   int16   `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:2"`
 	Id           string  `json:"id" gorm:"type:char(36);primaryKey"`
 	ChannelId    string  `json:"channel_id" gorm:"type:char(36);not null;index;uniqueIndex:idx_channel_model_unit"`
 	Model        string  `json:"model" gorm:"type:varchar(255);not null;index;uniqueIndex:idx_channel_model_unit"`

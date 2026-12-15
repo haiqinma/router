@@ -567,7 +567,7 @@ func buildUserGrowthDashboard(rawGranularity string, now time.Time) (userGrowthS
 func sumQuotaByType(logType int, startAt int64, endAt int64) (int64, error) {
 	var value int64
 	err := model.LOG_DB.Table(model.EventLogsTableName).
-		Select("COALESCE(sum(quota),0)").
+		Select("COALESCE(sum("+model.YYCAmountSQL("quota")+"),0)").
 		Where("type = ? AND created_at BETWEEN ? AND ?", logType, startAt, endAt).
 		Scan(&value).Error
 	return value, err
@@ -1510,7 +1510,7 @@ func buildTrend(startAt int64, endAt int64, granularity string) ([]trendPoint, e
 	groupExpr := sqlGroupExpr(granularity)
 	quotaRows := make([]dayQuotaRow, 0)
 	err := model.LOG_DB.Table(model.EventLogsTableName).
-		Select(groupExpr+" AS bucket, type, COALESCE(sum(quota),0) AS quota").
+		Select(groupExpr+" AS bucket, type, COALESCE(sum("+model.YYCAmountSQL("quota")+"),0) AS quota").
 		Where("type IN ? AND created_at BETWEEN ? AND ?", []int{model.LogTypeConsume, model.LogTypeTopup}, startAt, endAt).
 		Group("bucket, type").
 		Order("bucket asc").
@@ -1618,13 +1618,13 @@ func summarizeUsageTotals(startAt int64, endAt int64, userKeyword string) (usage
 		SpendQuota   int64 `gorm:"column:spend_quota"`
 	}
 	row := aggregateRow{}
-	err := query.Select(`
+	err := query.Select(fmt.Sprintf(`
 		COUNT(DISTINCT user_id) AS user_count,
 		COUNT(1) AS request_count,
 		COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
 		COALESCE(SUM(completion_tokens), 0) AS completion_tokens,
-		COALESCE(SUM(quota), 0) AS spend_quota
-	`).Scan(&row).Error
+		COALESCE(SUM(%s), 0) AS spend_quota
+	`, model.YYCAmountSQL("quota"))).Scan(&row).Error
 	if err != nil {
 		return summary, err
 	}
@@ -1667,15 +1667,15 @@ func buildUsageRankingWithKeyword(startAt int64, endAt int64, totalConsumeQuota 
 	keyword := strings.TrimSpace(userKeyword)
 	usageRows := make([]usageRankingRow, 0)
 	usageQuery := model.LOG_DB.Table(model.EventLogsTableName).
-		Select(`
+		Select(fmt.Sprintf(`
 			COALESCE(NULLIF(TRIM(user_id), ''), '') AS user_id,
 			COALESCE(NULLIF(MAX(TRIM(username)), ''), COALESCE(NULLIF(TRIM(user_id), ''), '-')) AS username,
 			COUNT(1) AS request_count,
 			COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
 			COALESCE(SUM(completion_tokens), 0) AS completion_tokens,
-			COALESCE(SUM(quota), 0) AS spend_quota,
+			COALESCE(SUM(%s), 0) AS spend_quota,
 			COALESCE(MAX(created_at), 0) AS last_used_at
-		`).
+		`, model.YYCAmountSQL("quota"))).
 		Where("type = ? AND created_at BETWEEN ? AND ? AND COALESCE(NULLIF(TRIM(user_id), ''), '') <> ''", model.LogTypeConsume, startAt, endAt).
 		Group("user_id")
 	if err := usageQuery.Scan(&usageRows).Error; err != nil {
@@ -1985,14 +1985,14 @@ func buildModelDashboard(startAt int64, endAt int64, limit int) (modelSummaryDat
 	usageRows := make([]modelUsageRow, 0, len(modelNames))
 	if startAt > 0 && endAt > 0 && endAt >= startAt {
 		err = model.LOG_DB.Table(model.EventLogsTableName).
-			Select(`
+			Select(fmt.Sprintf(`
 				COALESCE(NULLIF(TRIM(model_name), ''), '-') AS model_name,
 				COUNT(1) AS request_count,
 				COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
 				COALESCE(SUM(completion_tokens), 0) AS completion_tokens,
-				COALESCE(SUM(quota), 0) AS spend_quota,
+				COALESCE(SUM(%s), 0) AS spend_quota,
 				COALESCE(MAX(created_at), 0) AS last_used_at
-			`).
+			`, model.YYCAmountSQL("quota"))).
 			Where("type = ? AND created_at BETWEEN ? AND ? AND COALESCE(NULLIF(TRIM(model_name), ''), '') <> ''", model.LogTypeConsume, startAt, endAt).
 			Group("model_name").
 			Scan(&usageRows).Error

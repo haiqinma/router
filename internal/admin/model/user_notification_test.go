@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"testing"
 
 	"gorm.io/driver/sqlite"
@@ -24,7 +25,7 @@ func TestCreateUserOrderNotificationEventIsIdempotent(t *testing.T) {
 	if err := db.Create(&User{Id: "user-1", Username: "test", Email: "person@example.com"}).Error; err != nil {
 		t.Fatalf("create user: %v", err)
 	}
-	order := TopupOrder{Id: "order-1", UserID: "user-1", BusinessType: TopupOrderBusinessBalance, CreditOrigin: TopupOrderCreditOriginPaid, Status: TopupOrderStatusFulfilled, Quota: 100}
+	order := TopupOrder{Id: "order-1", UserID: "user-1", BusinessType: TopupOrderBusinessBalance, CreditOrigin: TopupOrderCreditOriginPaid, Status: TopupOrderStatusFulfilled, Quota: 100, YYCVersion: YYCLedgerVersionLegacy}
 	for range 2 {
 		if err := CreateUserOrderNotificationEventWithDB(db, order); err != nil {
 			t.Fatalf("create notification event: %v", err)
@@ -36,6 +37,20 @@ func TestCreateUserOrderNotificationEventIsIdempotent(t *testing.T) {
 	}
 	if count != 1 {
 		t.Fatalf("notification event count = %d, want 1", count)
+	}
+	var event UserNotificationEvent
+	if err := db.First(&event).Error; err != nil {
+		t.Fatal(err)
+	}
+	var payload userOrderNotificationPayload
+	if err := json.Unmarshal([]byte(event.Payload), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Quota != 200 || event.YYCVersion != YYCLedgerCurrentVersion {
+		t.Fatalf("new notification should store current-unit quota: payload=%+v version=%d", payload, event.YYCVersion)
+	}
+	if order.Quota != 100 || order.YYCVersion != YYCLedgerVersionLegacy {
+		t.Fatalf("notification conversion modified the historical order value: %+v", order)
 	}
 }
 

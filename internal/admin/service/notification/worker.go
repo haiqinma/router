@@ -87,6 +87,11 @@ func renderUserNotification(row model.UserNotificationEvent) (string, string, er
 	recordURL := baseURL + "/workspace/service/pricing/history"
 	switch row.EventType {
 	case model.UserNotificationEventTypeTopupFulfilled:
+		normalizedQuota, err := model.NormalizeYYCAmount(payload.Quota, row.YYCVersion)
+		if err != nil {
+			return "", "", fmt.Errorf("normalize fulfilled order notification quota: %w", err)
+		}
+		payload.Quota = normalizedQuota
 		subject := "充值到账通知"
 		body := fmt.Sprintf("<p>您的充值已经到账。</p><p>订单号：%s</p><p>支付金额：%.2f %s</p><p>到账额度：%d</p><p><a href=\"%s\">查看购买记录</a></p>", html.EscapeString(payload.OrderID), payload.Amount, html.EscapeString(payload.Currency), payload.Quota, html.EscapeString(recordURL))
 		return subject, body, nil
@@ -114,6 +119,16 @@ func renderUserNotification(row model.UserNotificationEvent) (string, string, er
 		if err := json.Unmarshal([]byte(row.Payload), &balancePayload); err != nil {
 			return "", "", err
 		}
+		normalizedBalance, err := model.NormalizeYYCAmount(balancePayload.Balance, row.YYCVersion)
+		if err != nil {
+			return "", "", fmt.Errorf("normalize balance notification amount: %w", err)
+		}
+		balancePayload.Balance = normalizedBalance
+		normalizedThreshold, err := model.NormalizeYYCAmount(balancePayload.Threshold, row.YYCVersion)
+		if err != nil {
+			return "", "", fmt.Errorf("normalize balance notification threshold: %w", err)
+		}
+		balancePayload.Threshold = normalizedThreshold
 		subject := "余额不足提醒"
 		topupURL := baseURL + "/workspace/service/pricing"
 		body := fmt.Sprintf("<p>您的可用余额已低于提醒阈值。</p><p>当前余额为 %d YYC</p><p>提醒阈值为 %d YYC</p><p><a href=\"%s\">前往充值</a></p>", balancePayload.Balance, balancePayload.Threshold, html.EscapeString(topupURL))

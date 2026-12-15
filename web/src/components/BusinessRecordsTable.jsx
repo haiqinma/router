@@ -370,7 +370,7 @@ const BusinessRecordsTable = ({
             width: BUSINESS_FLOW_COLUMN_WIDTHS.quota,
             render: (row) =>
               formatDisplayAmountFromChargeAmount(
-                row?.credit_amount || 0,
+                row?.display_credit_amount ?? row?.credit_amount ?? 0,
                 displayUnit,
                 currencyIndex,
                 { fractionDigits: 6, includeSymbol: false },
@@ -672,7 +672,7 @@ const BusinessRecordsTable = ({
           render: (row) => {
             const unit = (displayUnit || 'USD').toString().trim().toUpperCase();
             const amountText = formatDisplayAmountFromChargeAmount(
-              row.credit_amount || 0,
+              row.display_credit_amount ?? row.credit_amount ?? 0,
               unit,
               currencyIndex,
               { fractionDigits: 6, includeSymbol: false },
