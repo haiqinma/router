@@ -1,6 +1,7 @@
 package model
 
 import (
+	"fmt"
 	"math"
 	"net/url"
 	"os"
@@ -435,6 +436,38 @@ func TestYYCAssetCutoverBlocksUnresolvedDeliveriesWithoutPartialChanges(t *testi
 	}
 	if applied != 0 {
 		t.Fatal("failed migration was recorded as applied")
+	}
+}
+
+func TestYYCAssetCutoverBlocksUnsafeBalanceAggregateWithoutPartialChanges(t *testing.T) {
+	db := openYYCCutoverTestDB(t, t.Name())
+	setYYCCutoverSourceBaseline(t, db)
+	for i := 0; i < 2; i++ {
+		lot := UserBalanceLot{
+			Id: fmt.Sprintf("unsafe-aggregate-lot-%d", i), UserID: "unsafe-aggregate-user",
+			SourceType: UserBalanceLotSourceTopup, SourceID: fmt.Sprintf("unsafe-aggregate-order-%d", i),
+			TotalAmount: 2_300_000_000_000_000, RemainingAmount: 2_300_000_000_000_000,
+			Status: UserBalanceLotStatusActive, YYCVersion: YYCLedgerVersionLegacy,
+		}
+		if err := db.Create(&lot).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := runVersionedMigrations(db, migrationScopeMain, []versionedMigration{{Version: yycMainCutoverMigration, Description: "test YYC cutover", Up: migrateYYCAssetCutoverMain}})
+	if err == nil || !strings.Contains(err.Error(), "spendable YYC balances outside") {
+		t.Fatalf("expected unsafe balance aggregate to block cutover, got %v", err)
+	}
+	var rows []UserBalanceLot
+	if err := db.Order("id asc").Find(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("lot count=%d, want 2", len(rows))
+	}
+	for i, row := range rows {
+		if row.RemainingAmount != 2_300_000_000_000_000 || row.YYCVersion != YYCLedgerVersionLegacy {
+			t.Fatalf("blocked cutover partially changed lot %d: %+v", i, row)
+		}
 	}
 }
 

@@ -121,6 +121,19 @@ func migrateYYCLedgerCutoverLog(tx *gorm.DB) error {
 	if tx == nil || !hasYYCMigration(tx, migrationScopeLog, yycLogVersionMigration) {
 		return fmt.Errorf("YYC log preparation migration has not completed")
 	}
+	check := inspectYYCLedgerDatabase(tx, "log", logYYCVersionedModels, logYYCAmountColumns, migrationScopeLog, yycLogVersionMigration, true)
+	if check.MissingTables > 0 || check.InspectionErrors > 0 {
+		return fmt.Errorf("YYC log cutover could not inspect all historical amount fields")
+	}
+	if check.RowsWithUnsupported > 0 {
+		return fmt.Errorf("YYC log cutover found unsupported accounting versions")
+	}
+	if check.OverflowRiskRows > 0 {
+		return fmt.Errorf("YYC log cutover found %d amounts that overflow during conversion", check.OverflowRiskRows)
+	}
+	if check.DisplayUnsafeAmountRows > 0 {
+		return fmt.Errorf("YYC log cutover found %d amounts outside the JavaScript safe-integer range", check.DisplayUnsafeAmountRows)
+	}
 	return setYYCVersionDefaults(tx, logYYCVersionedModels)
 }
 
@@ -260,6 +273,39 @@ func ensureYYCCutoverCapacity(tx *gorm.DB) error {
 	}
 	if unresolvedDeliveries > 0 {
 		return fmt.Errorf("%d publisher settlement deliveries must be resolved before YYC cutover", unresolvedDeliveries)
+	}
+	amountCheck := inspectYYCLedgerDatabase(tx, "main", mainYYCVersionedModels, mainYYCAmountColumns, migrationScopeMain, yycMainVersionMigration, true)
+	if amountCheck.MissingTables > 0 || amountCheck.InspectionErrors > 0 {
+		return fmt.Errorf("YYC asset cutover could not inspect all historical amount fields")
+	}
+	if amountCheck.RowsWithUnsupported > 0 {
+		return fmt.Errorf("YYC asset cutover found unsupported accounting versions")
+	}
+	if amountCheck.OverflowRiskRows > 0 {
+		return fmt.Errorf("YYC asset cutover found %d historical amounts that overflow during conversion", amountCheck.OverflowRiskRows)
+	}
+	if amountCheck.DisplayUnsafeAmountRows > 0 {
+		return fmt.Errorf("YYC asset cutover found %d amounts outside the JavaScript safe-integer range", amountCheck.DisplayUnsafeAmountRows)
+	}
+	if unsafeUsers, err := countYYCUnsafeAvailableBalanceAggregates(tx); err != nil {
+		return fmt.Errorf("check YYC balance aggregates: %w", err)
+	} else if unsafeUsers > 0 {
+		return fmt.Errorf("%d users would have spendable YYC balances outside the JavaScript safe-integer range", unsafeUsers)
+	}
+	if unsafeTokens, err := countYYCUnsafeTokenAggregates(tx); err != nil {
+		return fmt.Errorf("check YYC token aggregates: %w", err)
+	} else if unsafeTokens > 0 {
+		return fmt.Errorf("%d API Tokens would have YYC totals outside the JavaScript safe-integer range", unsafeTokens)
+	}
+	if unsafeUsers, err := countYYCUnsafePackageQuotaAggregates(tx); err != nil {
+		return fmt.Errorf("check YYC package aggregates: %w", err)
+	} else if unsafeUsers > 0 {
+		return fmt.Errorf("%d users would have active package quota totals outside the JavaScript safe-integer range", unsafeUsers)
+	}
+	if overflowRows, unsafeRows, err := inspectRetryableYYCNotificationPayloads(tx); err != nil {
+		return fmt.Errorf("inspect retryable YYC notification payloads: %w", err)
+	} else if overflowRows > 0 || unsafeRows > 0 {
+		return fmt.Errorf("retryable YYC notifications include %d conversion overflows and %d unsafe amounts", overflowRows, unsafeRows)
 	}
 	return nil
 }

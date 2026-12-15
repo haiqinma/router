@@ -62,6 +62,11 @@ var mainYYCAmountFilters = map[string]string{
 
 var logYYCVersionedModels = []any{&Log{}, &BillingSettlement{}}
 
+var logYYCAmountColumns = map[string][]string{
+	"event_logs":          {"quota", "billing_image_tool_charge_amount", "estimated_charge_amount", "billing_charge_delta_amount", "user_daily_quota", "user_emergency_quota"},
+	"billing_settlements": {"charge_amount", "estimated_charge_amount", "charge_delta_amount"},
+}
+
 func migrateYYCLedgerVersionMain(tx *gorm.DB) error {
 	return addYYCVersionColumns(tx, mainYYCVersionedModels)
 }
@@ -280,11 +285,7 @@ func BuildYYCLedgerPreflight(mainDB, logDB *gorm.DB, runtimeUSDScale float64) YY
 	}
 	result.AssetCutoverApplied = hasYYCMigration(mainDB, migrationScopeMain, yycMainCutoverMigration) && hasYYCMigration(logDB, migrationScopeLog, yycLogCutoverMigration)
 	result.Main = inspectYYCLedgerDatabase(mainDB, "main", mainYYCVersionedModels, mainYYCAmountColumns, migrationScopeMain, yycMainVersionMigration, true)
-	logAmountColumns := map[string][]string{
-		"event_logs":          {"quota", "billing_image_tool_charge_amount", "estimated_charge_amount", "billing_charge_delta_amount", "user_daily_quota", "user_emergency_quota"},
-		"billing_settlements": {"charge_amount", "estimated_charge_amount", "charge_delta_amount"},
-	}
-	result.Log = inspectYYCLedgerDatabase(logDB, "log", logYYCVersionedModels, logAmountColumns, migrationScopeLog, yycLogVersionMigration, true)
+	result.Log = inspectYYCLedgerDatabase(logDB, "log", logYYCVersionedModels, logYYCAmountColumns, migrationScopeLog, yycLogVersionMigration, true)
 	if !result.AssetCutoverApplied {
 		result.Blockers = append(result.Blockers, "YYC 资产切换迁移未完成")
 	}
