@@ -25,6 +25,48 @@ func repairYYCSubscriptionProductLimits(tx *gorm.DB) error {
      AND CAST(p.period_limit AS NUMERIC) * 2 = s.period_limit`).Error
 }
 
+// The historical index migration could copy a stale remaining_yyc over zero.
+// Join by lot ID alone so a conflicting owner or source disqualifies the
+// entire ledger. RANK preserves timestamp ties instead of ordering by UUID.
+func repairYYCClosedLotRemaining(tx *gorm.DB) error {
+	if !hasYYCMigration(tx, migrationScopeMain, yycMainCutoverMigration) {
+		return fmt.Errorf("YYC asset cutover must precede closed balance lot repair")
+	}
+	return tx.Exec(`
+  WITH entries AS (
+    SELECT l.id, l.status, l.total_amount, t.tx_type, t.lot_remaining_after,
+           RANK() OVER (PARTITION BY l.id ORDER BY t.occurred_at DESC) AS recency,
+           CASE WHEN t.user_id = l.user_id AND t.source_type = l.source_type AND t.source_id = l.source_id
+                     AND t.occurred_at > 0
+                     AND ((t.tx_type = 'credit' AND t.delta_amount > 0)
+                       OR (t.tx_type IN ('consume', 'expire') AND t.delta_amount < 0))
+                THEN CASE t.yyc_version
+                       WHEN 1 THEN CAST(t.delta_amount AS NUMERIC) * 2
+                       WHEN 2 THEN CAST(t.delta_amount AS NUMERIC)
+                     END
+           END AS delta_v2
+      FROM user_balance_lots l
+      JOIN user_balance_lot_transactions t ON t.lot_id = l.id
+     WHERE l.yyc_version = 2 AND l.status IN ('expired', 'exhausted')
+       AND l.remaining_amount > 0 AND l.total_amount > 0 AND l.total_amount = l.used_amount
+       AND TRIM(l.user_id) <> '' AND TRIM(l.source_type) <> '' AND TRIM(l.source_id) <> ''
+  ), verified AS (
+    SELECT id, status, total_amount FROM entries
+     GROUP BY id, status, total_amount
+    HAVING COUNT(delta_v2) = COUNT(*) AND SUM(delta_v2) = 0
+       AND COUNT(*) FILTER (WHERE tx_type = 'credit') = 1
+       AND MAX(delta_v2) FILTER (WHERE tx_type = 'credit') = total_amount
+       AND COUNT(*) FILTER (WHERE recency = 1) = 1
+       AND COUNT(*) FILTER (WHERE recency = 1 AND lot_remaining_after = 0
+                            AND tx_type = CASE status WHEN 'expired' THEN 'expire' ELSE 'consume' END) = 1
+  )
+  UPDATE user_balance_lots AS l SET remaining_amount = 0
+    FROM verified v
+   WHERE l.id = v.id AND l.status = v.status AND l.yyc_version = 2
+     AND l.total_amount = v.total_amount AND l.used_amount = v.total_amount
+     AND l.remaining_amount > 0`).Error
+}
+
 func countYYCSubscriptionProductMismatches(db *gorm.DB) (int64, error) {
 	var n int64
 	err := db.Raw(`

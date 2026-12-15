@@ -117,11 +117,52 @@ func TestPostgresYYCAssetCutoverConvertsAssetsAndKeepsVersionedHistory(t *testin
 		t.Fatal(err)
 	}
 	seedYYCSubscriptionProduct(t, db, 1, 10_000_000)
-	if err := runVersionedMigrations(db, migrationScopeMain, migrations[cutover:]); err != nil {
+	repair := slices.IndexFunc(migrations, func(m versionedMigration) bool {
+		return m.Version == "202612151140_yyc_closed_lot_remaining"
+	})
+	if repair <= cutover {
+		t.Fatal("closed lot repair must be registered after the YYC cutover")
+	}
+	if err := runVersionedMigrations(db, migrationScopeMain, migrations[cutover:repair]); err != nil {
 		t.Fatalf("run PostgreSQL asset cutover: %v", err)
 	}
-	if err := runVersionedMigrations(db, migrationScopeMain, migrations); err != nil {
-		t.Fatal(err)
+	if !t.Run("closed lot repair survives interrupted upgrade and restart", func(t *testing.T) {
+		seedClosedYYCLot(t, db, "closed", UserBalanceLotStatusExhaust)
+		// Compare persisted rows, including PostgreSQL's fixed-width IDs.
+		var lot UserBalanceLot
+		if err := db.First(&lot, "id = ?", "closed").Error; err != nil || lot.RemainingAmount != 80 {
+			t.Fatalf("invalid starting lot: %+v err=%v", lot, err)
+		}
+		assertLot := func(want UserBalanceLot) {
+			t.Helper()
+			var got UserBalanceLot
+			if err := db.First(&got, "id = ?", want.Id).Error; err != nil || got != want {
+				t.Fatalf("closed lot=%+v want=%+v err=%v", got, want, err)
+			}
+		}
+		interrupted := []versionedMigration{migrations[repair], {
+			Version: "test_after_repair",
+			Up:      func(*gorm.DB) error { return fmt.Errorf("injected interruption") },
+		}}
+		if err := runVersionedMigrations(db, migrationScopeMain, interrupted); err == nil || !strings.Contains(err.Error(), "injected interruption") {
+			t.Fatalf("expected interruption after repair, got %v", err)
+		}
+		if hasYYCMigration(db, migrationScopeMain, migrations[repair].Version) {
+			t.Fatal("interrupted upgrade retained the repair marker")
+		}
+		assertLot(lot)
+		lot.RemainingAmount = 0
+		for range 2 {
+			if err := runMainVersionedMigrations(db); err != nil {
+				t.Fatal(err)
+			}
+			if err := ensureMainVersionedMigrationsCurrent(db); err != nil {
+				t.Fatal(err)
+			}
+			assertLot(lot)
+		}
+	}) {
+		return
 	}
 	if has, err := billingCurrencyColumnExistsWithDB(db, "yyc_per_unit"); err != nil || has {
 		t.Fatalf("retired currency column after restart: %t %v", has, err)

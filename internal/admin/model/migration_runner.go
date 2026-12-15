@@ -2511,6 +2511,11 @@ func mainVersionedMigrations() []versionedMigration {
 			Description: "remove retired billing currency conversion column after v2 cutover",
 			Up:          dropRetiredBillingCurrencyRate,
 		},
+		{
+			Version:     "202612151140_yyc_closed_lot_remaining",
+			Description: "clear stale remaining amounts on closed v2 balance lots verified by their ledger",
+			Up:          repairYYCClosedLotRemaining,
+		},
 	}
 }
 

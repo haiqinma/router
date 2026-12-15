@@ -58,9 +58,8 @@ func ensureUserBalanceLotEntitlementSourceIndexWithDB(tx *gorm.DB) error {
 	if !tx.Migrator().HasTable(UserBalanceLotsTableName) {
 		return tx.AutoMigrate(&UserBalanceLot{})
 	}
-	if err := ensureUserBalanceLotAmountColumnsWithDB(tx); err != nil {
-		return err
-	}
+	// The earlier amount migration already populated these columns. Replaying
+	// its legacy backfill here would overwrite legitimate zero balances.
 	if tx.Dialector != nil && tx.Dialector.Name() == "postgres" {
 		return tx.Exec(`
 			CREATE INDEX IF NOT EXISTS idx_user_balance_lots_active_source_order

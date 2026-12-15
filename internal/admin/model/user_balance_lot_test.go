@@ -76,6 +76,18 @@ func TestEnsureUserBalanceLotAmountColumnsBackfillsLegacyYYCColumns(t *testing.T
 	if row.RemainingAmount != 800 {
 		t.Fatalf("RemainingAmount=%d, want 800", row.RemainingAmount)
 	}
+
+	// A lot may have been consumed after the amount migration. The legacy
+	// column still contains 800 when a later release builds the source index.
+	if err := db.Exec("UPDATE user_balance_lots SET status = 'exhausted', used_amount = 1000, remaining_amount = 0").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureUserBalanceLotEntitlementSourceIndexWithDB(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.First(&row, "id = ?", "lot-1").Error; err != nil || row.RemainingAmount != 0 || row.UsedAmount != 1000 {
+		t.Fatalf("creating source index restored legacy funds: %+v, err=%v", row, err)
+	}
 }
 
 func TestSumUserBalanceConsumedAmountWithDBUsesRequestedTimeRange(t *testing.T) {

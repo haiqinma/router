@@ -1,6 +1,7 @@
 package model
 
 import (
+	"slices"
 	"testing"
 
 	"gorm.io/gorm"
@@ -19,6 +20,126 @@ func seedYYCSubscriptionProduct(t *testing.T, db *gorm.DB, version int16, limit 
 	product.YYCVersion = version
 	if err := db.Create(&product).Error; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func seedClosedYYCLot(t *testing.T, db *gorm.DB, id, status string) (UserBalanceLot, []UserBalanceLotTransaction) {
+	t.Helper()
+	lot := UserBalanceLot{
+		Id: id, UserID: "owner", SourceType: UserBalanceLotSourceTopup, SourceID: "order-" + id,
+		YYCVersion: 2, TotalAmount: 200, UsedAmount: 200, RemainingAmount: 80, Status: status,
+		GrantedAt: 10, CreatedAt: 10, UpdatedAt: 30,
+	}
+	lastType := UserBalanceLotTxTypeConsume
+	if status == UserBalanceLotStatusExpired {
+		lot.ExpiresAt, lot.ExpiredAt = 29, 30
+		lastType = UserBalanceLotTxTypeExpire
+	}
+	if err := db.Create(&lot).Error; err != nil {
+		t.Fatal(err)
+	}
+	entries := []UserBalanceLotTransaction{
+		{Id: id + "-credit", YYCVersion: 1, TxType: UserBalanceLotTxTypeCredit, DeltaAmount: 100, LotRemainingAfter: 100, OccurredAt: 10},
+		{Id: id + "-partial", YYCVersion: 2, TxType: UserBalanceLotTxTypeConsume, DeltaAmount: -50, LotRemainingBefore: 200, LotRemainingAfter: 150, OccurredAt: 20},
+		{Id: id + "-last", YYCVersion: 2, TxType: lastType, DeltaAmount: -150, LotRemainingBefore: 150, OccurredAt: 30},
+	}
+	for i := range entries {
+		entries[i].LotID, entries[i].UserID = lot.Id, lot.UserID
+		entries[i].SourceType, entries[i].SourceID = lot.SourceType, lot.SourceID
+	}
+	if err := db.Create(&entries).Error; err != nil {
+		t.Fatal(err)
+	}
+	return lot, entries
+}
+
+func TestYYCClosedLotRepairPreservesBalancesAndLedger(t *testing.T) {
+	db, logDB := prepareYYCLedgerPreflightDBs(t, t.Name())
+	expired, expiredTx := seedClosedYYCLot(t, db, "expired", UserBalanceLotStatusExpired)
+	exhausted, exhaustedTx := seedClosedYYCLot(t, db, "exhausted", UserBalanceLotStatusExhaust)
+	_, _, err := CreditUserBalanceLotWithDB(db, UserBalanceLotCreditInput{
+		UserID: "owner", SourceType: UserBalanceLotSourceTopup, SourceID: "current", TotalAmount: 77,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkBalance := func() {
+		t.Helper()
+		if amount, err := GetEffectiveUserBalanceAmountWithDB(db, "owner", 100); err != nil || amount != 77 {
+			t.Fatalf("effective balance=%d, want 77, err=%v", amount, err)
+		}
+	}
+	checkBalance()
+	if before := BuildYYCLedgerPreflight(db, logDB, 1_000_000); before.PreparationReady || before.BalanceLotMismatches != 2 {
+		t.Fatalf("expected two stale lots: %+v", before)
+	}
+	if err := repairYYCClosedLotRemaining(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`CREATE TRIGGER reject_repeated_write BEFORE UPDATE ON user_balance_lots
+		BEGIN SELECT RAISE(ABORT, 'unexpected second write'); END`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := repairYYCClosedLotRemaining(db); err != nil {
+		t.Fatal(err)
+	}
+	checkBalance()
+	for _, want := range []UserBalanceLot{expired, exhausted} {
+		want.RemainingAmount = 0
+		var got UserBalanceLot
+		if err := db.First(&got, "id = ?", want.Id).Error; err != nil || got != want {
+			t.Fatalf("lot=%+v want=%+v err=%v", got, want, err)
+		}
+	}
+	for _, want := range [][]UserBalanceLotTransaction{expiredTx, exhaustedTx} {
+		var got []UserBalanceLotTransaction
+		if err := db.Where("lot_id = ?", want[0].LotID).Order("occurred_at").Find(&got).Error; err != nil || !slices.Equal(got, want) {
+			t.Fatalf("ledger changed: %+v err=%v", got, err)
+		}
+	}
+	if after := BuildYYCLedgerPreflight(db, logDB, 1_000_000); !after.PreparationReady || after.BalanceLotMismatches != 0 {
+		t.Fatalf("unexpected preflight after repair: %+v", after)
+	}
+}
+
+func TestYYCClosedLotRepairSkipsUnverifiedLots(t *testing.T) {
+	db, _ := prepareYYCLedgerPreflightDBs(t, t.Name())
+	seedClosedYYCLot(t, db, "lot", UserBalanceLotStatusExpired)
+	for _, tc := range []struct{ name, change string }{
+		{"active past expiry", "UPDATE user_balance_lots SET status = 'active'"},
+		{"old version", "UPDATE user_balance_lots SET yyc_version = 1"},
+		{"not fully used", "UPDATE user_balance_lots SET used_amount = 199"},
+		{"different credit", "UPDATE user_balance_lots SET total_amount = 202, used_amount = 202"},
+		{"missing ledger", "DELETE FROM user_balance_lot_transactions"},
+		{"invalid version", "UPDATE user_balance_lot_transactions SET yyc_version = 3 WHERE occurred_at = 20"},
+		{"different owner", "UPDATE user_balance_lot_transactions SET user_id = 'other' WHERE occurred_at = 20"},
+		{"different source", "UPDATE user_balance_lot_transactions SET source_id = 'other' WHERE occurred_at = 20"},
+		{"different source type", "UPDATE user_balance_lot_transactions SET source_type = 'redemption' WHERE occurred_at = 20"},
+		{"nonzero net", "UPDATE user_balance_lot_transactions SET delta_amount = -55 WHERE occurred_at = 20"},
+		{"nonzero last balance", "UPDATE user_balance_lot_transactions SET lot_remaining_after = 1 WHERE occurred_at = 30"},
+		{"ambiguous last entry", "UPDATE user_balance_lot_transactions SET occurred_at = 30 WHERE occurred_at = 20"},
+		{"wrong closing event", "UPDATE user_balance_lot_transactions SET tx_type = 'consume' WHERE occurred_at = 30"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tx := db.Begin()
+			defer tx.Rollback()
+			if err := tx.Exec(tc.change).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := repairYYCClosedLotRemaining(tx); err != nil {
+				t.Fatal(err)
+			}
+			var got UserBalanceLot
+			if err := tx.First(&got).Error; err != nil || got.RemainingAmount != 80 {
+				t.Fatalf("unverified lot changed: %+v err=%v", got, err)
+			}
+		})
+	}
+	if err := db.Where("version = ?", yycMainCutoverMigration).Delete(&SchemaMigration{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := repairYYCClosedLotRemaining(db); err == nil {
+		t.Fatal("expected repair to reject an unconverted ledger")
 	}
 }
 
