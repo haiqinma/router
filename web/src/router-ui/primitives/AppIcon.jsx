@@ -20,6 +20,7 @@ import {
   HeartOutlined,
   HistoryOutlined,
   InfoCircleOutlined,
+  InboxOutlined,
   KeyOutlined,
   LineChartOutlined,
   LoadingOutlined,
@@ -54,6 +55,7 @@ import {
 } from '@ant-design/icons';
 
 const ICON_MAP = {
+  archive: InboxOutlined,
   bell: BellOutlined,
   book: BookOutlined,
   'chart bar': BarChartOutlined,

@@ -110,7 +110,7 @@ func TestPostgresYYCAssetCutoverConvertsAssetsAndKeepsVersionedHistory(t *testin
 	if err := db.Create(&UserBalanceLot{Id: "legacy-lot", UserID: "legacy-user", SourceType: UserBalanceLotSourceTopup, SourceID: "legacy-order", TotalAmount: 100, UsedAmount: 20, RemainingAmount: 80, Status: UserBalanceLotStatusActive, YYCVersion: YYCLedgerVersionV1}).Error; err != nil {
 		t.Fatalf("insert legacy balance lot: %v", err)
 	}
-	if err := db.Create(&TopupOrder{Id: "legacy-order", UserID: "legacy-user", Status: TopupOrderStatusFulfilled, BusinessType: TopupOrderBusinessBalance, Quota: 100, YYCVersion: YYCLedgerVersionV1}).Error; err != nil {
+	if err := db.Create(&TopupOrder{Id: "legacy-order", UserID: "legacy-user", GroupID: "original-group", Status: TopupOrderStatusFulfilled, BusinessType: TopupOrderBusinessBalance, Quota: 100, YYCVersion: YYCLedgerVersionV1}).Error; err != nil {
 		t.Fatalf("insert historical top-up order: %v", err)
 	}
 	if err := db.Exec("ALTER TABLE billing_currencies ADD COLUMN yyc_per_unit double precision DEFAULT 500000").Error; err != nil {
@@ -151,6 +151,23 @@ func TestPostgresYYCAssetCutoverConvertsAssetsAndKeepsVersionedHistory(t *testin
 			t.Fatal("interrupted upgrade retained the repair marker")
 		}
 		assertLot(lot)
+		// Simulate the deployed schema before the ownership columns existed.
+		for _, sql := range []string{"ALTER TABLE user_balance_lots DROP COLUMN group_id", "ALTER TABLE redemptions DROP COLUMN archived_at"} {
+			if err := db.Exec(sql).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		// The old process stops before migration. Discard pgx plans prepared
+		// against the synthetic fresh schema (its column order differs).
+		pool.SetMaxIdleConns(0)
+		pool.SetMaxIdleConns(2)
+		interrupted = append(slices.Clone(migrations[repair:]), interrupted[1])
+		if err := runVersionedMigrations(db, migrationScopeMain, interrupted); err == nil || !strings.Contains(err.Error(), "injected interruption") {
+			t.Fatalf("expected interruption after ownership migration, got %v", err)
+		}
+		if db.Migrator().HasColumn(&UserBalanceLot{}, "GroupID") || db.Migrator().HasColumn(&Redemption{}, "ArchivedAt") {
+			t.Fatal("failed upgrade leaked ownership or archive columns")
+		}
 		lot.RemainingAmount = 0
 		for range 2 {
 			if err := runMainVersionedMigrations(db); err != nil {
@@ -163,6 +180,10 @@ func TestPostgresYYCAssetCutoverConvertsAssetsAndKeepsVersionedHistory(t *testin
 		}
 	}) {
 		return
+	}
+	var pinned UserBalanceLot
+	if err := db.First(&pinned, "id = ?", "legacy-lot").Error; err != nil || strings.TrimSpace(pinned.GroupID) != "original-group" || pinned.RemainingAmount != 160 {
+		t.Fatalf("pinned legacy credit after restart: %+v err=%v", pinned, err)
 	}
 	if has, err := billingCurrencyColumnExistsWithDB(db, "yyc_per_unit"); err != nil || has {
 		t.Fatalf("retired currency column after restart: %t %v", has, err)
@@ -228,10 +249,13 @@ func TestPostgresYYCAssetCutoverConvertsAssetsAndKeepsVersionedHistory(t *testin
 	if err := db.First(&fulfilledLot, "source_id = ?", "pending-legacy-order").Error; err != nil {
 		t.Fatal(err)
 	}
-	if fulfilledLot.TotalAmount != 100 || fulfilledLot.YYCVersion != YYCLedgerCurrentVersion {
+	if strings.TrimSpace(fulfilledLot.GroupID) != "" || fulfilledLot.TotalAmount != 100 || fulfilledLot.YYCVersion != YYCLedgerCurrentVersion {
 		t.Fatalf("fulfilled balance lot=%+v, want current-unit amount 100", fulfilledLot)
 	}
 
+	if _, created, err := FulfillTopupOrderWithDB(db, "pending-legacy-order"); err != nil || created {
+		t.Fatalf("duplicate legacy fulfillment: %v %v", created, err)
+	}
 	if err := db.AutoMigrate(&Log{}, &BillingSettlement{}); err != nil {
 		t.Fatalf("prepare log tables: %v", err)
 	}

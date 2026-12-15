@@ -84,6 +84,7 @@ func CreateGroupCatalog(item GroupCatalog) (GroupCatalog, error) {
 	if err := syncGroupRuntimeCachesWithDB(DB); err != nil {
 		return GroupCatalog{}, err
 	}
+	refreshGroupCatalogCaches(row.Id)
 	return row, nil
 }
 
@@ -105,7 +106,7 @@ func CreateGroupCatalogWithChannels(item GroupCatalog, channelIDs []string) (Gro
 	if err := syncGroupRuntimeCachesWithDB(DB); err != nil {
 		return GroupCatalog{}, err
 	}
-	RefreshGroupModelChannelCachesForGroups(row.Id)
+	refreshGroupCatalogCaches(row.Id)
 	return row, nil
 }
 
@@ -117,6 +118,7 @@ func UpdateGroupCatalog(item GroupCatalog) (GroupCatalog, error) {
 	if err := syncGroupRuntimeCachesWithDB(DB); err != nil {
 		return GroupCatalog{}, err
 	}
+	refreshGroupCatalogCaches(row.Id)
 	return row, nil
 }
 
@@ -138,7 +140,7 @@ func UpdateGroupCatalogWithChannels(item GroupCatalog, channelIDs []string) (Gro
 	if err := syncGroupRuntimeCachesWithDB(DB); err != nil {
 		return GroupCatalog{}, err
 	}
-	RefreshGroupModelChannelCachesForGroups(row.Id)
+	refreshGroupCatalogCaches(row.Id)
 	return row, nil
 }
 
@@ -147,7 +149,7 @@ func DeleteGroupCatalog(id string) error {
 	if err != nil {
 		return err
 	}
-	RefreshGroupModelChannelCachesForGroups(groupRefValues...)
+	refreshGroupCatalogCaches(groupRefValues...)
 	return syncGroupRuntimeCachesWithDB(DB)
 }
 
@@ -175,7 +177,7 @@ func CreateGroupCatalogWithModels(item GroupCatalog, channelIDs []string, models
 	if err := syncGroupRuntimeCachesWithDB(DB); err != nil {
 		return GroupCatalog{}, err
 	}
-	RefreshGroupModelChannelCachesForGroups(row.Id)
+	refreshGroupCatalogCaches(row.Id)
 	return row, nil
 }
 
@@ -201,7 +203,7 @@ func UpdateGroupCatalogWithModels(item GroupCatalog, channelIDs []string, models
 	if err := syncGroupRuntimeCachesWithDB(DB); err != nil {
 		return GroupCatalog{}, err
 	}
-	RefreshGroupModelChannelCachesForGroups(row.Id)
+	refreshGroupCatalogCaches(row.Id)
 	return row, nil
 }
 

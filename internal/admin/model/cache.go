@@ -23,7 +23,6 @@ const balanceCacheRefreshThresholdYYC int64 = 500
 
 var (
 	TokenCacheSeconds         = config.SyncFrequency
-	UserId2GroupCacheSeconds  = config.SyncFrequency
 	UserId2QuotaCacheSeconds  = config.SyncFrequency
 	UserId2StatusCacheSeconds = config.SyncFrequency
 	GroupModelsCacheSeconds   = config.SyncFrequency
@@ -72,24 +71,6 @@ func InvalidateTokenCache(key string) error {
 	return common.RedisDel(tokenCacheKey(normalizedKey))
 }
 
-func CacheGetUserGroup(id string) (group string, err error) {
-	if !common.RedisEnabled {
-		return GetUserEffectiveGroup(id)
-	}
-	group, err = common.RedisGet(fmt.Sprintf("user_effective_group:%s", id))
-	if err != nil {
-		group, err = GetUserEffectiveGroup(id)
-		if err != nil {
-			return "", err
-		}
-		err = common.RedisSet(fmt.Sprintf("user_effective_group:%s", id), group, time.Duration(UserId2GroupCacheSeconds)*time.Second)
-		if err != nil {
-			logger.SysError("Redis set user effective group error: " + err.Error())
-		}
-	}
-	return group, err
-}
-
 func fetchAndUpdateUserQuota(ctx context.Context, id string) (quota int64, err error) {
 	quota, err = GetEffectiveUserBalanceAmount(id)
 	if err != nil {
@@ -107,7 +88,7 @@ func userQuotaCacheKey(id string) string {
 }
 
 func userGroupQuotaCacheKey(id string, groupID string) string {
-	return fmt.Sprintf("user_quota:%s:%s:group:%s", yycVersionCacheNamespace(), strings.TrimSpace(id), strings.TrimSpace(groupID))
+	return fmt.Sprintf("user_quota:%s:%s:lot_group:%s", yycVersionCacheNamespace(), strings.TrimSpace(id), strings.TrimSpace(groupID))
 }
 
 func fetchAndUpdateUserQuotaForGroup(ctx context.Context, id string, groupID string) (quota int64, err error) {
@@ -704,6 +685,20 @@ func RefreshGroupModelChannelCachesForGroups(groupIDs ...string) {
 	InvalidateChannelCache()
 }
 
+func refreshGroupCatalogCaches(groupIDs ...string) {
+	if common.RedisEnabled && common.RDB != nil {
+		for _, groupID := range normalizeTrimmedValuesPreserveOrder(groupIDs) {
+			if strings.ContainsAny(groupID, "*?[]\\") {
+				continue
+			}
+			if err := common.RedisDelByPattern(userGroupQuotaCacheKey("*", groupID)); err != nil {
+				logger.SysError("Redis delete group quota error: " + err.Error())
+			}
+		}
+	}
+	RefreshGroupModelChannelCachesForGroups(groupIDs...)
+}
+
 func RefreshUserGroupCaches(userIDs ...string) {
 	if !common.RedisEnabled || common.RDB == nil {
 		return
@@ -711,12 +706,6 @@ func RefreshUserGroupCaches(userIDs ...string) {
 	for _, userID := range normalizeTrimmedValuesPreserveOrder(userIDs) {
 		if userID == "" {
 			continue
-		}
-		if err := common.RedisDel(fmt.Sprintf("user_effective_group:%s", userID)); err != nil {
-			logger.SysError("Redis delete user effective group error: " + err.Error())
-		}
-		if err := common.RedisDel(fmt.Sprintf("user_group:%s", userID)); err != nil {
-			logger.SysError("Redis delete legacy user group error: " + err.Error())
 		}
 		if err := common.RedisDel(userQuotaCacheKey(userID)); err != nil {
 			logger.SysError("Redis delete user quota error: " + err.Error())

@@ -280,12 +280,13 @@ func GetActiveTopupConcurrencyEntitlementForGroupWithDB(db *gorm.DB, userID stri
 		Select(
 			"o.id AS topup_order_id",
 			"o.topup_plan_id",
-			"o.group_id",
+			"l.group_id",
 			"o.title",
 			"o.max_concurrency_per_user",
 			"o.max_concurrency_per_package",
 		).
-		Joins("JOIN "+TopupOrdersTableName+" AS o ON o.id = l.source_id").
+		Joins("JOIN "+TopupOrdersTableName+" AS o ON o.id = l.source_id AND o.user_id = l.user_id").
+		Joins("JOIN groups g ON g.id = l.group_id AND g.enabled = ?", true).
 		Where("l.user_id = ? AND l.source_type = ? AND l.status = ? AND l.remaining_amount > 0 AND (l.expires_at = 0 OR l.expires_at > ?)",
 			normalizedUserID,
 			UserBalanceLotSourceTopup,
@@ -294,7 +295,7 @@ func GetActiveTopupConcurrencyEntitlementForGroupWithDB(db *gorm.DB, userID stri
 		).
 		Where("o.business_type = ?", TopupOrderBusinessBalance)
 	if normalizedGroupID != "" {
-		query = query.Where("COALESCE(o.group_id, '') = ?", normalizedGroupID)
+		query = query.Where("l.group_id = ?", normalizedGroupID)
 	}
 	err := query.Order("l.granted_at desc, l.created_at desc, l.id desc").Take(&row).Error
 	if err != nil {

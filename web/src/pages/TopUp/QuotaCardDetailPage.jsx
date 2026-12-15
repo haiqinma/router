@@ -14,6 +14,7 @@ import {
   AppStatistic,
   AppTag,
 } from '../../router-ui';
+import BalanceGroup, { isBalanceGroupPaused } from '../../components/BalanceGroup';
 import TopUpWorkspaceProvider from './provider.jsx';
 import {
   SupportedModelsSummary,
@@ -136,6 +137,7 @@ const QuotaCardDetailPageInner = () => {
       ];
     }
     return [
+      [t('topup.balance_lots.group.title'), <BalanceGroup lot={balanceDetail} />],
       [t('topup.quota_cards.source_title'), sourceDetail?.title || '-'],
       [t('topup.quota_cards.source_status'), sourceDetail?.status || '-'],
       [
@@ -152,6 +154,7 @@ const QuotaCardDetailPageInner = () => {
       ],
     ];
   }, [
+    balanceDetail,
     card?.kind,
     formatValue,
     isRequestCount,
@@ -179,7 +182,7 @@ const QuotaCardDetailPageInner = () => {
       />
       <AppSection
         title={cardName}
-        extra={card ? renderStatus(card.status, t) : null}
+        extra={card && (card.status !== 'active' || !isBalanceGroupPaused(balanceDetail)) ? renderStatus(card.status, t) : null}
       >
         {card ? (
           <>

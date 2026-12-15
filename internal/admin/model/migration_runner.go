@@ -2516,6 +2516,11 @@ func mainVersionedMigrations() []versionedMigration {
 			Description: "clear stale remaining amounts on closed v2 balance lots verified by their ledger",
 			Up:          repairYYCClosedLotRemaining,
 		},
+		{
+			Version:     "202612151200_balance_lot_group_ownership",
+			Description: "pin verified balance credits to their original groups and retain redeemed codes",
+			Up:          migrateBalanceLotGroupOwnership,
+		},
 	}
 }
 

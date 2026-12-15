@@ -37,6 +37,7 @@ type Redemption struct {
 	CodeExpiresAt         int64           `json:"code_expires_at" gorm:"bigint;not null;default:0;index"`
 	CreditExpiresAt       int64           `json:"credit_expires_at" gorm:"bigint;not null;default:0;index"`
 	CreatedTime           int64           `json:"created_time" gorm:"bigint"`
+	ArchivedAt            int64           `json:"archived_at" gorm:"type:bigint;not null;default:0"`
 	RedeemedTime          int64           `json:"redeemed_time" gorm:"bigint"`
 	Count                 int             `json:"count" gorm:"-:all"`
 }
@@ -112,14 +113,14 @@ func normalizeRedemptionValidityDays(value int) int {
 	}
 }
 
-func ResolveRedemptionGroupWithDB(db *gorm.DB, groupRef string) (GroupCatalog, error) {
+func ResolveEnabledCreditGroupWithDB(db *gorm.DB, groupRef string) (GroupCatalog, error) {
 	if db == nil {
 		return GroupCatalog{}, fmt.Errorf("database handle is nil")
 	}
 	if strings.TrimSpace(groupRef) == "" {
 		return GroupCatalog{}, fmt.Errorf("分组不能为空")
 	}
-	resolved, err := resolveGroupCatalogByReferenceWithDB(db, groupRef)
+	resolved, err := getGroupCatalogByIDWithDB(db, groupRef)
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return GroupCatalog{}, fmt.Errorf("分组不存在")
@@ -168,11 +169,10 @@ func (redemption *Redemption) Insert() error {
 	return mustRedemptionRepo().Insert(redemption)
 }
 
-func (redemption *Redemption) SelectUpdate() error {
-	return mustRedemptionRepo().SelectUpdate(redemption)
+func ArchiveRedemption(id string) error {
+	return mustRedemptionRepo().Archive(id)
 }
 
-// Update Make sure your token's fields is completed, because this will update non-zero values
 func (redemption *Redemption) Update() error {
 	return mustRedemptionRepo().Update(redemption)
 }

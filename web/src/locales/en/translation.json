@@ -362,6 +362,16 @@
     "balance_lots": {
       "title": "Balance Lots",
       "empty": "No active balance lots",
+      "group": {
+        "title": "Group",
+        "available": "Available by group",
+        "disabled": "Original group disabled",
+        "missing": "Original group missing",
+        "unverified": "Group unverified",
+        "shared": "Public offer refund",
+        "refund_hint": "Includes {{amount}} in shared refunds, counted once in the account balance.",
+        "retained": "Retained balance"
+      },
       "columns": {
         "source": "Source",
         "remaining": "Remaining",
@@ -2244,6 +2254,8 @@
     "buttons": {
       "copy": "Copy",
       "delete": "Delete",
+      "archive": "Archive",
+      "confirm_archive": "Archive this redeemed code?",
       "confirm_delete": "Confirm Delete",
       "enable": "Enable",
       "disable": "Disable",

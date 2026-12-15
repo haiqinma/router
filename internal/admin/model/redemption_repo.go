@@ -11,7 +11,7 @@ type RedemptionRepository struct {
 	ListRedemptionsByRedeemedUserID func(userID string, limit int) ([]*Redemption, error)
 	Redeem                          func(ctx context.Context, code string, userId string) (RedemptionResult, error)
 	Insert                          func(redemption *Redemption) error
-	SelectUpdate                    func(redemption *Redemption) error
+	Archive                         func(id string) error
 	Update                          func(redemption *Redemption) error
 	Delete                          func(redemption *Redemption) error
 	DeleteRedemptionById            func(id string) error

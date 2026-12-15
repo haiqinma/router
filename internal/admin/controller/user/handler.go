@@ -2237,11 +2237,22 @@ type topUpOrderListData struct {
 	PageSize int                     `json:"page_size"`
 }
 
+type groupBalance struct {
+	GroupID         string `json:"group_id"`
+	GroupName       string `json:"group_name"`
+	GroupStatus     string `json:"group_status"`
+	RemainingAmount int64  `json:"remaining_amount"`
+	AvailableAmount int64  `json:"available_amount"`
+}
+
 type topUpBalanceSummaryData struct {
-	TopupBalanceAmount  int64 `json:"topup_balance_amount"`
-	RedeemBalanceAmount int64 `json:"redeem_balance_amount"`
-	GiftBalanceAmount   int64 `json:"gift_balance_amount"`
-	TotalBalanceAmount  int64 `json:"total_balance_amount"`
+	Groups              []groupBalance `json:"groups"`
+	SharedRefundAmount  int64          `json:"shared_refund_amount"`
+	OtherBalanceAmount  int64          `json:"other_balance_amount"`
+	TopupBalanceAmount  int64          `json:"topup_balance_amount"`
+	RedeemBalanceAmount int64          `json:"redeem_balance_amount"`
+	GiftBalanceAmount   int64          `json:"gift_balance_amount"`
+	TotalBalanceAmount  int64          `json:"total_balance_amount"`
 }
 
 type userQuotaOverviewPackageData struct {
@@ -2252,12 +2263,15 @@ type userQuotaOverviewPackageData struct {
 }
 
 type userQuotaOverviewBalanceData struct {
-	CurrentAmount        int64 `json:"current_amount"`
-	ConsumedTodayAmount  int64 `json:"consumed_today_amount"`
-	AvailableTodayAmount int64 `json:"available_today_amount"`
-	TopupBalanceAmount   int64 `json:"topup_balance_amount"`
-	RedeemBalanceAmount  int64 `json:"redeem_balance_amount"`
-	GiftBalanceAmount    int64 `json:"gift_balance_amount"`
+	Groups               []groupBalance `json:"groups"`
+	SharedRefundAmount   int64          `json:"shared_refund_amount"`
+	OtherBalanceAmount   int64          `json:"other_balance_amount"`
+	CurrentAmount        int64          `json:"current_amount"`
+	ConsumedTodayAmount  int64          `json:"consumed_today_amount"`
+	AvailableTodayAmount int64          `json:"available_today_amount"`
+	TopupBalanceAmount   int64          `json:"topup_balance_amount"`
+	RedeemBalanceAmount  int64          `json:"redeem_balance_amount"`
+	GiftBalanceAmount    int64          `json:"gift_balance_amount"`
 }
 
 type userQuotaOverviewData struct {
@@ -2290,6 +2304,7 @@ type adminTopUpBalanceLotListData struct {
 }
 
 type topUpBalanceLotSourceDetail struct {
+	ownerID             string
 	Type                string `json:"type"`
 	ID                  string `json:"id"`
 	Title               string `json:"title,omitempty"`
@@ -2308,6 +2323,12 @@ func buildAdminTopUpBalanceLotListItemsWithSources(db *gorm.DB, lots []model.Use
 	if len(lots) == 0 {
 		return items, nil
 	}
+	if db == nil {
+		return nil, fmt.Errorf("database handle is nil")
+	}
+	if err := model.PopulateBalanceLotGroups(db, lots); err != nil {
+		return nil, err
+	}
 	topupIDs := make([]string, 0)
 	redemptionIDs := make([]string, 0)
 	for _, lot := range lots {
@@ -2322,9 +2343,6 @@ func buildAdminTopUpBalanceLotListItemsWithSources(db *gorm.DB, lots []model.Use
 		case model.UserBalanceLotSourceRedeem:
 			redemptionIDs = appendUniqueString(redemptionIDs, sourceID)
 		}
-	}
-	if db == nil {
-		return items, fmt.Errorf("database handle is nil")
 	}
 	topupDetails, err := loadTopupBalanceLotTopupSourceDetails(db, topupIDs)
 	if err != nil {
@@ -2341,11 +2359,11 @@ func buildAdminTopUpBalanceLotListItemsWithSources(db *gorm.DB, lots []model.Use
 		}
 		switch strings.TrimSpace(strings.ToLower(items[i].SourceType)) {
 		case model.UserBalanceLotSourceTopup:
-			if detail, ok := topupDetails[sourceID]; ok {
+			if detail, ok := topupDetails[sourceID]; ok && detail.ownerID == strings.TrimSpace(items[i].UserID) {
 				items[i].SourceDetail = &detail
 			}
 		case model.UserBalanceLotSourceRedeem:
-			if detail, ok := redemptionDetails[sourceID]; ok {
+			if detail, ok := redemptionDetails[sourceID]; ok && detail.ownerID == strings.TrimSpace(items[i].UserID) {
 				items[i].SourceDetail = &detail
 			}
 		}
@@ -2392,6 +2410,7 @@ func loadTopupBalanceLotTopupSourceDetails(db *gorm.DB, ids []string) (map[strin
 			return nil, fmt.Errorf("normalize top-up source credit amount: %w", err)
 		}
 		details[id] = topUpBalanceLotSourceDetail{
+			ownerID:             strings.TrimSpace(order.UserID),
 			Type:                model.UserBalanceLotSourceTopup,
 			ID:                  id,
 			Title:               strings.TrimSpace(order.Title),
@@ -2434,6 +2453,7 @@ func loadTopupBalanceLotRedemptionSourceDetails(db *gorm.DB, ids []string) (map[
 			return nil, fmt.Errorf("normalize redemption source credit amount: %w", err)
 		}
 		details[id] = topUpBalanceLotSourceDetail{
+			ownerID:             strings.TrimSpace(redemption.RedeemedByUserId),
 			Type:                model.UserBalanceLotSourceRedeem,
 			ID:                  id,
 			Title:               strings.TrimSpace(redemption.Name),
@@ -2741,16 +2761,13 @@ type topUpBalanceLotTransactionListData struct {
 }
 
 type createTopUpOrderRequest struct {
-	BusinessType  string  `json:"business_type"`
-	OperationType string  `json:"operation_type"`
-	ClientType    string  `json:"client_type"`
-	Title         string  `json:"title"`
-	Amount        float64 `json:"amount"`
-	Currency      string  `json:"currency"`
-	Quota         int64   `json:"quota"`
-	PlanID        string  `json:"plan_id"`
-	PackageID     string  `json:"package_id"`
-	ReturnURL     string  `json:"return_url"`
+	BusinessType  string `json:"business_type"`
+	OperationType string `json:"operation_type"`
+	ClientType    string `json:"client_type"`
+	Title         string `json:"title"`
+	PlanID        string `json:"plan_id"`
+	PackageID     string `json:"package_id"`
+	ReturnURL     string `json:"return_url"`
 }
 
 type grantUserTopUpPlanRequest struct {
@@ -2942,38 +2959,71 @@ func buildTopUpBalanceSummary(topupRemain int64, redeemRemain int64, giftRemain 
 }
 
 func loadTopUpBalanceSummaryWithDB(db *gorm.DB, userID string, now int64) (topUpBalanceSummaryData, error) {
-	var topupRemain int64
-	validLotQuery := "l.user_id = ? AND l.status = ? AND l.remaining_amount > 0 AND (l.expires_at = 0 OR l.expires_at > ?)"
+	// A missing source cannot erase a credit. Aggregate each lot once, then
+	// project the shared refund into already entitled groups for display only.
+	var rows []struct {
+		GroupID, SourceType, CreditOrigin string
+		Amount                            int64
+	}
 	if err := db.Table(model.UserBalanceLotsTableName+" AS l").
-		Joins("JOIN "+model.TopupOrdersTableName+" AS o ON o.id = l.source_id").
-		Select("COALESCE(SUM(l.remaining_amount), 0)").
-		Where(validLotQuery, userID, model.UserBalanceLotStatusActive, now).
-		Where("l.source_type = ?", model.UserBalanceLotSourceTopup).
-		Where("COALESCE(o.credit_origin, '') = ?", model.TopupOrderCreditOriginPaid).
-		Scan(&topupRemain).Error; err != nil {
+		Select("l.group_id, l.source_type, o.credit_origin, SUM(l.remaining_amount) AS amount").
+		Joins("LEFT JOIN topup_orders o ON l.source_type = ? AND o.id = l.source_id AND o.user_id = l.user_id", model.UserBalanceLotSourceTopup).
+		Where("l.user_id = ? AND l.status = ? AND l.remaining_amount > 0 AND (l.expires_at = 0 OR l.expires_at > ?)", userID, model.UserBalanceLotStatusActive, now).
+		Group("l.group_id, l.source_type, o.credit_origin").Order("l.group_id").Scan(&rows).Error; err != nil {
 		return topUpBalanceSummaryData{}, err
 	}
-
-	var redeemRemain int64
-	if err := db.Table(model.UserBalanceLotsTableName+" AS l").
-		Select("COALESCE(SUM(l.remaining_amount), 0)").
-		Where(validLotQuery, userID, model.UserBalanceLotStatusActive, now).
-		Where("l.source_type = ?", model.UserBalanceLotSourceRedeem).
-		Scan(&redeemRemain).Error; err != nil {
+	var paid, redeemed, gift, refund, other int64
+	balances := make(map[string]int64)
+	lots := make([]model.UserBalanceLot, 0, len(rows))
+	for _, row := range rows {
+		switch {
+		case row.SourceType == model.UserBalanceLotSourceCommunityOfferRefund:
+			refund += row.Amount
+			continue
+		case row.SourceType == model.UserBalanceLotSourceRedeem:
+			redeemed += row.Amount
+		case row.CreditOrigin == model.TopupOrderCreditOriginPaid:
+			paid += row.Amount
+		case isGiftCreditOrigin(row.CreditOrigin):
+			gift += row.Amount
+		default:
+			other += row.Amount
+		}
+		groupID := strings.TrimSpace(row.GroupID)
+		if _, exists := balances[groupID]; !exists {
+			lots = append(lots, model.UserBalanceLot{GroupID: groupID, SourceType: row.SourceType})
+		}
+		balances[groupID] += row.Amount
+	}
+	if refund > 0 {
+		ids, err := model.ListUserEntitlementGroupIDsWithDB(db, userID, now)
+		if err != nil {
+			return topUpBalanceSummaryData{}, err
+		}
+		for _, id := range ids {
+			id = strings.TrimSpace(id)
+			if _, exists := balances[id]; !exists {
+				lots = append(lots, model.UserBalanceLot{GroupID: id})
+			}
+		}
+	}
+	if err := model.PopulateBalanceLotGroups(db, lots); err != nil {
 		return topUpBalanceSummaryData{}, err
 	}
-
-	var giftRemain int64
-	if err := db.Table(model.UserBalanceLotsTableName+" AS l").
-		Joins("JOIN "+model.TopupOrdersTableName+" AS o ON o.id = l.source_id").
-		Select("COALESCE(SUM(l.remaining_amount), 0)").
-		Where(validLotQuery, userID, model.UserBalanceLotStatusActive, now).
-		Where("l.source_type = ?", model.UserBalanceLotSourceTopup).
-		Where("o.credit_origin IN ?", model.TopupOrderGiftCreditOriginValues()).
-		Scan(&giftRemain).Error; err != nil {
-		return topUpBalanceSummaryData{}, err
+	summary := buildTopUpBalanceSummary(paid, redeemed, gift)
+	summary.SharedRefundAmount, summary.OtherBalanceAmount = refund, other
+	summary.TotalBalanceAmount += refund + other
+	summary.Groups = make([]groupBalance, 0, len(lots))
+	for _, lot := range lots {
+		item := groupBalance{GroupID: lot.GroupID, GroupName: lot.GroupName, GroupStatus: lot.GroupStatus, RemainingAmount: balances[lot.GroupID]}
+		if lot.GroupStatus == model.BalanceGroupEnabled {
+			item.AvailableAmount = item.RemainingAmount + refund
+		}
+		if item.RemainingAmount > 0 || item.AvailableAmount > 0 {
+			summary.Groups = append(summary.Groups, item)
+		}
 	}
-	return buildTopUpBalanceSummary(topupRemain, redeemRemain, giftRemain), nil
+	return summary, nil
 }
 
 func buildUserQuotaOverview(summary model.UserQuotaSummary, balance topUpBalanceSummaryData, balanceConsumedToday int64) userQuotaOverviewData {
@@ -3000,6 +3050,9 @@ func buildUserQuotaOverview(summary model.UserQuotaSummary, balance topUpBalance
 		},
 		Balance: userQuotaOverviewBalanceData{
 			CurrentAmount:        currentBalance,
+			Groups:               balance.Groups,
+			SharedRefundAmount:   balance.SharedRefundAmount,
+			OtherBalanceAmount:   balance.OtherBalanceAmount,
 			ConsumedTodayAmount:  consumedBalance,
 			AvailableTodayAmount: availableBalance,
 			TopupBalanceAmount:   normalizeNonNegativeQuota(balance.TopupBalanceAmount),
@@ -3375,6 +3428,9 @@ func GetCurrentUserTopUpBalanceLots(c *gin.Context) {
 		logger.Error(c.Request.Context(), "expire user balance lots failed: "+expireErr.Error())
 	}
 	items, total, err := model.ListUserBalanceLotsPageWithDB(model.DB, userID, sourceType, status, page, pageSize, positiveOnly)
+	if err == nil {
+		err = model.PopulateBalanceLotGroups(model.DB, items)
+	}
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{
 			"success": false,
@@ -3546,9 +3602,6 @@ func CreateTopUpOrder(c *gin.Context) {
 		OperationType: req.OperationType,
 		ClientType:    resolveTopUpClientType(req.ClientType, c.Request.UserAgent()),
 		Title:         req.Title,
-		Amount:        req.Amount,
-		Currency:      req.Currency,
-		Quota:         req.Quota,
 		PlanID:        req.PlanID,
 		PackageID:     req.PackageID,
 		ReturnURL:     req.ReturnURL,
@@ -3677,59 +3730,6 @@ func TopUp(c *gin.Context) {
 		"success": true,
 		"message": "",
 		"data":    result,
-	})
-	return
-}
-
-type adminTopUpRequest struct {
-	UserId string `json:"user_id"`
-	Quota  int    `json:"quota"`
-	Remark string `json:"remark"`
-}
-
-func AdminTopUp(c *gin.Context) {
-	ctx := c.Request.Context()
-	req := adminTopUpRequest{}
-	err := c.ShouldBindJSON(&req)
-	if err != nil {
-		c.JSON(http.StatusOK, gin.H{
-			"success": false,
-			"message": err.Error(),
-		})
-		return
-	}
-	targetUser, err := usersvc.GetByID(req.UserId, false)
-	if err != nil {
-		c.JSON(http.StatusOK, gin.H{
-			"success": false,
-			"message": err.Error(),
-		})
-		return
-	}
-	remark := strings.TrimSpace(req.Remark)
-	if remark == "" {
-		remark = fmt.Sprintf("通过 API 充值 %s", common.LogQuota(int64(req.Quota)))
-	}
-	order, err := model.GrantBalanceAmountToUserWithDB(
-		model.DB,
-		strings.TrimSpace(targetUser.Id),
-		strings.TrimSpace(targetUser.Username),
-		int64(req.Quota),
-		remark,
-		strings.TrimSpace(c.GetString(ctxkey.Id)),
-	)
-	if err != nil {
-		c.JSON(http.StatusOK, gin.H{
-			"success": false,
-			"message": err.Error(),
-		})
-		return
-	}
-	usersvc.RecordTopupLog(ctx, req.UserId, remark, int64(req.Quota))
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"message": "",
-		"data":    order,
 	})
 	return
 }

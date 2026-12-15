@@ -460,6 +460,7 @@ func SetApiRouter(engine *gin.Engine) {
 			adminRedemptionRoute.GET("/:id", admin.GetRedemption)
 			adminRedemptionRoute.POST("/", admin.AddRedemption)
 			adminRedemptionRoute.PUT("/", admin.UpdateRedemption)
+			adminRedemptionRoute.POST("/:id/archive", admin.ArchiveRedemption)
 			adminRedemptionRoute.DELETE("/:id", admin.DeleteRedemption)
 		}
 

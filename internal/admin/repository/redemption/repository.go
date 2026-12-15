@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/yeying-community/router/common"
 	"github.com/yeying-community/router/common/helper"
@@ -69,7 +70,7 @@ func init() {
 		ListRedemptionsByRedeemedUserID: ListByRedeemedUserID,
 		Redeem:                          Redeem,
 		Insert:                          Create,
-		SelectUpdate:                    SelectUpdate,
+		Archive:                         Archive,
 		Update:                          Update,
 		Delete:                          Delete,
 		DeleteRedemptionById:            DeleteByID,
@@ -83,7 +84,7 @@ func GetAll(startIdx int, num int) ([]*model.Redemption, error) {
 // GetAllFiltered 列出兑换码,可选按状态过滤。statusFilter 传 0 表示不过滤。
 func GetAllFiltered(startIdx int, num int, statusFilter int) ([]*model.Redemption, error) {
 	var redemptions []*model.Redemption
-	query := model.DB.Order("created_time desc, id desc").Limit(num).Offset(startIdx)
+	query := model.DB.Where("archived_at = 0").Order("created_time desc, id desc").Limit(num).Offset(startIdx)
 	if statusFilter != 0 {
 		query = query.Where("status = ?", statusFilter)
 	}
@@ -99,7 +100,7 @@ func GetAllFiltered(startIdx int, num int, statusFilter int) ([]*model.Redemptio
 
 // CountFiltered 统计兑换码总数,过滤条件与 GetAllFiltered 保持一致。
 func CountFiltered(statusFilter int) (int64, error) {
-	query := model.DB.Model(&model.Redemption{})
+	query := model.DB.Model(&model.Redemption{}).Where("archived_at = 0")
 	if statusFilter != 0 {
 		query = query.Where("status = ?", statusFilter)
 	}
@@ -115,7 +116,7 @@ func Search(keyword string) ([]*model.Redemption, error) {
 		return redemptions, nil
 	}
 	err := model.DB.
-		Where("code LIKE ? OR name LIKE ?", trimmed+"%", trimmed+"%").
+		Where("archived_at = 0 AND (code LIKE ? OR name LIKE ?)", trimmed+"%", trimmed+"%").
 		Order("created_time desc, id desc").
 		Find(&redemptions).Error
 	if err != nil {
@@ -187,7 +188,7 @@ func Redeem(ctx context.Context, code string, userId string) (model.RedemptionRe
 	codeCol := `"code"`
 
 	err := model.DB.Transaction(func(tx *gorm.DB) error {
-		err := tx.Set("gorm:query_option", "FOR UPDATE").Where(codeCol+" = ?", code).First(redemption).Error
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where(codeCol+" = ?", code).First(redemption).Error
 		if err != nil {
 			return errors.New("无效的兑换码")
 		}
@@ -201,7 +202,7 @@ func Redeem(ctx context.Context, code string, userId string) (model.RedemptionRe
 		if redemption.CodeExpiresAt > 0 && now > redemption.CodeExpiresAt {
 			return errors.New("该兑换码已过期")
 		}
-		err = tx.Set("gorm:query_option", "FOR UPDATE").Where("id = ?", userId).First(user).Error
+		err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", userId).First(user).Error
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return errors.New("用户不存在")
@@ -209,14 +210,15 @@ func Redeem(ctx context.Context, code string, userId string) (model.RedemptionRe
 			return err
 		}
 		resolvedGroupID := strings.TrimSpace(redemption.GroupIDSnapshot)
-		if resolvedGroupID != "" {
-			groupRow, err := model.ResolveRedemptionGroupWithDB(tx, resolvedGroupID)
-			if err != nil {
-				return err
-			}
-			redemption.GroupID = strings.TrimSpace(groupRow.Id)
-			redemption.GroupName = strings.TrimSpace(groupRow.Name)
+		if original := strings.TrimSpace(redemption.GroupID); original != "" && original != resolvedGroupID {
+			return errors.New("兑换码分组与发行快照不一致")
 		}
+		groupRow, err := model.ResolveEnabledCreditGroupWithDB(tx, resolvedGroupID)
+		if err != nil {
+			return err
+		}
+		redemption.GroupID = strings.TrimSpace(groupRow.Id)
+		redemption.GroupName = strings.TrimSpace(groupRow.Name)
 		quotaSnapshot := redemption.QuotaAmountSnapshot
 		if strings.EqualFold(strings.TrimSpace(redemption.QuotaCurrencySnapshot), model.BillingCurrencyCodeYYC) {
 			quotaSnapshot, err = model.ConvertYYCDecimalAmount(quotaSnapshot, redemption.YYCVersion, model.YYCLedgerCurrentVersion)
@@ -239,6 +241,7 @@ func Redeem(ctx context.Context, code string, userId string) (model.RedemptionRe
 		creditExpiresAt := model.ResolveBalanceCreditExpiresAt(redeemedAt, redemption.ValidityDaysSnapshot)
 		_, creditedNow, err := model.CreditUserBalanceLotWithDB(tx, model.UserBalanceLotCreditInput{
 			UserID:      strings.TrimSpace(userId),
+			GroupID:     resolvedGroupID,
 			SourceType:  model.UserBalanceLotSourceRedeem,
 			SourceID:    strings.TrimSpace(redemption.Id),
 			TotalAmount: quotaAmount,
@@ -256,15 +259,8 @@ func Redeem(ctx context.Context, code string, userId string) (model.RedemptionRe
 			return errors.New("兑换后余额超出账本范围")
 		}
 		afterBalanceAmount := beforeBalanceAmount + quotaIncrement
-		userUpdates := map[string]any{}
-		if resolvedGroupID != "" {
-			userUpdates["group"] = resolvedGroupID
-		}
-		if len(userUpdates) > 0 {
-			err = tx.Model(&model.User{}).Where("id = ?", userId).Updates(userUpdates).Error
-			if err != nil {
-				return err
-			}
+		if err := tx.Model(&model.User{}).Where("id = ?", userId).Update("group", resolvedGroupID).Error; err != nil {
+			return err
 		}
 		redemption.RedeemedTime = redeemedAt
 		redemption.CreditExpiresAt = creditExpiresAt
@@ -321,28 +317,46 @@ func Create(redemption *model.Redemption) error {
 	return model.DB.Create(redemption).Error
 }
 
-func SelectUpdate(redemption *model.Redemption) error {
-	return model.DB.Model(redemption).Select("redeemed_time", "status").Updates(redemption).Error
+// Test the stored status in the write itself so a concurrent redemption wins
+// over stale administrator actions. Only Redeem may transition to used.
+func unusedCode(id string) *gorm.DB {
+	return model.DB.Model(&model.Redemption{}).Where("id = ? AND status IN ? AND archived_at = 0 AND COALESCE(redeemed_time, 0) = 0",
+		strings.TrimSpace(id), []int{model.RedemptionCodeStatusEnabled, model.RedemptionCodeStatusDisabled})
+}
+
+func checkUnusedMutation(result *gorm.DB) error {
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return errors.New("兑换码不存在或已核销，已核销记录只可归档")
+	}
+	return nil
 }
 
 func Update(redemption *model.Redemption) error {
-	return model.DB.Model(redemption).
-		Select("name", "status").
-		Updates(redemption).Error
+	if redemption.Status != model.RedemptionCodeStatusEnabled && redemption.Status != model.RedemptionCodeStatusDisabled {
+		return errors.New("仅可启用或停用未核销的兑换码")
+	}
+	return checkUnusedMutation(unusedCode(redemption.Id).Select("name", "status").Updates(redemption))
 }
 
 func Delete(redemption *model.Redemption) error {
-	return model.DB.Delete(redemption).Error
+	return DeleteByID(redemption.Id)
 }
 
 func DeleteByID(id string) error {
-	if strings.TrimSpace(id) == "" {
-		return errors.New("id 为空！")
+	return checkUnusedMutation(unusedCode(id).Delete(&model.Redemption{}))
+}
+
+func Archive(id string) error {
+	result := model.DB.Model(&model.Redemption{}).Where("id = ? AND status = ?", strings.TrimSpace(id), model.RedemptionCodeStatusUsed).
+		UpdateColumn("archived_at", gorm.Expr("CASE WHEN archived_at = 0 THEN ? ELSE archived_at END", helper.GetTimestamp()))
+	if result.Error != nil {
+		return result.Error
 	}
-	redemption := model.Redemption{Id: id}
-	err := model.DB.Where(redemption).First(&redemption).Error
-	if err != nil {
-		return err
+	if result.RowsAffected == 0 {
+		return errors.New("仅可归档已核销的兑换码")
 	}
-	return Delete(&redemption)
+	return nil
 }

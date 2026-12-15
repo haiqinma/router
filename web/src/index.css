@@ -3734,6 +3734,31 @@ html[data-theme='dark'] .router-provider-brand-monogram {
     background: rgba(17, 24, 39, 0.08);
 }
 
+.router-quota-group-list,
+.router-quota-group-row,
+.router-balance-group {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+}
+
+.router-quota-group-list {
+    margin-top: 14px;
+    gap: 10px 20px;
+}
+
+.router-quota-group-row strong {
+    font-variant-numeric: tabular-nums;
+}
+
+.router-balance-group small {
+    flex-basis: 100%;
+}
+
 .router-quota-summary-item {
     min-width: 0;
     padding: 20px 16px;

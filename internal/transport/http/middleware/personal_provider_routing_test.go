@@ -224,7 +224,7 @@ func TestResetConflictingResponsesStateStripsPinnedIdentifiers(t *testing.T) {
 
 func TestOrderedPersonalGroupUsesLiveOwnerAndTokenSelection(t *testing.T) {
 	db := newPersonalProviderRoutingTestDB(t)
-	if err := db.AutoMigrate(&model.UserPackageSubscription{}, &model.GroupCatalog{}, &model.UserBalanceLot{}, &model.Redemption{}, &model.GroupModel{}); err != nil {
+	if err := db.AutoMigrate(&model.UserPackageSubscription{}, &model.GroupCatalog{}, &model.UserBalanceLot{}, &model.Redemption{}, &model.TopupOrder{}, &model.GroupModel{}); err != nil {
 		t.Fatal(err)
 	}
 	connection := &model.PersonalChannel{UserId: "user-a", Name: "self", Protocol: "openai", Models: []string{"private-model"}}
@@ -271,7 +271,7 @@ func TestOrderedPersonalGroupUsesLiveOwnerAndTokenSelection(t *testing.T) {
 
 func TestMixedGroupFallbackUsesServingOwnerAndEntitlement(t *testing.T) {
 	db := newPersonalProviderRoutingTestDB(t)
-	if err := db.AutoMigrate(&model.UserPackageSubscription{}, &model.GroupCatalog{}, &model.UserBalanceLot{}, &model.Redemption{}, &model.GroupModel{}, &model.GroupModelChannel{}, &model.PlatformChannel{}, &model.ChannelModel{}, &model.ChannelModelEndpoint{}, &model.ChannelModelEndpointTestResult{}, &model.ChannelModelPriceComponent{}); err != nil {
+	if err := db.AutoMigrate(&model.UserPackageSubscription{}, &model.GroupCatalog{}, &model.UserBalanceLot{}, &model.Redemption{}, &model.TopupOrder{}, &model.GroupModel{}, &model.GroupModelChannel{}, &model.PlatformChannel{}, &model.ChannelModel{}, &model.ChannelModelEndpoint{}, &model.ChannelModelEndpointTestResult{}, &model.ChannelModelPriceComponent{}); err != nil {
 		t.Fatal(err)
 	}
 	const name = "gpt-4o"

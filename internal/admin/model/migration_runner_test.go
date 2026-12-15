@@ -788,6 +788,9 @@ func TestMigrateBalanceCreditOriginsReconcilesLegacyUserQuotaAsGiftLots(t *testi
 	if lots[0].RemainingAmount != 60 || lots[0].Status != UserBalanceLotStatusActive {
 		t.Fatalf("reconcile lot remaining/status=%d/%q, want 60/%q", lots[0].RemainingAmount, lots[0].Status, UserBalanceLotStatusActive)
 	}
+	if err := backfillBalanceLotGroups(db); err != nil {
+		t.Fatal(err)
+	}
 	groupBalance, err := GetEffectiveUserBalanceAmountForGroupWithDB(db, "user-legacy", "group-legacy", 200)
 	if err != nil {
 		t.Fatalf("get group balance: %v", err)
@@ -865,6 +868,9 @@ func TestBackfillReconciliationBalanceOrderGroupsWithDB(t *testing.T) {
 	}
 	if migratedOrder.GroupID != "group-backfill" {
 		t.Fatalf("migrated group_id=%q, want group-backfill", migratedOrder.GroupID)
+	}
+	if err := backfillBalanceLotGroups(db); err != nil {
+		t.Fatal(err)
 	}
 	after, err := GetEffectiveUserBalanceAmountForGroupWithDB(db, "user-backfill", "group-backfill", 200)
 	if err != nil {
