@@ -2491,6 +2491,16 @@ func mainVersionedMigrations() []versionedMigration {
 			Description: "add explicit YYC accounting version to main ledger and entitlement records",
 			Up:          migrateYYCLedgerVersionMain,
 		},
+		{
+			Version:     "202612151050_yyc_cost_rate_version",
+			Description: "add explicit YYC accounting version to cached procurement costs",
+			Up:          migrateYYCCostRateVersion,
+		},
+		{
+			Version:     "202612151100_yyc_asset_cutover",
+			Description: "convert current assets to 1,000,000 YYC per USD while preserving immutable history",
+			Up:          migrateYYCAssetCutoverMain,
+		},
 	}
 }
 
@@ -4008,6 +4018,11 @@ func logVersionedMigrations() []versionedMigration {
 			Version:     "202612151010_yyc_log_version",
 			Description: "add explicit YYC accounting version to event logs and billing settlements",
 			Up:          migrateYYCLedgerVersionLog,
+		},
+		{
+			Version:     "202612151110_yyc_log_cutover",
+			Description: "use the current YYC accounting version for new log records",
+			Up:          migrateYYCLedgerCutoverLog,
 		},
 	}
 }

@@ -86,7 +86,7 @@ const EditToken = ({ admin = false } = {}) => {
   const [quotaDisplayUnit, setQuotaDisplayUnit] = useState(YYC_DISPLAY_CODE);
   const originInputs = {
     name: '',
-    remain_quota: isDetailMode ? 0 : 500000,
+    remain_quota: isDetailMode ? 0 : 1000000,
     expired_time: '',
     unlimited_quota: false,
     remain_request_count: 0,

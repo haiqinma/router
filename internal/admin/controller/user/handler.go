@@ -2231,10 +2231,10 @@ type topUpOrderResponseData struct {
 }
 
 type topUpOrderListData struct {
-	Items    []model.TopupOrder `json:"items"`
-	Total    int64              `json:"total"`
-	Page     int                `json:"page"`
-	PageSize int                `json:"page_size"`
+	Items    []*presenter.TopupOrder `json:"items"`
+	Total    int64                   `json:"total"`
+	Page     int                     `json:"page"`
+	PageSize int                     `json:"page_size"`
 }
 
 type topUpBalanceSummaryData struct {
@@ -2290,16 +2290,17 @@ type adminTopUpBalanceLotListData struct {
 }
 
 type topUpBalanceLotSourceDetail struct {
-	Type         string `json:"type"`
-	ID           string `json:"id"`
-	Title        string `json:"title,omitempty"`
-	Status       string `json:"status,omitempty"`
-	CreditOrigin string `json:"credit_origin,omitempty"`
-	Amount       any    `json:"amount,omitempty"`
-	Currency     string `json:"currency,omitempty"`
-	CreditAmount int64  `json:"credit_amount,omitempty"`
-	OccurredAt   int64  `json:"occurred_at,omitempty"`
-	DetailPath   string `json:"detail_path,omitempty"`
+	Type                string `json:"type"`
+	ID                  string `json:"id"`
+	Title               string `json:"title,omitempty"`
+	Status              string `json:"status,omitempty"`
+	CreditOrigin        string `json:"credit_origin,omitempty"`
+	Amount              any    `json:"amount,omitempty"`
+	Currency            string `json:"currency,omitempty"`
+	CreditAmount        int64  `json:"credit_amount,omitempty"`
+	DisplayCreditAmount int64  `json:"display_credit_amount,omitempty"`
+	OccurredAt          int64  `json:"occurred_at,omitempty"`
+	DetailPath          string `json:"detail_path,omitempty"`
 }
 
 func buildAdminTopUpBalanceLotListItemsWithSources(db *gorm.DB, lots []model.UserBalanceLot) ([]adminTopUpBalanceLotListItem, error) {
@@ -2386,17 +2387,22 @@ func loadTopupBalanceLotTopupSourceDetails(db *gorm.DB, ids []string) (map[strin
 		if occurredAt <= 0 {
 			occurredAt = order.CreatedAt
 		}
+		displayCreditAmount, err := order.DisplayCreditAmount()
+		if err != nil {
+			return nil, fmt.Errorf("normalize top-up source credit amount: %w", err)
+		}
 		details[id] = topUpBalanceLotSourceDetail{
-			Type:         model.UserBalanceLotSourceTopup,
-			ID:           id,
-			Title:        strings.TrimSpace(order.Title),
-			Status:       strings.TrimSpace(order.Status),
-			CreditOrigin: strings.TrimSpace(order.CreditOrigin),
-			Amount:       order.Amount,
-			Currency:     strings.TrimSpace(order.Currency),
-			CreditAmount: order.Quota,
-			OccurredAt:   occurredAt,
-			DetailPath:   "/admin/entitlement/payments/" + id,
+			Type:                model.UserBalanceLotSourceTopup,
+			ID:                  id,
+			Title:               strings.TrimSpace(order.Title),
+			Status:              strings.TrimSpace(order.Status),
+			CreditOrigin:        strings.TrimSpace(order.CreditOrigin),
+			Amount:              order.Amount,
+			Currency:            strings.TrimSpace(order.Currency),
+			CreditAmount:        order.Quota,
+			DisplayCreditAmount: displayCreditAmount,
+			OccurredAt:          occurredAt,
+			DetailPath:          "/admin/entitlement/payments/" + id,
 		}
 	}
 	return details, nil
@@ -2423,16 +2429,21 @@ func loadTopupBalanceLotRedemptionSourceDetails(db *gorm.DB, ids []string) (map[
 			occurredAt = redemption.CreatedTime
 		}
 		creditAmount, _ := redemption.QuotaAmountSnapshotInt64()
+		displayCreditAmount, err := redemption.DisplayCreditAmount()
+		if err != nil {
+			return nil, fmt.Errorf("normalize redemption source credit amount: %w", err)
+		}
 		details[id] = topUpBalanceLotSourceDetail{
-			Type:         model.UserBalanceLotSourceRedeem,
-			ID:           id,
-			Title:        strings.TrimSpace(redemption.Name),
-			Status:       "used",
-			Amount:       redemption.QuotaAmountSnapshot,
-			Currency:     strings.TrimSpace(redemption.QuotaCurrencySnapshot),
-			CreditAmount: creditAmount,
-			OccurredAt:   occurredAt,
-			DetailPath:   "/admin/redemption/records/" + id,
+			Type:                model.UserBalanceLotSourceRedeem,
+			ID:                  id,
+			Title:               strings.TrimSpace(redemption.Name),
+			Status:              "used",
+			Amount:              redemption.QuotaAmountSnapshot,
+			Currency:            strings.TrimSpace(redemption.QuotaCurrencySnapshot),
+			CreditAmount:        creditAmount,
+			DisplayCreditAmount: displayCreditAmount,
+			OccurredAt:          occurredAt,
+			DetailPath:          "/admin/redemption/records/" + id,
 		}
 	}
 	return details, nil
@@ -3441,11 +3452,16 @@ func GetTopUpOrders(c *gin.Context) {
 		})
 		return
 	}
+	views, err := presenter.NewTopupOrders(items)
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
 		"data": topUpOrderListData{
-			Items:    items,
+			Items:    views,
 			Total:    total,
 			Page:     page,
 			PageSize: pageSize,
@@ -3581,10 +3597,15 @@ func GetTopUpOrder(c *gin.Context) {
 		})
 		return
 	}
+	view, err := presenter.NewTopupOrder(&order)
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    order,
+		"data":    view,
 	})
 }
 
@@ -3596,10 +3617,15 @@ func RefreshTopUpOrder(c *gin.Context) {
 		writeTopUpError(c, err)
 		return
 	}
+	view, err := presenter.NewTopupOrder(&order)
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    order,
+		"data":    view,
 	})
 }
 
@@ -3611,10 +3637,15 @@ func CancelTopUpOrder(c *gin.Context) {
 		writeTopUpError(c, err)
 		return
 	}
+	view, err := presenter.NewTopupOrder(&order)
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    order,
+		"data":    view,
 	})
 }
 

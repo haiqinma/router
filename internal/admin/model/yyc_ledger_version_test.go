@@ -1,7 +1,7 @@
 package model
 
 import (
-	"math"
+	"fmt"
 	"net/url"
 	"os"
 	"testing"
@@ -19,6 +19,45 @@ func openYYCVersionTestDB(t *testing.T, name string) *gorm.DB {
 		t.Fatal(err)
 	}
 	return db
+}
+
+func prepareYYCLedgerPreflightDBs(t *testing.T, name string) (*gorm.DB, *gorm.DB) {
+	t.Helper()
+	mainDB := openYYCVersionTestDB(t, name+"_main")
+	logDB := openYYCVersionTestDB(t, name+"_log")
+	if err := mainDB.AutoMigrate(append(mainYYCVersionedModels, &TopupPlan{}, &EntitlementProduct{}, &Option{}, &BillingCurrency{}, &SchemaMigration{})...); err != nil {
+		t.Fatal(err)
+	}
+	if err := logDB.AutoMigrate(append(logYYCVersionedModels, &SchemaMigration{})...); err != nil {
+		t.Fatal(err)
+	}
+	if err := mainDB.Create(&[]BillingCurrency{
+		{Code: BillingCurrencyCodeUSD, Name: "US Dollar", ChargeRate: 1_000_000, Status: BillingCurrencyStatusEnabled},
+		{Code: BillingCurrencyCodeYYC, Name: "YYC", ChargeRate: 1, Status: BillingCurrencyStatusEnabled},
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := mainDB.Create(&Option{Key: "QuotaPerUnit", Value: "1000000"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, migration := range []SchemaMigration{
+		{Scope: migrationScopeMain, Version: yycMainVersionMigration},
+		{Scope: migrationScopeMain, Version: "202612151050_yyc_cost_rate_version"},
+		{Scope: migrationScopeMain, Version: yycMainCutoverMigration},
+	} {
+		if err := mainDB.Create(&migration).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, migration := range []SchemaMigration{
+		{Scope: migrationScopeLog, Version: yycLogVersionMigration},
+		{Scope: migrationScopeLog, Version: yycLogCutoverMigration},
+	} {
+		if err := logDB.Create(&migration).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	return mainDB, logDB
 }
 
 func TestPostgresYYCLedgerVersionMigration(t *testing.T) {
@@ -56,7 +95,7 @@ func TestPostgresYYCLedgerVersionMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	if err := db.AutoMigrate(append(mainYYCVersionedModels, logYYCVersionedModels...)...); err != nil {
+	if err := db.AutoMigrate(append(append(mainYYCVersionedModels, logYYCVersionedModels...), &BillingCurrency{}, &Option{})...); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.AutoMigrate(&SchemaMigration{}); err != nil {
@@ -65,6 +104,13 @@ func TestPostgresYYCLedgerVersionMigration(t *testing.T) {
 	for _, item := range append(append([]any{}, mainYYCVersionedModels...), logYYCVersionedModels...) {
 		if err := db.Migrator().DropColumn(item, "YYCVersion"); err != nil {
 			t.Fatalf("drop legacy YYC version column: %v", err)
+		}
+		statement := &gorm.Statement{DB: db}
+		if err := statement.Parse(item); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Exec("ALTER TABLE \"" + statement.Schema.Table + "\" ADD COLUMN yyc_version SMALLINT NOT NULL DEFAULT 1").Error; err != nil {
+			t.Fatalf("add legacy YYC version column: %v", err)
 		}
 	}
 	if err := db.Exec(`
@@ -81,6 +127,28 @@ func TestPostgresYYCLedgerVersionMigration(t *testing.T) {
 	}
 	if err := runVersionedMigrations(db, migrationScopeLog, logMigration); err != nil {
 		t.Fatalf("log migration: %v", err)
+	}
+	if err := db.Create(&[]BillingCurrency{
+		{Code: BillingCurrencyCodeUSD, Name: "US Dollar", ChargeRate: 1_000_000, Status: BillingCurrencyStatusEnabled},
+		{Code: BillingCurrencyCodeYYC, Name: "YYC", ChargeRate: 1, Status: BillingCurrencyStatusEnabled},
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&Option{Key: "QuotaPerUnit", Value: "1000000"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, migration := range []SchemaMigration{
+		{Scope: migrationScopeMain, Version: "202612151050_yyc_cost_rate_version"},
+		{Scope: migrationScopeMain, Version: yycMainCutoverMigration},
+		{Scope: migrationScopeLog, Version: yycLogCutoverMigration},
+	} {
+		if err := db.Create(&migration).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	preflight := BuildYYCLedgerPreflight(db, db, 1_000_000)
+	if preflight.Main.InspectionErrors != 0 || preflight.Log.InspectionErrors != 0 {
+		t.Fatalf("PostgreSQL YYC preflight queries should complete without inspection errors: %+v", preflight)
 	}
 	if err := runVersionedMigrations(db, migrationScopeMain, mainMigration); err != nil {
 		t.Fatalf("repeat main migration: %v", err)
@@ -102,6 +170,13 @@ func TestYYCLedgerVersionMigrationPreservesRowsAndIsIdempotent(t *testing.T) {
 	for _, item := range mainYYCVersionedModels {
 		if err := db.Migrator().DropColumn(item, "YYCVersion"); err != nil {
 			t.Fatalf("drop legacy version field: %v", err)
+		}
+		statement := &gorm.Statement{DB: db}
+		if err := statement.Parse(item); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Exec("ALTER TABLE `" + statement.Schema.Table + "` ADD COLUMN yyc_version SMALLINT NOT NULL DEFAULT 1").Error; err != nil {
+			t.Fatalf("add legacy version field: %v", err)
 		}
 	}
 	if err := db.Exec(`
@@ -129,76 +204,165 @@ func TestYYCLedgerVersionMigrationPreservesRowsAndIsIdempotent(t *testing.T) {
 	if err := db.Create(&newLot).Error; err != nil {
 		t.Fatal(err)
 	}
-	if newLot.YYCVersion != YYCLedgerVersionLegacy {
-		t.Fatalf("new row YYC version=%d, want v1", newLot.YYCVersion)
+	if newLot.YYCVersion != YYCLedgerCurrentVersion {
+		t.Fatalf("new row YYC version=%d, want current version %d", newLot.YYCVersion, YYCLedgerCurrentVersion)
 	}
 }
 
-func TestBuildYYCLedgerPreflightReadOnlyAndBlocksUnsafeData(t *testing.T) {
-	mainDB := openYYCVersionTestDB(t, t.Name()+"_main")
-	logDB := openYYCVersionTestDB(t, t.Name()+"_log")
-	if err := mainDB.AutoMigrate(mainYYCVersionedModels...); err != nil {
+func TestNormalizeLogYYCAmountsPreservesOriginalValuesAndCurrentVersion(t *testing.T) {
+	legacy := &Log{
+		YYCVersion:                   YYCLedgerVersionLegacy,
+		Quota:                        100,
+		UserDailyQuota:               20,
+		UserEmergencyQuota:           30,
+		BillingImageToolChargeAmount: 4,
+		BillingChargeAmount:          50,
+		EstimatedChargeAmount:        60,
+		BillingChargeDeltaAmount:     -10,
+	}
+	if err := NormalizeLogYYCAmount(legacy); err != nil {
 		t.Fatal(err)
 	}
-	if err := mainDB.AutoMigrate(&BillingCurrency{}, &Option{}, &SchemaMigration{}); err != nil {
+	if legacy.Quota != 200 || legacy.UserDailyQuota != 40 || legacy.UserEmergencyQuota != 60 ||
+		legacy.BillingImageToolChargeAmount != 8 || legacy.BillingChargeAmount != 100 ||
+		legacy.EstimatedChargeAmount != 120 || legacy.BillingChargeDeltaAmount != -20 {
+		t.Fatalf("legacy log amounts were not normalized: %+v", legacy)
+	}
+	if legacy.YYCVersion != YYCLedgerVersionLegacy {
+		t.Fatalf("log ledger version changed during display normalization: %d", legacy.YYCVersion)
+	}
+
+	current := &Log{YYCVersion: YYCLedgerCurrentVersion, Quota: 100, BillingChargeAmount: 50}
+	if err := NormalizeLogYYCAmount(current); err != nil {
 		t.Fatal(err)
 	}
-	if err := logDB.AutoMigrate(logYYCVersionedModels...); err != nil {
-		t.Fatal(err)
+	if current.Quota != 100 || current.BillingChargeAmount != 50 {
+		t.Fatalf("current-version log amounts changed: %+v", current)
 	}
-	if err := logDB.AutoMigrate(&SchemaMigration{}); err != nil {
-		t.Fatal(err)
-	}
-	if err := mainDB.Create(&[]BillingCurrency{
-		{Code: BillingCurrencyCodeUSD, Name: "US Dollar", ChargeRate: 500_000, Status: BillingCurrencyStatusEnabled},
-		{Code: BillingCurrencyCodeYYC, Name: "YYC", ChargeRate: 1, Status: BillingCurrencyStatusEnabled},
-	}).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := mainDB.Create(&Option{Key: "QuotaPerUnit", Value: "500000"}).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := mainDB.Create(&SchemaMigration{Scope: migrationScopeMain, Version: "202612151000_yyc_ledger_version"}).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := logDB.Create(&SchemaMigration{Scope: migrationScopeLog, Version: "202612151010_yyc_log_version"}).Error; err != nil {
-		t.Fatal(err)
-	}
-	lot := UserBalanceLot{Id: "lot-1", UserID: "user-1", SourceType: "topup_order", SourceID: "order-1", TotalAmount: 100, RemainingAmount: 100, Status: UserBalanceLotStatusActive}
+}
+
+func TestBuildYYCLedgerPreflightReadOnlyAndAllowsVersionedHistory(t *testing.T) {
+	mainDB, logDB := prepareYYCLedgerPreflightDBs(t, t.Name())
+	lot := UserBalanceLot{Id: "lot-1", UserID: "user-1", SourceType: "topup_order", SourceID: "order-1", TotalAmount: 200, RemainingAmount: 200, Status: UserBalanceLotStatusActive, YYCVersion: YYCLedgerCurrentVersion}
 	if err := mainDB.Create(&lot).Error; err != nil {
 		t.Fatal(err)
 	}
-	ready := BuildYYCLedgerPreflight(mainDB, logDB, 500_000)
-	if !ready.PreparationReady || !ready.ReadOnly || ready.CurrentUSDScale != 500_000 || ready.TargetUSDScale != 1_000_000 {
-		t.Fatalf("expected clean read-only preparation check, got %+v", ready)
+	if err := mainDB.Create(&UserBalanceLotTransaction{
+		Id: "tx-1", UserID: "user-1", LotID: lot.Id, SourceType: UserBalanceLotSourceTopup,
+		SourceID: "order-1", TxType: UserBalanceLotTxTypeCredit, DeltaAmount: 100,
+		YYCVersion: YYCLedgerVersionLegacy,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := logDB.Create(&Log{Id: "legacy-log", UserId: "user-1", Type: LogTypeConsume, Quota: 100, YYCVersion: YYCLedgerVersionLegacy}).Error; err != nil {
+		t.Fatal(err)
+	}
+	ready := BuildYYCLedgerPreflight(mainDB, logDB, 1_000_000)
+	if !ready.PreparationReady || !ready.AssetCutoverApplied || !ready.ReadOnly || ready.CurrentUSDScale != 1_000_000 || ready.TargetUSDScale != 1_000_000 {
+		t.Fatalf("expected clean read-only current-version check, got %+v", ready)
 	}
 	var persisted UserBalanceLot
 	if err := mainDB.First(&persisted, "id = ?", lot.Id).Error; err != nil {
 		t.Fatal(err)
 	}
-	if persisted.TotalAmount != lot.TotalAmount || persisted.YYCVersion != YYCLedgerVersionLegacy {
+	if persisted.TotalAmount != lot.TotalAmount || persisted.YYCVersion != YYCLedgerCurrentVersion {
 		t.Fatalf("preflight modified ledger data: %+v", persisted)
 	}
-	if err := mainDB.Model(&UserBalanceLot{}).Where("id = ?", lot.Id).Update("yyc_version", YYCLedgerVersionNext).Error; err != nil {
+	if ready.Main.RowsWithNoncurrent == 0 || ready.Log.RowsWithNoncurrent == 0 {
+		t.Fatalf("expected old transaction and request log versions to remain visible, got %+v", ready)
+	}
+	if err := mainDB.Model(&UserBalanceLot{}).Where("id = ?", lot.Id).Update("yyc_version", 3).Error; err != nil {
 		t.Fatal(err)
 	}
-	mixed := BuildYYCLedgerPreflight(mainDB, logDB, 500_000)
-	if mixed.PreparationReady || mixed.Main.RowsWithNoncurrent == 0 {
-		t.Fatalf("expected non-current ledger rows to block the preparation check, got %+v", mixed)
+	unsupported := BuildYYCLedgerPreflight(mainDB, logDB, 1_000_000)
+	if unsupported.PreparationReady || unsupported.Main.RowsWithUnsupported == 0 {
+		t.Fatalf("expected an unknown ledger version to block the check, got %+v", unsupported)
 	}
-	if err := mainDB.Model(&UserBalanceLot{}).Where("id = ?", lot.Id).Update("yyc_version", YYCLedgerVersionLegacy).Error; err != nil {
+}
+
+func TestBuildYYCLedgerPreflightDetectsHistoricalDisplayAndAggregateRisks(t *testing.T) {
+	mainDB, logDB := prepareYYCLedgerPreflightDBs(t, t.Name())
+	legacyRisk := yycJavaScriptSafeIntegerMax/2 + 1
+	if err := mainDB.Create(&TopupOrder{
+		Id: "large-historical-order", UserID: "user-large", BusinessType: TopupOrderBusinessBalance,
+		Quota: legacyRisk, YYCVersion: YYCLedgerVersionLegacy,
+	}).Error; err != nil {
 		t.Fatal(err)
+	}
+	if err := mainDB.Create(&PublisherSettlementDelivery{
+		RequestLogID: "large-delivery", OfferID: "offer-1", PublisherID: "publisher-1", ServiceID: "service-1",
+		ConsumerUserID: "user-large", Model: "model-a", Status: PublisherSettlementDeliveryStatusDelivered,
+		RefundedQuota: legacyRisk, YYCVersion: YYCLedgerVersionLegacy,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := logDB.Create(&Log{
+		Id: "large-historical-log", Type: LogTypeConsume, Quota: legacyRisk,
+		BillingImageToolChargeAmount: legacyRisk, BillingChargeDeltaAmount: -legacyRisk,
+		YYCVersion: YYCLedgerVersionLegacy,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := mainDB.Create(&UserNotificationEvent{
+		ID: "large-retry-notification", EventType: UserNotificationEventTypeTopupFulfilled,
+		BusinessID: "large-historical-order", UserID: "user-large", Status: UserNotificationEventStatusFailed,
+		Payload: fmt.Sprintf(`{"quota":%d}`, legacyRisk), YYCVersion: YYCLedgerVersionLegacy,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for i, amount := range []int64{4_600_000_000_000_000, 4_600_000_000_000_000} {
+		lot := UserBalanceLot{
+			Id: fmt.Sprintf("aggregate-lot-%d", i), UserID: "user-aggregate", SourceType: UserBalanceLotSourceTopup,
+			SourceID: fmt.Sprintf("aggregate-order-%d", i), RemainingAmount: amount,
+			TotalAmount: amount, Status: UserBalanceLotStatusActive, YYCVersion: YYCLedgerVersionNext,
+		}
+		if err := mainDB.Create(&lot).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := mainDB.Create(&Token{
+		Id: "aggregate-token", UserId: "user-token-aggregate", RemainQuota: 4_600_000_000_000_000,
+		UsedQuota: 4_600_000_000_000_000, YYCVersion: YYCLedgerVersionNext,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		subscription := UserPackageSubscription{
+			Id: fmt.Sprintf("aggregate-subscription-%d", i), UserID: "user-package-aggregate",
+			PackageID: fmt.Sprintf("aggregate-package-%d", i), PackageType: ServicePackageTypeYYCQuota,
+			QuotaMetric: ServicePackageQuotaMetricYYC, DailyQuotaLimit: 4_600_000_000_000_000,
+			PackageEmergencyQuotaLimit: 4_600_000_000_000_000, StartedAt: 1,
+			Status: UserPackageSubscriptionStatusActive, YYCVersion: YYCLedgerVersionNext,
+		}
+		if err := mainDB.Create(&subscription).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
 
-	if err := mainDB.Model(&UserBalanceLot{}).Where("id = ?", lot.Id).Update("total_amount", int64(math.MaxInt64/2+1)).Error; err != nil {
+	preflight := BuildYYCLedgerPreflight(mainDB, logDB, 1_000_000)
+	if preflight.PreparationReady {
+		t.Fatalf("expected display safety findings to block YYC cutover: %+v", preflight)
+	}
+	if preflight.Main.DisplayUnsafeAmountRows == 0 || preflight.Log.DisplayUnsafeAmountRows == 0 {
+		t.Fatalf("expected main and log historical amount risks, got %+v", preflight)
+	}
+	if preflight.UnsafeBalanceAggregateUsers != 1 {
+		t.Fatalf("unsafe aggregate users=%d, want 1", preflight.UnsafeBalanceAggregateUsers)
+	}
+	if preflight.UnsafeTokenAggregateRows != 1 {
+		t.Fatalf("unsafe token aggregate rows=%d, want 1", preflight.UnsafeTokenAggregateRows)
+	}
+	if preflight.UnsafePackageAggregateUsers != 1 {
+		t.Fatalf("unsafe package aggregate users=%d, want 1", preflight.UnsafePackageAggregateUsers)
+	}
+	if preflight.RetryNotificationUnsafeRows != 1 {
+		t.Fatalf("unsafe retry notification rows=%d, want 1", preflight.RetryNotificationUnsafeRows)
+	}
+	var order TopupOrder
+	if err := mainDB.First(&order, "id = ?", "large-historical-order").Error; err != nil {
 		t.Fatal(err)
 	}
-	unsafe := BuildYYCLedgerPreflight(mainDB, logDB, 500_000)
-	if unsafe.PreparationReady || unsafe.Main.OverflowRiskRows == 0 {
-		t.Fatalf("expected overflow to block preparation check, got %+v", unsafe)
-	}
-	wrongRate := BuildYYCLedgerPreflight(mainDB, logDB, 1_000_000)
-	if wrongRate.PreparationReady {
-		t.Fatal("expected changed runtime baseline to be blocked before cutover release")
+	if order.Quota != legacyRisk || order.YYCVersion != YYCLedgerVersionLegacy {
+		t.Fatalf("read-only preflight modified historical order: %+v", order)
 	}
 }

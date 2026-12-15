@@ -147,9 +147,9 @@ func LoadChannelRuntimeMetrics(query ChannelRuntimeMetricQuery) (map[string]Chan
 			SUM(CASE WHEN elapsed_time > 0 AND (type = ? OR (type = ? AND COALESCE(LOWER(TRIM(relay_error_type)), '') <> ? AND COALESCE(LOWER(TRIM(relay_error_code)), '') <> ?)) THEN 1 ELSE 0 END) AS latency_count,
 			SUM(CASE WHEN type = ? THEN prompt_tokens ELSE 0 END) AS prompt_tokens,
 			SUM(CASE WHEN type = ? THEN completion_tokens ELSE 0 END) AS output_tokens,
-			SUM(CASE WHEN type = ? THEN quota ELSE 0 END) AS spend_quota,
+			SUM(CASE WHEN type = ? THEN %s ELSE 0 END) AS spend_quota,
 			MAX(CASE WHEN type = ? OR (type = ? AND COALESCE(LOWER(TRIM(relay_error_type)), '') <> ? AND COALESCE(LOWER(TRIM(relay_error_code)), '') <> ?) THEN created_at ELSE 0 END) AS last_observed_at
-		`, bucketExpr),
+		`, bucketExpr, YYCAmountSQL("quota")),
 			LogTypeConsume,
 			LogTypeRelayFailure, "client_abort", "request_aborted",
 			LogTypeConsume, LogTypeRelayFailure, "client_abort", "request_aborted",

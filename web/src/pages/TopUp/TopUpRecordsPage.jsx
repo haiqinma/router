@@ -263,7 +263,7 @@ const TopUpRecordsPage = ({ embedded = false }) => {
             return order.package_name || order.title || '-';
           }
           if (order.quota > 0) {
-            return renderDisplayAmount(order.quota);
+            return renderDisplayAmount(order.display_credit_amount ?? order.quota);
           }
           return order.title || '-';
         },

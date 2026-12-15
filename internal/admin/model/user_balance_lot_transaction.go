@@ -18,7 +18,7 @@ const (
 )
 
 type UserBalanceLotTransaction struct {
-	YYCVersion         int16  `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
+	YYCVersion         int16  `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:2"`
 	Id                 string `json:"id" gorm:"primaryKey;type:char(36)"`
 	UserID             string `json:"user_id" gorm:"type:char(36);not null;index:idx_balance_lot_tx_user_time,priority:1"`
 	LotID              string `json:"lot_id" gorm:"type:char(36);not null;index:idx_balance_lot_tx_lot_time,priority:1"`
@@ -172,6 +172,9 @@ func ListUserBalanceLotTransactionsPageWithDB(db *gorm.DB, userID string, source
 	}
 	for i := range rows {
 		normalizeUserBalanceLotTransactionRow(&rows[i])
+		if err := NormalizeUserBalanceLotTransactionYYCAmounts(&rows[i]); err != nil {
+			return nil, 0, err
+		}
 	}
 	return rows, total, nil
 }
@@ -189,7 +192,7 @@ func SumUserBalanceConsumedAmountWithDB(db *gorm.DB, userID string, startAt int6
 	}
 	consumedAmount := int64(0)
 	err := db.Model(&UserBalanceLotTransaction{}).
-		Select("COALESCE(SUM(CASE WHEN delta_amount < 0 THEN -delta_amount ELSE delta_amount END), 0)").
+		Select("COALESCE(SUM(CASE WHEN delta_amount < 0 THEN -"+YYCAmountSQL("delta_amount")+" ELSE "+YYCAmountSQL("delta_amount")+" END), 0)").
 		Where("user_id = ?", normalizedUserID).
 		Where("tx_type = ?", UserBalanceLotTxTypeConsume).
 		Where("occurred_at >= ? AND occurred_at < ?", startAt, endAt).

@@ -4237,7 +4237,7 @@
         },
         "placeholders": {
           "name": "e.g. US Dollar",
-          "charge_rate": "e.g. 500000"
+          "charge_rate": "e.g. 1000000"
         },
         "auto_sync": {
           "enabled": "Enable auto FX sync",

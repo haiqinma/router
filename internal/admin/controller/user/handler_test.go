@@ -136,6 +136,7 @@ func TestBuildAdminTopUpBalanceLotListItemsWithSources(t *testing.T) {
 	}
 	if err := db.Create(&model.TopupOrder{
 		Id:         "order-1",
+		YYCVersion: model.YYCLedgerVersionLegacy,
 		Status:     model.TopupOrderStatusFulfilled,
 		Title:      "Starter credits",
 		Amount:     12.5,
@@ -148,6 +149,7 @@ func TestBuildAdminTopUpBalanceLotListItemsWithSources(t *testing.T) {
 	}
 	if err := db.Create(&model.Redemption{
 		Id:                    "redemption-1",
+		YYCVersion:            model.YYCLedgerVersionLegacy,
 		Status:                model.RedemptionCodeStatusUsed,
 		Name:                  "Gift code",
 		EntitlementProductID:  "product-1",
@@ -187,6 +189,9 @@ func TestBuildAdminTopUpBalanceLotListItemsWithSources(t *testing.T) {
 	if items[0].SourceDetail.Title != "Starter credits" {
 		t.Fatalf("topup title=%q", items[0].SourceDetail.Title)
 	}
+	if items[0].SourceDetail.CreditAmount != 1250 || items[0].SourceDetail.DisplayCreditAmount != 2500 {
+		t.Fatalf("top-up source amounts=%+v, want original 1250 and current 2500", items[0].SourceDetail)
+	}
 	if items[1].SourceDetail == nil {
 		t.Fatalf("redemption source detail missing")
 	}
@@ -195,6 +200,9 @@ func TestBuildAdminTopUpBalanceLotListItemsWithSources(t *testing.T) {
 	}
 	if items[1].SourceDetail.Title != "Gift code" {
 		t.Fatalf("redemption title=%q", items[1].SourceDetail.Title)
+	}
+	if items[1].SourceDetail.CreditAmount != 800 || items[1].SourceDetail.DisplayCreditAmount != 1600 {
+		t.Fatalf("redemption source amounts=%+v, want original 800 and current 1600", items[1].SourceDetail)
 	}
 }
 

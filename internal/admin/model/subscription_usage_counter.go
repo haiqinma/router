@@ -15,7 +15,7 @@ import (
 const UserPackageUsageCountersTableName = "user_package_usage_counters"
 
 type UserPackageUsageCounter struct {
-	YYCVersion     int16  `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
+	YYCVersion     int16  `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:2"`
 	Id             string `json:"id" gorm:"primaryKey;type:char(36)"`
 	SubscriptionID string `json:"subscription_id" gorm:"type:char(36);not null;uniqueIndex:idx_user_package_usage_unique,priority:1;index"`
 	UserID         string `json:"user_id" gorm:"type:char(36);not null;index"`

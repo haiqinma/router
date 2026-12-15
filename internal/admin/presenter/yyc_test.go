@@ -64,8 +64,10 @@ func TestNewCreatedTokenKeepsKey(t *testing.T) {
 
 func TestNewRedemptionAddsAmountField(t *testing.T) {
 	row := &model.Redemption{
-		Id:                  "r1",
-		QuotaAmountSnapshot: decimal.NewFromInt(2048),
+		Id:                    "r1",
+		YYCVersion:            model.YYCLedgerVersionLegacy,
+		QuotaAmountSnapshot:   decimal.NewFromInt(2048),
+		QuotaCurrencySnapshot: model.BillingCurrencyCodeYYC,
 	}
 	view := NewRedemption(row)
 	if view == nil {
@@ -73,6 +75,29 @@ func TestNewRedemptionAddsAmountField(t *testing.T) {
 	}
 	if view.CreditAmount != 2048 {
 		t.Fatalf("credit_amount=%d, want 2048", view.CreditAmount)
+	}
+	if view.DisplayCreditAmount != 4096 {
+		t.Fatalf("display_credit_amount=%d, want 4096", view.DisplayCreditAmount)
+	}
+	if !view.QuotaAmountSnapshot.Equal(decimal.NewFromInt(2048)) {
+		t.Fatalf("stored quota snapshot changed: %s", view.QuotaAmountSnapshot)
+	}
+}
+
+func TestNewTopupOrderAddsCurrentUnitAmount(t *testing.T) {
+	row := &model.TopupOrder{
+		YYCVersion: model.YYCLedgerVersionLegacy,
+		Quota:      125,
+	}
+	view, err := NewTopupOrder(row)
+	if err != nil {
+		t.Fatalf("NewTopupOrder: %v", err)
+	}
+	if view.DisplayCreditAmount != 250 {
+		t.Fatalf("display_credit_amount=%d, want 250", view.DisplayCreditAmount)
+	}
+	if view.Quota != 125 || view.YYCVersion != model.YYCLedgerVersionLegacy {
+		t.Fatalf("original order snapshot changed: quota=%d version=%d", view.Quota, view.YYCVersion)
 	}
 }
 

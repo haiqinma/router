@@ -8,7 +8,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/yeying-community/router/common/config"
+	"github.com/yeying-community/router/common/logger"
 	"github.com/yeying-community/router/internal/admin/model"
+	"github.com/yeying-community/router/internal/admin/presenter"
 	usersvc "github.com/yeying-community/router/internal/admin/service/user"
 )
 
@@ -108,10 +110,15 @@ func GetTopupReconcileRecord(c *gin.Context) {
 		writeFlowError(c, fmt.Errorf("该订单不属于支付记录"))
 		return
 	}
+	view, err := presenter.NewTopupOrder(&order)
+	if err != nil {
+		writeFlowError(c, err)
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    order,
+		"data":    view,
 	})
 }
 
@@ -127,10 +134,15 @@ func RefreshTopupReconcileRecord(c *gin.Context) {
 		writeFlowError(c, err)
 		return
 	}
+	view, err := presenter.NewTopupOrder(&refreshedOrder)
+	if err != nil {
+		writeFlowError(c, err)
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    refreshedOrder,
+		"data":    view,
 	})
 }
 
@@ -151,17 +163,27 @@ func FulfillTopupReconcileRecord(c *gin.Context) {
 		return
 	}
 	if fulfilledNow && fulfilledOrder.BusinessType == model.TopupOrderBusinessBalance && fulfilledOrder.Quota > 0 {
-		usersvc.RecordTopupLog(
-			c.Request.Context(),
-			fulfilledOrder.UserID,
-			"管理员补偿外部支付充值 "+strconv.FormatInt(fulfilledOrder.Quota, 10)+" 额度",
-			fulfilledOrder.Quota,
-		)
+		displayQuota, displayErr := fulfilledOrder.DisplayCreditAmount()
+		if displayErr != nil {
+			logger.Errorf(c.Request.Context(), "normalize fulfilled admin top-up amount failed order_id=%s err=%v", fulfilledOrder.Id, displayErr)
+		} else {
+			usersvc.RecordTopupLog(
+				c.Request.Context(),
+				fulfilledOrder.UserID,
+				"管理员补偿外部支付充值 "+strconv.FormatInt(displayQuota, 10)+" 额度",
+				displayQuota,
+			)
+		}
+	}
+	view, err := presenter.NewTopupOrder(&fulfilledOrder)
+	if err != nil {
+		writeFlowError(c, err)
+		return
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    fulfilledOrder,
+		"data":    view,
 	})
 }
 

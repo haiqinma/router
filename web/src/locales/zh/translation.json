@@ -4237,7 +4237,7 @@
         },
         "placeholders": {
           "name": "例如 US Dollar",
-          "charge_rate": "例如 500000"
+          "charge_rate": "例如 1000000"
         },
         "auto_sync": {
           "enabled": "启用自动汇率同步",

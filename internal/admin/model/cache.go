@@ -26,6 +26,14 @@ var (
 	GroupModelsCacheSeconds   = config.SyncFrequency
 )
 
+func yycVersionCacheNamespace() string {
+	return fmt.Sprintf("v%d", YYCLedgerCurrentVersion)
+}
+
+func tokenCacheKey(key string) string {
+	return fmt.Sprintf("token:%s:%s", yycVersionCacheNamespace(), key)
+}
+
 func CacheGetTokenByKey(key string) (*Token, error) {
 	keyCol := `"key"`
 	var token Token
@@ -33,7 +41,7 @@ func CacheGetTokenByKey(key string) (*Token, error) {
 		err := DB.Where(keyCol+" = ?", key).First(&token).Error
 		return &token, err
 	}
-	tokenObjectString, err := common.RedisGet(fmt.Sprintf("token:%s", key))
+	tokenObjectString, err := common.RedisGet(tokenCacheKey(key))
 	if err != nil {
 		err := DB.Where(keyCol+" = ?", key).First(&token).Error
 		if err != nil {
@@ -43,7 +51,7 @@ func CacheGetTokenByKey(key string) (*Token, error) {
 		if err != nil {
 			return nil, err
 		}
-		err = common.RedisSet(fmt.Sprintf("token:%s", key), string(jsonBytes), time.Duration(TokenCacheSeconds)*time.Second)
+		err = common.RedisSet(tokenCacheKey(key), string(jsonBytes), time.Duration(TokenCacheSeconds)*time.Second)
 		if err != nil {
 			logger.SysError("Redis set token error: " + err.Error())
 		}
@@ -58,7 +66,7 @@ func InvalidateTokenCache(key string) error {
 	if normalizedKey == "" || !common.RedisEnabled {
 		return nil
 	}
-	return common.RedisDel(fmt.Sprintf("token:%s", normalizedKey))
+	return common.RedisDel(tokenCacheKey(normalizedKey))
 }
 
 func CacheGetUserGroup(id string) (group string, err error) {
@@ -84,7 +92,7 @@ func fetchAndUpdateUserQuota(ctx context.Context, id string) (quota int64, err e
 	if err != nil {
 		return 0, err
 	}
-	err = common.RedisSet(fmt.Sprintf("user_quota:%s", id), fmt.Sprintf("%d", quota), time.Duration(UserId2QuotaCacheSeconds)*time.Second)
+	err = common.RedisSet(userQuotaCacheKey(id), fmt.Sprintf("%d", quota), time.Duration(UserId2QuotaCacheSeconds)*time.Second)
 	if err != nil {
 		logger.Error(ctx, "Redis set user quota error: "+err.Error())
 	}
@@ -92,11 +100,11 @@ func fetchAndUpdateUserQuota(ctx context.Context, id string) (quota int64, err e
 }
 
 func userQuotaCacheKey(id string) string {
-	return fmt.Sprintf("user_quota:%s", strings.TrimSpace(id))
+	return fmt.Sprintf("user_quota:%s:%s", yycVersionCacheNamespace(), strings.TrimSpace(id))
 }
 
 func userGroupQuotaCacheKey(id string, groupID string) string {
-	return fmt.Sprintf("user_quota:%s:group:%s", strings.TrimSpace(id), strings.TrimSpace(groupID))
+	return fmt.Sprintf("user_quota:%s:%s:group:%s", yycVersionCacheNamespace(), strings.TrimSpace(id), strings.TrimSpace(groupID))
 }
 
 func fetchAndUpdateUserQuotaForGroup(ctx context.Context, id string, groupID string) (quota int64, err error) {

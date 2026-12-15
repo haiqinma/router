@@ -30,7 +30,7 @@ const (
 )
 
 type UserBalanceLot struct {
-	YYCVersion      int16  `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
+	YYCVersion      int16  `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:2"`
 	Id              string `json:"id" gorm:"primaryKey;type:char(36)"`
 	UserID          string `json:"user_id" gorm:"type:char(36);not null;index:idx_balance_lot_user_status_expire,priority:1"`
 	SourceType      string `json:"source_type" gorm:"type:varchar(32);not null;index:idx_balance_lot_source,unique,priority:1"`
