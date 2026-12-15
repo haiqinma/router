@@ -96,6 +96,7 @@ func resolveGrantTopupOrderCreditOrigin(grantedBy string) string {
 }
 
 type TopupOrder struct {
+	YYCVersion               int16   `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
 	Id                       string  `json:"id" gorm:"type:char(36);primaryKey"`
 	UserID                   string  `json:"user_id" gorm:"type:char(36);index"`
 	Username                 string  `json:"username" gorm:"type:varchar(255);default:'';index"`

@@ -559,9 +559,9 @@ func applyPricingDecision(snapshot *BillingSnapshot) {
 	applyPricingDecisionWithProcurementCost(snapshot, MoneyAmount{}, CurrentPricingPolicy())
 }
 
-func applyPricingDecisionWithProcurementCost(snapshot *BillingSnapshot, procurementCost MoneyAmount, policy PricingPolicy) {
+func applyPricingDecisionWithProcurementCost(snapshot *BillingSnapshot, procurementCost MoneyAmount, policy PricingPolicy) bool {
 	if snapshot == nil {
-		return
+		return false
 	}
 	decision := DecidePricing(PricingDecisionInput{
 		OfficialAnchor: MoneyAmount{
@@ -575,37 +575,32 @@ func applyPricingDecisionWithProcurementCost(snapshot *BillingSnapshot, procurem
 		ProcurementCost: procurementCost,
 		Policy:          policy,
 	})
+	if procurementCost.Currency == model.BillingCurrencyCodeYYC && (decision.CostFloor.Amount <= 0 || math.IsNaN(decision.CostFloor.Amount) || math.IsInf(decision.CostFloor.Amount, 0) || decision.SelectedCharge.Amount >= math.MaxInt64) {
+		return false
+	}
 	snapshot.PricingDecision = &decision
 	if decision.SelectedCharge.Amount > float64(snapshot.ChargeAmount) {
 		snapshot.ChargeAmount = int64(decision.SelectedCharge.Amount)
 	}
+	return true
 }
 
 func ApplyEstimatedProcurementCostFloor(snapshot *BillingSnapshot, channelID string, modelName string) error {
-	if snapshot == nil {
+	if snapshot == nil || snapshot.EffectiveRatio == 0 {
 		return nil
-	}
-	// P5 §A.4 step 2: optionally drive the cost floor from a cached billing-service
-	// quote. Strictly gated — when the flag is off or the cache is empty, the
-	// existing local procurement path runs unchanged. Failures (DB miss, fresh
-	// check, capacity mismatch) silently fall back to local; no fail-closed.
-	if config.BillingServiceCostRateFloorEnabled {
-		units := floorCapacityUnitsForCacheLookup(snapshot)
-		if rate, ok := model.ResolveChannelModelCostRateWithDB(model.DB, channelID, modelName, units); ok {
-			if model.IsChannelModelCostRateFresh(rate, time.Now(), config.BillingServiceCostRateFloorTTLSeconds) {
-				policy := CurrentPricingPolicy()
-				policy.TargetMargin = model.ResolveChannelModelTargetMarginWithDB(model.DB, channelID, modelName)
-				applyPricingDecisionWithProcurementCost(snapshot, MoneyAmount{
-					Amount:   rate.UnitCostYyc * procurementConsumptionQuantityFromSnapshot(snapshot),
-					Currency: model.BillingCurrencyCodeCNY,
-				}, policy)
-				return nil
-			}
-		}
 	}
 	candidates := procurementConsumptionCandidatesFromSnapshot(snapshot)
 	if len(candidates) == 0 {
 		return nil
+	}
+	if config.BillingServiceCostRateFloorEnabled {
+		if cost, ok := cachedProcurementCost(channelID, modelName, candidates); ok {
+			policy := CurrentPricingPolicy()
+			policy.TargetMargin = model.ResolveChannelModelTargetMarginWithDB(model.DB, channelID, modelName)
+			if applyPricingDecisionWithProcurementCost(snapshot, cost, policy) {
+				return nil
+			}
+		}
 	}
 	for _, candidate := range candidates {
 		result, err := model.EstimateChannelProcurementCost(model.ProcurementConsumeInput{
@@ -699,16 +694,13 @@ func procurementCapacityUnitFromSnapshot(snapshot *BillingSnapshot) string {
 	}
 }
 
+// InputQuantity includes cache reads and writes. Those quantities split the
+// input price, but must not increase the capacity consumed by the request.
 func procurementConsumptionQuantityFromSnapshot(snapshot *BillingSnapshot) float64 {
 	if snapshot == nil {
 		return 0
 	}
-	switch procurementCapacityUnitFromSnapshot(snapshot) {
-	case "token":
-		return snapshot.InputQuantity + snapshot.OutputQuantity + snapshot.CacheReadQuantity + snapshot.CacheWriteQuantity
-	default:
-		return snapshot.InputQuantity + snapshot.OutputQuantity
-	}
+	return snapshot.InputQuantity + snapshot.OutputQuantity
 }
 
 func procurementScopeTypeFromModelName(modelName string) string {
@@ -718,21 +710,22 @@ func procurementScopeTypeFromModelName(modelName string) string {
 	return "model"
 }
 
-// floorCapacityUnitsForCacheLookup returns the capacity units the cached service
-// quote can be matched against, derived from the snapshot's pricing. Mirrors the
-// procurement units logic so a cache hit only fires when the units align.
-func floorCapacityUnitsForCacheLookup(snapshot *BillingSnapshot) []string {
-	if snapshot == nil {
-		return nil
+func cachedProcurementCost(channelID, modelName string, candidates []procurementConsumptionCandidate) (MoneyAmount, bool) {
+	units := make([]string, 0, len(candidates))
+	for _, candidate := range candidates {
+		units = append(units, candidate.CapacityUnit)
 	}
-	units := make([]string, 0, 2)
-	if unit := procurementCapacityUnitFromSnapshot(snapshot); unit != "" {
-		units = append(units, unit)
+	rate, ok := model.ResolveChannelModelCostRateWithDB(model.DB, channelID, modelName, units)
+	if !ok || !model.IsChannelModelCostRateFresh(rate, time.Now(), config.BillingServiceCostRateFloorTTLSeconds) {
+		return MoneyAmount{}, false
 	}
-	if unit := procurementCurrencyEquivalentCapacityUnitFromSnapshot(snapshot); unit != "" && unit != units[0] {
-		units = append(units, unit)
+	// An equivalent-currency quote applies to the quoted amount, not token count.
+	for _, candidate := range candidates {
+		if candidate.CapacityUnit == rate.CapacityUnit {
+			return MoneyAmount{Amount: rate.UnitCostYyc * candidate.Quantity, Currency: model.BillingCurrencyCodeYYC}, true
+		}
 	}
-	return units
+	return MoneyAmount{}, false
 }
 
 func primaryUnitPrice(pricing model.ResolvedModelPricing) float64 {

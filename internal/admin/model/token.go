@@ -22,6 +22,7 @@ const (
 )
 
 type Token struct {
+	YYCVersion            int16   `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
 	Id                    string  `json:"id" gorm:"type:char(36);primaryKey"`
 	UserId                string  `json:"user_id" gorm:"type:char(36);index"`
 	Key                   string  `json:"key" gorm:"type:char(48);uniqueIndex"`

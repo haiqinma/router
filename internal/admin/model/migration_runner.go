@@ -2486,6 +2486,11 @@ func mainVersionedMigrations() []versionedMigration {
 			Description: "remove deleted platform channel runtime configuration and cancel remaining tasks",
 			Up:          migrateOrphanPlatformChannelEndpoints,
 		},
+		{
+			Version:     "202612151000_yyc_ledger_version",
+			Description: "add explicit YYC accounting version to main ledger and entitlement records",
+			Up:          migrateYYCLedgerVersionMain,
+		},
 	}
 }
 
@@ -3998,6 +4003,11 @@ func logVersionedMigrations() []versionedMigration {
 			Up: func(tx *gorm.DB) error {
 				return ensureEventLogAnalyticsIndexesWithDB(tx)
 			},
+		},
+		{
+			Version:     "202612151010_yyc_log_version",
+			Description: "add explicit YYC accounting version to event logs and billing settlements",
+			Up:          migrateYYCLedgerVersionLog,
 		},
 	}
 }

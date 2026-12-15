@@ -310,6 +310,7 @@ func SetApiRouter(engine *gin.Engine) {
 		adminBillingRoute.Use(middleware.AdminAuth())
 		{
 			adminBillingRoute.GET("/currencies", adminbilling.GetBillingCurrencies)
+			adminBillingRoute.GET("/yyc/preflight", adminbilling.GetYYCLedgerPreflight)
 			adminBillingRoute.GET("/health", adminbilling.GetBillingHealth)
 			adminBillingRoute.GET("/finance/consistency", adminbilling.GetFinanceConsistency)
 			adminBillingRoute.GET("/finance/consistency/issues", adminbilling.GetFinanceConsistencyIssues)

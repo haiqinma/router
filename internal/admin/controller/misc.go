@@ -42,6 +42,8 @@ func GetStatus(c *gin.Context) {
 			"top_up_callback_issues":    topUpCallbackIssues,
 			"chat_link":                 config.ChatLink,
 			"quota_per_unit":            config.QuotaPerUnit,
+			"yyc_version":               model.YYCLedgerCurrentVersion,
+			"yyc_per_usd":               config.QuotaPerUnit,
 			"wallet_login":              true,
 			"password_login_enabled":    config.PasswordLoginEnabled,
 			"password_register_enabled": config.PasswordRegisterEnabled,

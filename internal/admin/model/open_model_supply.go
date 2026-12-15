@@ -224,6 +224,7 @@ func (PublisherOfferSettlement) TableName() string { return PublisherOfferSettle
 // logs live in LOG_DB. A delivery cannot become ready until its log exists.
 // Its request log ID also makes settlement creation idempotent.
 type PublisherSettlementDelivery struct {
+	YYCVersion              int16   `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
 	RequestLogID            string  `json:"request_log_id" gorm:"type:char(36);primaryKey"`
 	OfferID                 string  `json:"offer_id" gorm:"type:char(36);not null;index"`
 	PublisherID             string  `json:"publisher_id" gorm:"type:char(36);not null;index"`

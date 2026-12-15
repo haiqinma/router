@@ -23,6 +23,7 @@ const (
 // User if you add sensitive fields, don't forget to clean them in setupLogin function.
 // Otherwise, the sensitive information will be saved on local storage in plain text!
 type User struct {
+	YYCVersion        int16   `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
 	Id                string  `json:"id" gorm:"type:char(36);primaryKey"`
 	Username          string  `json:"username" gorm:"unique;index" validate:"max=20"`
 	Password          string  `json:"password" gorm:"not null;" validate:"min=8,max=20"`
