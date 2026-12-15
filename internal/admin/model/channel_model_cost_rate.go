@@ -1,6 +1,7 @@
 package model
 
 import (
+	"math"
 	"strings"
 	"time"
 
@@ -15,10 +16,8 @@ import (
 // it (gated + TTL) and only treats a quote with Confidence="actual" as
 // production-grade; anything else falls back to the local procurement path.
 //
-// Persisted in CNY for a single, auditable unit: Currency keeps the original
-// service currency for transparency, UnitCost is converted to CNY at sync time
-// via BillingCurrency.ChargeRate. This is the local rate cache that powers the
-// service quote → online floor wiring (P5 §A.4 step 2).
+// UnitCostYyc is the original unit price multiplied by its YYC conversion
+// rate at sync time. Currency identifies UnitCostOriginal for reconciliation.
 
 const (
 	ChannelModelCostRateConfidenceActual    = "actual"
@@ -28,13 +27,11 @@ const (
 )
 
 type ChannelModelCostRate struct {
-	Id           string `json:"id" gorm:"type:char(36);primaryKey"`
-	ChannelId    string `json:"channel_id" gorm:"type:char(36);not null;index;uniqueIndex:idx_channel_model_unit"`
-	Model        string `json:"model" gorm:"type:varchar(255);not null;index;uniqueIndex:idx_channel_model_unit"`
-	CapacityUnit string `json:"capacity_unit" gorm:"type:varchar(64);not null;uniqueIndex:idx_channel_model_unit"`
-	// UnitCostYyc is the service unit cost normalized to CNY at sync time, used
-	// directly by the cost floor. It is the source of truth on the read path.
-	UnitCostYyc float64 `json:"unit_cost_yyc" gorm:"type:double precision;not null;default:0"`
+	Id           string  `json:"id" gorm:"type:char(36);primaryKey"`
+	ChannelId    string  `json:"channel_id" gorm:"type:char(36);not null;index;uniqueIndex:idx_channel_model_unit"`
+	Model        string  `json:"model" gorm:"type:varchar(255);not null;index;uniqueIndex:idx_channel_model_unit"`
+	CapacityUnit string  `json:"capacity_unit" gorm:"type:varchar(64);not null;uniqueIndex:idx_channel_model_unit"`
+	UnitCostYyc  float64 `json:"unit_cost_yyc" gorm:"type:double precision;not null;default:0"`
 	// UnitCostOriginal + Currency + FXRate are kept for audit / reconciliation
 	// only; never read by the online floor.
 	UnitCostOriginal float64 `json:"unit_cost_original" gorm:"type:double precision;not null;default:0"`
@@ -64,13 +61,13 @@ func NormalizeChannelModelCostRate(row ChannelModelCostRate) ChannelModelCostRat
 // IsChannelModelCostRateFresh reports whether the cached rate is still within the
 // TTL window (freshSeconds) at the given now.
 func IsChannelModelCostRateFresh(rate ChannelModelCostRate, now time.Time, freshSeconds int64) bool {
-	if rate.UnitCostYyc <= 0 {
+	if rate.UnitCostYyc <= 0 || math.IsNaN(rate.UnitCostYyc) || math.IsInf(rate.UnitCostYyc, 0) {
 		return false
 	}
 	if rate.Confidence != ChannelModelCostRateConfidenceActual {
 		return false
 	}
-	if rate.AsOf <= 0 {
+	if rate.AsOf <= 0 || rate.AsOf > now.Unix() || (rate.ValidUntil > 0 && now.Unix() >= rate.ValidUntil) {
 		return false
 	}
 	if freshSeconds <= 0 {

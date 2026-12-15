@@ -18,6 +18,7 @@ const (
 )
 
 type UserBalanceLotTransaction struct {
+	YYCVersion         int16  `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
 	Id                 string `json:"id" gorm:"primaryKey;type:char(36)"`
 	UserID             string `json:"user_id" gorm:"type:char(36);not null;index:idx_balance_lot_tx_user_time,priority:1"`
 	LotID              string `json:"lot_id" gorm:"type:char(36);not null;index:idx_balance_lot_tx_lot_time,priority:1"`

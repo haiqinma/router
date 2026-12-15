@@ -275,14 +275,8 @@ func procurementCurrencyEquivalentCapacityUnit(logRow *model.Log) string {
 }
 
 func procurementConsumptionQuantity(logRow *model.Log) float64 {
-	switch procurementCapacityUnit(logRow) {
-	case "image", "request", "char", "second", "minute", "video":
-		return logRow.BillingInputQuantity + logRow.BillingOutputQuantity
-	case "token":
-		return logRow.BillingInputQuantity + logRow.BillingOutputQuantity + logRow.BillingCacheReadQuantity + logRow.BillingCacheWriteQuantity
-	default:
-		return logRow.BillingInputQuantity + logRow.BillingOutputQuantity
-	}
+	// The billing snapshot stores total input, including the cache breakdown.
+	return logRow.BillingInputQuantity + logRow.BillingOutputQuantity
 }
 
 func convertBillingAmountToBaseAmount(amount float64, currency string) float64 {

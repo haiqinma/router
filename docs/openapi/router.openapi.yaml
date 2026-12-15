@@ -126,7 +126,17 @@ paths:
       summary: Get service status
       security: []
       responses:
-        "200": { $ref: "#/components/responses/APIResponse" }
+        "200":
+          description: Public service status and current YYC accounting baseline.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/APIResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/PublicStatus"
   /api/v1/public/billing/currencies:
     get:
       tags: [Public User]
@@ -1594,6 +1604,23 @@ paths:
       summary: Get billing service health
       responses:
         "200": { $ref: "#/components/responses/APIResponse" }
+  /api/v1/admin/billing/yyc/preflight:
+    get:
+      tags: [Admin Billing]
+      summary: Inspect YYC ledger preparation without changing data
+      description: Requires administrator authentication. Read-only check for the prepared dual-version ledger. This endpoint does not convert balances, alter rates, or pause traffic.
+      responses:
+        "200":
+          description: Preparation checks and blocking findings.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/APIResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/YYCLedgerPreflight"
   /api/v1/admin/billing/procurement-report:
     get:
       tags: [Admin Billing]
@@ -2747,6 +2774,39 @@ components:
           schema:
             $ref: "#/components/schemas/OpenAIModel"
   schemas:
+    PublicStatus:
+      type: object
+      properties:
+        quota_per_unit: { type: number, description: Legacy-compatible name for current YYC units per USD. }
+        yyc_version: { type: integer, const: 1 }
+        yyc_per_usd: { type: number, description: Current YYC units per USD. }
+      additionalProperties: true
+    YYCLedgerPreflight:
+      type: object
+      required: [preparation_ready, read_only, current_version, current_yyc_per_usd, target_yyc_per_usd, main, log, blockers]
+      properties:
+        preparation_ready: { type: boolean }
+        read_only: { type: boolean, const: true }
+        current_version: { type: integer, const: 1 }
+        current_yyc_per_usd: { type: integer, const: 500000 }
+        target_yyc_per_usd: { type: integer, const: 1000000 }
+        main: { $ref: "#/components/schemas/YYCLedgerDatabaseCheck" }
+        log: { $ref: "#/components/schemas/YYCLedgerDatabaseCheck" }
+        blockers:
+          type: array
+          items: { type: string }
+    YYCLedgerDatabaseCheck:
+      type: object
+      required: [database, migration_applied, versioned_tables, missing_tables, rows_checked, rows_with_noncurrent_version, overflow_risk_rows, inspection_errors]
+      properties:
+        database: { type: string }
+        migration_applied: { type: boolean }
+        versioned_tables: { type: integer }
+        missing_tables: { type: integer }
+        rows_checked: { type: integer, format: int64 }
+        rows_with_noncurrent_version: { type: integer, format: int64 }
+        overflow_risk_rows: { type: integer, format: int64 }
+        inspection_errors: { type: integer }
     Readiness:
       type: object
       required: [status, dependencies]

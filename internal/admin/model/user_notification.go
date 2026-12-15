@@ -24,6 +24,7 @@ const (
 )
 
 type UserNotificationEvent struct {
+	YYCVersion      int16  `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
 	ID              string `gorm:"type:char(36);primaryKey"`
 	EventType       string `gorm:"type:varchar(64);not null;uniqueIndex:idx_user_notification_event_dedupe,priority:1"`
 	BusinessID      string `gorm:"type:varchar(128);not null;uniqueIndex:idx_user_notification_event_dedupe,priority:2"`
@@ -43,6 +44,7 @@ type UserNotificationEvent struct {
 func (UserNotificationEvent) TableName() string { return "user_notification_events" }
 
 type UserBalanceNotificationState struct {
+	YYCVersion  int16  `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
 	UserID      string `gorm:"type:char(36);primaryKey"`
 	IsBelow     bool   `gorm:"not null;default:false;index"`
 	Cycle       int    `gorm:"not null;default:0"`
@@ -164,11 +166,11 @@ func FailUserNotificationEventWithDB(db *gorm.DB, id string, message string, nex
 }
 
 type userVerifiedNotificationBalance struct {
-	UserID            string `gorm:"column:user_id"`
-	Email             string `gorm:"column:email"`
-	AvailableBalance  int64  `gorm:"column:available_balance"`
+	UserID              string `gorm:"column:user_id"`
+	Email               string `gorm:"column:email"`
+	AvailableBalance    int64  `gorm:"column:available_balance"`
 	LowBalanceThreshold *int64 `gorm:"column:low_balance_threshold"`
-	NotifyOnLowBalance bool   `gorm:"column:notify_on_low_balance"`
+	NotifyOnLowBalance  bool   `gorm:"column:notify_on_low_balance"`
 }
 
 func RefreshUserBalanceLowNotificationEventsWithDB(db *gorm.DB, threshold int64, now int64) error {

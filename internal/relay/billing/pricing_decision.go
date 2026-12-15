@@ -65,15 +65,29 @@ func DecidePricing(input PricingDecisionInput) PricingDecision {
 	anchorAmount := convertBillingAmountToBaseAmount(input.OfficialAnchor.Amount, strings.TrimSpace(input.OfficialAnchor.Currency))
 	anchorSellAmount := anchorAmount
 	costFloorAmount := 0.0
-	if strings.EqualFold(strings.TrimSpace(input.ProcurementCost.Currency), model.BillingCurrencyCodeCNY) && input.ProcurementCost.Amount > 0 {
-		costFloorAmount = input.ProcurementCost.Amount * (1 + policy.RiskBuffer) / (1 - policy.TargetMargin)
+	// Local purchases are in CNY. Cached service quotes are already in YYC.
+	// Compare in CNY, but keep the original YYC floor for the final rounding.
+	var floorYYC float64
+	if input.ProcurementCost.Amount > 0 {
+		floor := input.ProcurementCost.Amount * (1 + policy.RiskBuffer) / (1 - policy.TargetMargin)
+		switch strings.ToUpper(strings.TrimSpace(input.ProcurementCost.Currency)) {
+		case model.BillingCurrencyCodeCNY:
+			costFloorAmount = floor
+		case model.BillingCurrencyCodeYYC:
+			floorYYC = floor
+			costFloorAmount = convertChargeAmountToBaseAmount(floor)
+		}
 	}
 	selectedSellAmount := anchorSellAmount
 	selectedCharge := input.CurrentCharge
 	reason := PricingDecisionReasonOfficialAnchor
 	if costFloorAmount > selectedSellAmount {
 		selectedSellAmount = costFloorAmount
-		selectedCharge = MoneyAmount{Amount: float64(chargeAmountFromMoneyCeil(selectedSellAmount, model.BillingCurrencyCodeCNY)), Currency: model.BillingCurrencyCodeYYC}
+		if floorYYC > 0 {
+			selectedCharge = MoneyAmount{Amount: math.Ceil(floorYYC), Currency: model.BillingCurrencyCodeYYC}
+		} else {
+			selectedCharge = MoneyAmount{Amount: float64(chargeAmountFromMoneyCeil(selectedSellAmount, model.BillingCurrencyCodeCNY)), Currency: model.BillingCurrencyCodeYYC}
+		}
 		reason = PricingDecisionReasonCostFloor
 	}
 	return PricingDecision{

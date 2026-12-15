@@ -20,6 +20,7 @@ const (
 )
 
 type UserPackageSubscription struct {
+	YYCVersion                 int16  `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
 	Id                         string `json:"id" gorm:"primaryKey;type:char(36)"`
 	UserID                     string `json:"user_id" gorm:"type:char(36);not null;index"`
 	PackageID                  string `json:"package_id" gorm:"type:char(36);not null;index"`

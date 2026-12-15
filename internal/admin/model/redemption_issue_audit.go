@@ -10,6 +10,7 @@ import (
 )
 
 type RedemptionIssueAuditLog struct {
+	YYCVersion            int16           `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
 	ID                    uint            `json:"id" gorm:"primaryKey"`
 	BatchID               string          `json:"batch_id" gorm:"type:char(36);not null;index"`
 	CreatedByUserID       string          `json:"created_by_user_id" gorm:"type:char(36);default:'';index"`

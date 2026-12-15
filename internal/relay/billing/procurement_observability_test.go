@@ -157,7 +157,7 @@ func TestProcurementConsumptionCandidatesPreferCurrencyEquivalent(t *testing.T) 
 	}
 }
 
-func TestProcurementConsumptionCandidatesIncludeCacheTokenQuantities(t *testing.T) {
+func TestProcurementConsumptionCandidatesCountCachedInputOnce(t *testing.T) {
 	logRow := &adminmodel.Log{
 		BillingPriceUnit:          adminmodel.ProviderPriceUnitPer1KTokens,
 		BillingInputQuantity:      1000,
@@ -171,8 +171,8 @@ func TestProcurementConsumptionCandidatesIncludeCacheTokenQuantities(t *testing.
 	if len(got) != 1 {
 		t.Fatalf("candidates len=%d, want 1", len(got))
 	}
-	if got[0].CapacityUnit != "token" || got[0].Quantity != 3700 {
-		t.Fatalf("candidate=%+v, want token/3700", got[0])
+	if got[0].CapacityUnit != "token" || got[0].Quantity != 3000 {
+		t.Fatalf("candidate=%+v, want token/3000", got[0])
 	}
 }
 

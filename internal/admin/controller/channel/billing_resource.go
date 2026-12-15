@@ -537,7 +537,7 @@ func SyncChannelCostQuotes(c *gin.Context) {
 
 // SyncChannelCostQuotesForChannel fetches the billing service's cost quotes for a
 // channel and caches the production-grade (actual) ones into channel_model_cost_rates
-// (unit cost normalized to CNY). Shared by the admin endpoint and the scheduler.
+// (unit cost normalized to YYC). Shared by the admin endpoint and the scheduler.
 // Returns counts; never mutates charging directly.
 func SyncChannelCostQuotesForChannel(ctx context.Context, channelID string) (int, int, error) {
 	normalizedChannelID := strings.TrimSpace(channelID)

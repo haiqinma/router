@@ -189,6 +189,9 @@ func TestEnsureUserBalanceLotTransactionAmountColumnsBackfillsLegacyYYCColumn(t 
 	if err := ensureUserBalanceLotTransactionAmountColumnsWithDB(db); err != nil {
 		t.Fatalf("ensure transaction columns: %v", err)
 	}
+	if err := db.Migrator().AddColumn(&UserBalanceLotTransaction{}, "YYCVersion"); err != nil {
+		t.Fatalf("ensure YYC version column: %v", err)
+	}
 	if !db.Migrator().HasColumn(UserBalanceLotTransactionsTableName, "delta_amount") {
 		t.Fatalf("expected delta_amount column to exist")
 	}

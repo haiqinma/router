@@ -699,6 +699,17 @@ func GetFinanceConsistency(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": result})
 }
 
+// GetYYCLedgerPreflight inspects the prepared dual-version ledger without
+// changing account data, billing rates, or runtime configuration.
+func GetYYCLedgerPreflight(c *gin.Context) {
+	result := model.BuildYYCLedgerPreflight(model.DB, model.LOG_DB, config.QuotaPerUnit)
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "",
+		"data":    result,
+	})
+}
+
 func GetFinanceConsistencyIssues(c *gin.Context) {
 	startAt := parseBillingReportTimestamp(c.Query("start_at"))
 	endAt := parseBillingReportTimestamp(c.Query("end_at"))

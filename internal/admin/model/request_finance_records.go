@@ -59,6 +59,7 @@ const (
 // BillingSettlement owns the immutable pricing and usage snapshot for one
 // request. RequestLogID is the stable migration key from event_logs.
 type BillingSettlement struct {
+	YYCVersion               int16   `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
 	RequestLogID             string  `gorm:"type:char(36);primaryKey"`
 	UserID                   string  `gorm:"type:char(36);index"`
 	CreatedAt                int64   `gorm:"bigint;index"`
@@ -136,6 +137,7 @@ func billingSettlementFromLog(row *Log) BillingSettlement {
 	}
 	return BillingSettlement{
 		RequestLogID: row.Id, UserID: row.UserId, CreatedAt: row.CreatedAt,
+		YYCVersion: row.YYCVersion,
 		Source: row.BillingSource, SourceID: row.BillingSourceID, SourceName: row.BillingSourceName, SourceDetail: row.BillingSourceDetail,
 		PriceUnit: row.BillingPriceUnit, Currency: row.BillingCurrency, PricingSource: row.BillingPricingSource, UsageSource: row.BillingUsageSource,
 		EstimateSource: row.BillingEstimateSource, EstimateEstimator: row.BillingEstimateEstimator, EstimatePrecision: row.BillingEstimatePrecision,

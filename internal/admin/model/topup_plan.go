@@ -18,6 +18,7 @@ const (
 )
 
 type TopupPlan struct {
+	YYCVersion               int16                              `json:"yyc_version" gorm:"column:yyc_version;type:smallint;not null;default:1"`
 	Id                       string                             `json:"id" gorm:"primaryKey;type:char(36)"`
 	Name                     string                             `json:"name" gorm:"type:varchar(64);not null"`
 	GroupID                  string                             `json:"group_id" gorm:"type:char(36);not null;index"`
