@@ -121,7 +121,7 @@ func migrateYYCLedgerCutoverLog(tx *gorm.DB) error {
 	if tx == nil || !hasYYCMigration(tx, migrationScopeLog, yycLogVersionMigration) {
 		return fmt.Errorf("YYC log preparation migration has not completed")
 	}
-	check := inspectYYCLedgerDatabase(tx, "log", logYYCVersionedModels, logYYCAmountColumns, migrationScopeLog, yycLogVersionMigration, true)
+	check := inspectYYCLedgerDatabase(tx, "log", logYYCVersionedModels, logYYCAmountColumns, migrationScopeLog, yycLogVersionMigration)
 	if check.MissingTables > 0 || check.InspectionErrors > 0 {
 		return fmt.Errorf("YYC log cutover could not inspect all historical amount fields")
 	}
@@ -133,9 +133,6 @@ func migrateYYCLedgerCutoverLog(tx *gorm.DB) error {
 	}
 	if check.DisplayUnsafeAmountRows > 0 {
 		return fmt.Errorf("YYC log cutover found %d amounts outside the JavaScript safe-integer range", check.DisplayUnsafeAmountRows)
-	}
-	if check.NonIntegerAmountRows > 0 {
-		return fmt.Errorf("YYC log cutover found %d redemption snapshots that are not integer amounts", check.NonIntegerAmountRows)
 	}
 	return setYYCVersionDefaults(tx, logYYCVersionedModels)
 }
@@ -277,7 +274,7 @@ func ensureYYCCutoverCapacity(tx *gorm.DB) error {
 	if unresolvedDeliveries > 0 {
 		return fmt.Errorf("%d publisher settlement deliveries must be resolved before YYC cutover", unresolvedDeliveries)
 	}
-	amountCheck := inspectYYCLedgerDatabase(tx, "main", mainYYCVersionedModels, mainYYCAmountColumns, migrationScopeMain, yycMainVersionMigration, true)
+	amountCheck := inspectYYCLedgerDatabase(tx, "main", mainYYCVersionedModels, mainYYCAmountColumns, migrationScopeMain, yycMainVersionMigration)
 	if amountCheck.MissingTables > 0 || amountCheck.InspectionErrors > 0 {
 		return fmt.Errorf("YYC asset cutover could not inspect all historical amount fields")
 	}

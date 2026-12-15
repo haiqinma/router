@@ -1,10 +1,9 @@
 package model
 
 import (
-	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"math"
 	"math/big"
 	"strconv"
@@ -52,6 +51,7 @@ var mainYYCAmountColumns = map[string][]string{
 	"user_package_subscriptions":       {"period_limit", "daily_quota_limit", "package_emergency_quota_limit"},
 	"service_packages":                 {"period_limit", "daily_quota_limit", "package_emergency_quota_limit"},
 	"user_balance_notification_states": {"last_balance", "threshold"},
+	"entitlement_products":             {"period_limit"},
 	"publisher_settlement_deliveries":  {"planned_quota", "charged_quota", "refunded_quota"},
 }
 
@@ -59,6 +59,7 @@ var mainYYCAmountFilters = map[string]string{
 	"user_package_usage_counters": "metric = 'yyc'",
 	"user_package_subscriptions":  "quota_metric = 'yyc'",
 	"service_packages":            "quota_metric = 'yyc'",
+	"entitlement_products":        "kind = 'subscription' AND quota_metric = 'yyc' AND UPPER(quota_currency) = 'YYC'",
 }
 
 var logYYCVersionedModels = []any{&Log{}, &BillingSettlement{}}
@@ -140,11 +141,13 @@ func NormalizeYYCAmount(amount int64, version int16) (int64, error) {
 	return ConvertYYCAmount(amount, version, YYCLedgerCurrentVersion)
 }
 
+// Callers supply only static SQL expressions, never request parameters.
 func YYCAmountSQL(column string) string {
-	if YYCLedgerCurrentVersion == YYCLedgerVersionNext {
-		return fmt.Sprintf("CASE WHEN yyc_version = %d THEN %s * 2 ELSE %s END", YYCLedgerVersionLegacy, column, column)
-	}
-	return column
+	return yycAmountSQL(column, "yyc_version")
+}
+
+func yycAmountSQL(amount, version string) string {
+	return fmt.Sprintf("CASE WHEN %s = %d THEN (%s) * %d ELSE %s END", version, YYCLedgerVersionLegacy, amount, YYCLedgerNextUSDScale/YYCLedgerLegacyUSDScale, amount)
 }
 
 func NormalizeLogYYCAmount(row *Log) error {
@@ -264,6 +267,8 @@ type YYCLedgerPreflight struct {
 	UnsafeBalanceAggregateUsers   int64                 `json:"unsafe_balance_aggregate_users"`
 	UnsafeTokenAggregateRows      int64                 `json:"unsafe_token_aggregate_rows"`
 	UnsafePackageAggregateUsers   int64                 `json:"unsafe_package_aggregate_users"`
+	SubscriptionProductMismatches int64                 `json:"subscription_product_mismatches"`
+	BalanceLotMismatches          int64                 `json:"balance_lot_mismatches"`
 	RetryNotificationOverflowRows int64                 `json:"retry_notification_overflow_rows"`
 	RetryNotificationUnsafeRows   int64                 `json:"retry_notification_unsafe_rows"`
 	Main                          YYCLedgerVersionCheck `json:"main"`
@@ -286,8 +291,8 @@ func BuildYYCLedgerPreflight(mainDB, logDB *gorm.DB, runtimeUSDScale float64) YY
 		return result
 	}
 	result.AssetCutoverApplied = hasYYCMigration(mainDB, migrationScopeMain, yycMainCutoverMigration) && hasYYCMigration(logDB, migrationScopeLog, yycLogCutoverMigration)
-	result.Main = inspectYYCLedgerDatabase(mainDB, "main", mainYYCVersionedModels, mainYYCAmountColumns, migrationScopeMain, yycMainVersionMigration, true)
-	result.Log = inspectYYCLedgerDatabase(logDB, "log", logYYCVersionedModels, logYYCAmountColumns, migrationScopeLog, yycLogVersionMigration, true)
+	result.Main = inspectYYCLedgerDatabase(mainDB, "main", mainYYCVersionedModels, mainYYCAmountColumns, migrationScopeMain, yycMainVersionMigration)
+	result.Log = inspectYYCLedgerDatabase(logDB, "log", logYYCVersionedModels, logYYCAmountColumns, migrationScopeLog, yycLogVersionMigration)
 	if !result.AssetCutoverApplied {
 		result.Blockers = append(result.Blockers, "YYC 资产切换迁移未完成")
 	}
@@ -307,9 +312,6 @@ func BuildYYCLedgerPreflight(mainDB, logDB *gorm.DB, runtimeUSDScale float64) YY
 	}
 	if result.Main.MissingTables > 0 || result.Log.MissingTables > 0 {
 		result.Blockers = append(result.Blockers, "存在缺少 YYC 版本字段的账务表")
-	}
-	if result.Main.InspectionErrors > 0 || result.Log.InspectionErrors > 0 {
-		result.Blockers = append(result.Blockers, "部分账务表无法完成只读检查")
 	}
 	if result.Main.RowsWithUnsupported > 0 || result.Log.RowsWithUnsupported > 0 {
 		result.Blockers = append(result.Blockers, "账务记录包含无法识别的 YYC 版本")
@@ -333,6 +335,21 @@ func BuildYYCLedgerPreflight(mainDB, logDB *gorm.DB, runtimeUSDScale float64) YY
 	if assetVersionErr != nil {
 		result.Main.InspectionErrors++
 	}
+	result.SubscriptionProductMismatches, assetVersionErr = countYYCSubscriptionProductMismatches(mainDB)
+	if assetVersionErr != nil {
+		result.Main.InspectionErrors++
+	} else if result.SubscriptionProductMismatches > 0 {
+		result.Blockers = append(result.Blockers, "YYC 订阅商品与服务套餐不一致")
+	}
+	result.BalanceLotMismatches, assetVersionErr = countYYCBalanceLotMismatches(mainDB)
+	if assetVersionErr != nil {
+		result.Main.InspectionErrors++
+	} else if result.BalanceLotMismatches > 0 {
+		result.Blockers = append(result.Blockers, "余额批次与流水净额不一致")
+	}
+	if result.Main.InspectionErrors > 0 || result.Log.InspectionErrors > 0 {
+		result.Blockers = append(result.Blockers, "部分账务表无法完成只读检查")
+	}
 	if result.Main.DisplayUnsafeAmountRows > 0 || result.Log.DisplayUnsafeAmountRows > 0 || result.UnsafeBalanceAggregateUsers > 0 || result.UnsafeTokenAggregateRows > 0 || result.UnsafePackageAggregateUsers > 0 || result.RetryNotificationUnsafeRows > 0 {
 		result.Blockers = append(result.Blockers, "存在超出 JavaScript 安全整数范围的 YYC 金额或余额合计")
 	}
@@ -352,7 +369,7 @@ func BuildYYCLedgerPreflight(mainDB, logDB *gorm.DB, runtimeUSDScale float64) YY
 	return result
 }
 
-func inspectYYCLedgerDatabase(db *gorm.DB, name string, models []any, amountColumns map[string][]string, scope, migrationVersion string, checkOverflow bool) YYCLedgerVersionCheck {
+func inspectYYCLedgerDatabase(db *gorm.DB, name string, models []any, amountColumns map[string][]string, scope, migrationVersion string) YYCLedgerVersionCheck {
 	check := YYCLedgerVersionCheck{Database: name, MigrationApplied: hasYYCMigration(db, scope, migrationVersion)}
 	for _, item := range models {
 		if !db.Migrator().HasTable(item) {
@@ -381,9 +398,6 @@ func inspectYYCLedgerDatabase(db *gorm.DB, name string, models []any, amountColu
 		} else {
 			check.RowsWithUnsupported += unsupported
 		}
-	}
-	if !checkOverflow {
-		return check
 	}
 	for table, columns := range amountColumns {
 		if !db.Migrator().HasTable(table) {
@@ -415,9 +429,6 @@ func inspectYYCLedgerDatabase(db *gorm.DB, name string, models []any, amountColu
 			continue
 		}
 		where := mainYYCAmountFilters[table]
-		if table == "event_logs" || table == "billing_settlements" {
-			where = ""
-		}
 		count, err := countYYCAffectedRows(db, table, overflowConditions, overflowArgs, where)
 		if err != nil {
 			check.InspectionErrors++
@@ -430,6 +441,9 @@ func inspectYYCLedgerDatabase(db *gorm.DB, name string, models []any, amountColu
 		} else {
 			check.DisplayUnsafeAmountRows += count
 		}
+	}
+	if scope != migrationScopeMain {
+		return check
 	}
 	check.OverflowRiskRows += inspectDecimalYYCAmountRows(db, map[string]yycDecimalAmountSpec{
 		"topup_plans":          {Columns: []string{"quota_amount"}, CurrencyColumn: "quota_currency", RequireYYCMetric: false, ProductNumericPrecision: true},
@@ -706,51 +720,49 @@ func inspectRetryableYYCNotificationPayloads(db *gorm.DB) (overflowRows, unsafeR
 		return 0, 0, fmt.Errorf("notification event table or YYC version field is missing")
 	}
 	rows, err := db.Model(&UserNotificationEvent{}).
-		Select("yyc_version, payload").
-		Where("event_type = ? AND status IN ?", UserNotificationEventTypeTopupFulfilled, []string{UserNotificationEventStatusPending, UserNotificationEventStatusFailed, UserNotificationEventStatusProcessing}).
-		Rows()
+		Select("yyc_version, event_type, payload").
+		Where("event_type IN ? AND status IN ?", []string{UserNotificationEventTypeTopupFulfilled, UserNotificationEventTypeBalanceLow}, []string{UserNotificationEventStatusPending, UserNotificationEventStatusFailed, UserNotificationEventStatusProcessing}).Rows()
 	if err != nil {
 		return 0, 0, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var version int16
-		var payload string
-		if err := rows.Scan(&version, &payload); err != nil {
+		var eventType, payload string
+		if err := rows.Scan(&version, &eventType, &payload); err != nil {
 			return overflowRows, unsafeRows, err
 		}
-		var data map[string]any
-		decoder := json.NewDecoder(bytes.NewBufferString(payload))
-		decoder.UseNumber()
-		if err := decoder.Decode(&data); err != nil {
-			return overflowRows, unsafeRows, fmt.Errorf("decode retryable top-up notification payload: %w", err)
+		var data map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(payload), &data); err != nil {
+			return overflowRows, unsafeRows, fmt.Errorf("decode %s notification: %w", eventType, err)
 		}
-		var trailing any
-		if err := decoder.Decode(&trailing); err != io.EOF {
-			return overflowRows, unsafeRows, fmt.Errorf("retryable top-up notification payload contains trailing data")
+		keys := []string{"quota"}
+		if eventType == UserNotificationEventTypeBalanceLow {
+			keys = []string{"balance", "threshold"}
 		}
-		number, ok := data["quota"].(json.Number)
-		if !ok {
-			return overflowRows, unsafeRows, fmt.Errorf("retryable top-up notification payload has no integer quota")
+		overflow, unsafe := false, false
+		for _, key := range keys {
+			value, parseErr := strconv.ParseInt(string(data[key]), 10, 64)
+			if errors.Is(parseErr, strconv.ErrRange) {
+				overflow = true
+				continue
+			}
+			if parseErr != nil {
+				return overflowRows, unsafeRows, fmt.Errorf("%s notification requires integer %s", eventType, key)
+			}
+			converted, convertErr := NormalizeYYCAmount(value, version)
+			if convertErr != nil {
+				overflow = true
+				continue
+			}
+			if converted > yycJavaScriptSafeIntegerMax || converted < -yycJavaScriptSafeIntegerMax {
+				unsafe = true
+			}
 		}
-		amountDecimal, parseErr := decimal.NewFromString(number.String())
-		if parseErr != nil || !amountDecimal.Equal(amountDecimal.Truncate(0)) {
-			return overflowRows, unsafeRows, fmt.Errorf("retryable top-up notification quota is not an integer")
-		}
-		amount := amountDecimal.BigInt()
-		if !amount.IsInt64() {
+		if overflow {
 			overflowRows++
-			continue
 		}
-		if version != YYCLedgerVersionLegacy && version != YYCLedgerVersionNext {
-			continue
-		}
-		converted, convertErr := NormalizeYYCAmount(amount.Int64(), version)
-		if convertErr != nil {
-			overflowRows++
-			continue
-		}
-		if converted > yycJavaScriptSafeIntegerMax || converted < -yycJavaScriptSafeIntegerMax {
+		if unsafe {
 			unsafeRows++
 		}
 	}

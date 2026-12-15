@@ -2501,6 +2501,11 @@ func mainVersionedMigrations() []versionedMigration {
 			Description: "convert current assets to 1,000,000 YYC per USD while preserving immutable history",
 			Up:          migrateYYCAssetCutoverMain,
 		},
+		{
+			Version:     "202612151120_yyc_subscription_product_limits",
+			Description: "restore the v2 period limit of matching YYC subscription products",
+			Up:          repairYYCSubscriptionProductLimits,
+		},
 	}
 }
 

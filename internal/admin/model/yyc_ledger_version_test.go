@@ -377,3 +377,28 @@ func TestBuildYYCLedgerPreflightDetectsHistoricalDisplayAndAggregateRisks(t *tes
 		t.Fatalf("read-only preflight modified historical order: %+v", order)
 	}
 }
+
+func TestYYCPreflightNotificationFailures(t *testing.T) {
+	for _, tc := range []struct {
+		name, kind, payload string
+		errors              int
+		overflow, unsafe    int64
+	}{
+		{"missing quota", UserNotificationEventTypeTopupFulfilled, `{}`, 1, 0, 0},
+		{"missing threshold", UserNotificationEventTypeBalanceLow, `{"balance":1}`, 1, 0, 0},
+		{"unsafe threshold", UserNotificationEventTypeBalanceLow, `{"balance":0,"threshold":4503599627370496}`, 0, 0, 1},
+		{"overflow balance", UserNotificationEventTypeBalanceLow, `{"balance":5000000000000000000,"threshold":9000}`, 0, 1, 0},
+		{"invalid amount", UserNotificationEventTypeBalanceLow, `{"balance":0,"threshold":1.2}`, 1, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, l := prepareYYCLedgerPreflightDBs(t, t.Name())
+			if err := m.Create(&UserNotificationEvent{ID: "evt", BusinessID: "test", EventType: tc.kind, YYCVersion: 1, Status: UserNotificationEventStatusFailed, Payload: tc.payload}).Error; err != nil {
+				t.Fatal(err)
+			}
+			check := BuildYYCLedgerPreflight(m, l, 1000000)
+			if check.PreparationReady || len(check.Blockers) == 0 || check.Main.InspectionErrors != tc.errors || check.RetryNotificationOverflowRows != tc.overflow || check.RetryNotificationUnsafeRows != tc.unsafe {
+				t.Fatalf("unexpected notification check: %+v", check)
+			}
+		})
+	}
+}

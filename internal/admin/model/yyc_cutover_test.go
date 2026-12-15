@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -95,10 +96,11 @@ func TestPostgresYYCAssetCutoverConvertsAssetsAndKeepsVersionedHistory(t *testin
 	t.Cleanup(func() { config.QuotaPerUnit = oldQuotaPerUnit })
 
 	migrations := mainVersionedMigrations()
-	if len(migrations) == 0 || migrations[len(migrations)-1].Version != yycMainCutoverMigration {
-		t.Fatal("YYC asset cutover must be the final main-schema migration")
+	cutover := slices.IndexFunc(migrations, func(m versionedMigration) bool { return m.Version == yycMainCutoverMigration })
+	if cutover < 0 {
+		t.Fatal("missing YYC asset cutover")
 	}
-	if err := runVersionedMigrations(db, migrationScopeMain, migrations[:len(migrations)-1]); err != nil {
+	if err := runVersionedMigrations(db, migrationScopeMain, migrations[:cutover]); err != nil {
 		t.Fatalf("run main preparation migrations: %v", err)
 	}
 	if err := db.Model(&BillingCurrency{}).Where("code = ?", BillingCurrencyCodeUSD).Update("charge_rate", float64(YYCLedgerLegacyUSDScale)).Error; err != nil {
@@ -119,8 +121,19 @@ func TestPostgresYYCAssetCutoverConvertsAssetsAndKeepsVersionedHistory(t *testin
 	if err := db.Create(&TopupOrder{Id: "legacy-order", UserID: "legacy-user", Status: TopupOrderStatusFulfilled, BusinessType: TopupOrderBusinessBalance, Quota: 100, YYCVersion: YYCLedgerVersionLegacy}).Error; err != nil {
 		t.Fatalf("insert historical top-up order: %v", err)
 	}
-	if err := runVersionedMigrations(db, migrationScopeMain, migrations[len(migrations)-1:]); err != nil {
+	seedYYCSubscriptionProduct(t, db, 1, 10_000_000)
+	if err := runVersionedMigrations(db, migrationScopeMain, migrations[cutover:]); err != nil {
 		t.Fatalf("run PostgreSQL asset cutover: %v", err)
+	}
+	if err := runVersionedMigrations(db, migrationScopeMain, migrations); err != nil {
+		t.Fatal(err)
+	}
+	var product EntitlementProduct
+	if err := db.First(&product, "id = ?", "sub-package").Error; err != nil {
+		t.Fatal(err)
+	}
+	if product.YYCVersion != 2 || product.PeriodLimit != 20_000_000 || product.QuotaAmount != 20_000_000 {
+		t.Fatalf("subscription after migration restart: %+v", product)
 	}
 	var user User
 	if err := db.First(&user, "id = ?", "legacy-user").Error; err != nil {
@@ -210,6 +223,17 @@ func TestPostgresYYCAssetCutoverConvertsAssetsAndKeepsVersionedHistory(t *testin
 	if !strings.Contains(defaultValue, "2") {
 		t.Fatalf("new log YYC version default=%q, want current version 2", defaultValue)
 	}
+	if err := db.AutoMigrate(&ProcurementAttribution{}); err != nil {
+		t.Fatal(err)
+	}
+	createProcurementTestLogs(t, db,
+		&Log{Id: "old", Type: LogTypeConsume, CreatedAt: 100, Quota: 100, BillingChargeAmount: 100, YYCVersion: 1},
+		&Log{Id: "current", Type: LogTypeConsume, CreatedAt: 101, Quota: 150, BillingChargeAmount: 150, YYCVersion: 2})
+	trend, err := ListProcurementTrendWithDB(db, ProcurementTrendQuery{StartAt: 90, EndAt: 110})
+	if err != nil || len(trend) != 1 || trend[0].RouterConsumedYYC != 350 {
+		t.Fatalf("mixed-version procurement trend: %+v %v", trend, err)
+	}
+
 }
 
 func addYYCLegacyVersionToRows(t *testing.T, db *gorm.DB, models ...any) {
