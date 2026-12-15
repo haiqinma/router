@@ -362,14 +362,14 @@ const TopUpOrderDetailInner = () => {
         label: t('topup.external_topup_orders.fields.paid_amount'),
         value: order?.amount == null ? '-' : formatPaymentAmount(order.amount, order.currency),
       },
-      ...(order?.business_type === 'balance_topup' && order.quota > 0
+      ...(order?.business_type === 'balance_topup' && order.display_credit_amount > 0
         ? [
             {
               key: 'credited_quota',
               label: order.status === 'fulfilled'
                 ? t('topup.external_topup_orders.fields.credited_quota')
                 : t('topup.external_topup_orders.fields.order_credits'),
-              value: renderDisplayAmount(order.display_credit_amount ?? order.quota),
+              value: renderDisplayAmount(order.display_credit_amount),
             },
           ]
         : []),

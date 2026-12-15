@@ -18,6 +18,9 @@ import (
 	"github.com/yeying-community/router/common/random"
 )
 
+// Balance refresh is measured in YYC, independently of reserved model tokens.
+const balanceCacheRefreshThresholdYYC int64 = 500
+
 var (
 	TokenCacheSeconds         = config.SyncFrequency
 	UserId2GroupCacheSeconds  = config.SyncFrequency
@@ -135,7 +138,7 @@ func CacheGetUserQuota(ctx context.Context, id string) (quota int64, err error) 
 	if err != nil {
 		return 0, nil
 	}
-	if quota <= config.PreConsumedQuota { // when user's quota is less than pre-consumed quota, we need to fetch from db
+	if quota <= balanceCacheRefreshThresholdYYC {
 		logger.Infof(ctx, "user %s's cached quota is too low: %d, refreshing from db", id, quota)
 		return fetchAndUpdateUserQuota(ctx, id)
 	}
@@ -158,7 +161,7 @@ func CacheGetUserQuotaForGroup(ctx context.Context, id string, groupID string) (
 	if err != nil {
 		return 0, nil
 	}
-	if quota <= config.PreConsumedQuota {
+	if quota <= balanceCacheRefreshThresholdYYC {
 		logger.Infof(ctx, "user %s group %s cached quota is too low: %d, refreshing from db", id, normalizedGroupID, quota)
 		return fetchAndUpdateUserQuotaForGroup(ctx, id, normalizedGroupID)
 	}

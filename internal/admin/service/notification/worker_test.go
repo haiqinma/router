@@ -16,7 +16,7 @@ func TestRenderUserNotificationNormalizesLegacyYYCAmounts(t *testing.T) {
 		{
 			name: "top-up fulfilled",
 			row: model.UserNotificationEvent{
-				YYCVersion: model.YYCLedgerVersionLegacy,
+				YYCVersion: model.YYCLedgerVersionV1,
 				EventType:  model.UserNotificationEventTypeTopupFulfilled,
 				Payload:    `{"order_id":"order-1","amount":1,"currency":"CNY","quota":100}`,
 			},
@@ -25,7 +25,7 @@ func TestRenderUserNotificationNormalizesLegacyYYCAmounts(t *testing.T) {
 		{
 			name: "low balance",
 			row: model.UserNotificationEvent{
-				YYCVersion: model.YYCLedgerVersionLegacy,
+				YYCVersion: model.YYCLedgerVersionV1,
 				EventType:  model.UserNotificationEventTypeBalanceLow,
 				Payload:    `{"balance":50,"threshold":100}`,
 			},

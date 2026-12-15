@@ -5,11 +5,11 @@ import (
 	"math"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/shopspring/decimal"
-	"github.com/yeying-community/router/common/config"
 	"github.com/yeying-community/router/common/random"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -35,12 +35,9 @@ func openYYCCutoverTestDB(t *testing.T, name string) *gorm.DB {
 
 func setYYCCutoverSourceBaseline(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	oldQuotaPerUnit := config.QuotaPerUnit
-	config.QuotaPerUnit = float64(YYCLedgerNextUSDScale)
-	t.Cleanup(func() { config.QuotaPerUnit = oldQuotaPerUnit })
 	if err := db.Create(&[]BillingCurrency{
-		{Code: BillingCurrencyCodeUSD, Name: "US Dollar", ChargeRate: float64(YYCLedgerLegacyUSDScale), Status: BillingCurrencyStatusEnabled},
-		{Code: BillingCurrencyCodeCNY, Name: "Chinese Yuan", ChargeRate: float64(YYCLedgerLegacyUSDScale) / 7, Status: BillingCurrencyStatusEnabled},
+		{Code: BillingCurrencyCodeUSD, Name: "US Dollar", ChargeRate: float64(YYCLedgerV1USDScale), Status: BillingCurrencyStatusEnabled},
+		{Code: BillingCurrencyCodeCNY, Name: "Chinese Yuan", ChargeRate: float64(YYCLedgerV1USDScale) / 7, Status: BillingCurrencyStatusEnabled},
 		{Code: BillingCurrencyCodeYYC, Name: "YYC", ChargeRate: 1, Status: BillingCurrencyStatusEnabled},
 	}).Error; err != nil {
 		t.Fatal(err)
@@ -90,18 +87,15 @@ func TestPostgresYYCAssetCutoverConvertsAssetsAndKeepsVersionedHistory(t *testin
 	}
 	defer pool.Close()
 
-	oldQuotaPerUnit := config.QuotaPerUnit
-	config.QuotaPerUnit = float64(YYCLedgerNextUSDScale)
-	t.Cleanup(func() { config.QuotaPerUnit = oldQuotaPerUnit })
-
 	migrations := mainVersionedMigrations()
-	if len(migrations) == 0 || migrations[len(migrations)-1].Version != yycMainCutoverMigration {
-		t.Fatal("YYC asset cutover must be the final main-schema migration")
+	cutover := slices.IndexFunc(migrations, func(m versionedMigration) bool { return m.Version == yycMainCutoverMigration })
+	if cutover < 0 {
+		t.Fatal("missing YYC asset cutover")
 	}
-	if err := runVersionedMigrations(db, migrationScopeMain, migrations[:len(migrations)-1]); err != nil {
+	if err := runVersionedMigrations(db, migrationScopeMain, migrations[:cutover]); err != nil {
 		t.Fatalf("run main preparation migrations: %v", err)
 	}
-	if err := db.Model(&BillingCurrency{}).Where("code = ?", BillingCurrencyCodeUSD).Update("charge_rate", float64(YYCLedgerLegacyUSDScale)).Error; err != nil {
+	if err := db.Model(&BillingCurrency{}).Where("code = ?", BillingCurrencyCodeUSD).Update("charge_rate", float64(YYCLedgerV1USDScale)).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Model(&BillingCurrency{}).Where("code = ?", BillingCurrencyCodeYYC).Update("charge_rate", 1).Error; err != nil {
@@ -110,17 +104,34 @@ func TestPostgresYYCAssetCutoverConvertsAssetsAndKeepsVersionedHistory(t *testin
 	if err := db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "key"}}, DoUpdates: clause.Assignments(map[string]any{"value": "500000"})}).Create(&Option{Key: "QuotaPerUnit", Value: "500000"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&User{Id: "legacy-user", Username: "legacy-user", Password: "password", UsedQuota: 12, YYCVersion: YYCLedgerVersionLegacy}).Error; err != nil {
+	if err := db.Create(&User{Id: "legacy-user", Username: "legacy-user", Password: "password", UsedQuota: 12, YYCVersion: YYCLedgerVersionV1}).Error; err != nil {
 		t.Fatalf("insert legacy user: %v", err)
 	}
-	if err := db.Create(&UserBalanceLot{Id: "legacy-lot", UserID: "legacy-user", SourceType: UserBalanceLotSourceTopup, SourceID: "legacy-order", TotalAmount: 100, UsedAmount: 20, RemainingAmount: 80, Status: UserBalanceLotStatusActive, YYCVersion: YYCLedgerVersionLegacy}).Error; err != nil {
+	if err := db.Create(&UserBalanceLot{Id: "legacy-lot", UserID: "legacy-user", SourceType: UserBalanceLotSourceTopup, SourceID: "legacy-order", TotalAmount: 100, UsedAmount: 20, RemainingAmount: 80, Status: UserBalanceLotStatusActive, YYCVersion: YYCLedgerVersionV1}).Error; err != nil {
 		t.Fatalf("insert legacy balance lot: %v", err)
 	}
-	if err := db.Create(&TopupOrder{Id: "legacy-order", UserID: "legacy-user", Status: TopupOrderStatusFulfilled, BusinessType: TopupOrderBusinessBalance, Quota: 100, YYCVersion: YYCLedgerVersionLegacy}).Error; err != nil {
+	if err := db.Create(&TopupOrder{Id: "legacy-order", UserID: "legacy-user", Status: TopupOrderStatusFulfilled, BusinessType: TopupOrderBusinessBalance, Quota: 100, YYCVersion: YYCLedgerVersionV1}).Error; err != nil {
 		t.Fatalf("insert historical top-up order: %v", err)
 	}
-	if err := runVersionedMigrations(db, migrationScopeMain, migrations[len(migrations)-1:]); err != nil {
+	if err := db.Exec("ALTER TABLE billing_currencies ADD COLUMN yyc_per_unit double precision DEFAULT 500000").Error; err != nil {
+		t.Fatal(err)
+	}
+	seedYYCSubscriptionProduct(t, db, 1, 10_000_000)
+	if err := runVersionedMigrations(db, migrationScopeMain, migrations[cutover:]); err != nil {
 		t.Fatalf("run PostgreSQL asset cutover: %v", err)
+	}
+	if err := runVersionedMigrations(db, migrationScopeMain, migrations); err != nil {
+		t.Fatal(err)
+	}
+	if has, err := billingCurrencyColumnExistsWithDB(db, "yyc_per_unit"); err != nil || has {
+		t.Fatalf("retired currency column after restart: %t %v", has, err)
+	}
+	var product EntitlementProduct
+	if err := db.First(&product, "id = ?", "sub-package").Error; err != nil {
+		t.Fatal(err)
+	}
+	if product.YYCVersion != 2 || product.PeriodLimit != 20_000_000 || product.QuotaAmount != 20_000_000 {
+		t.Fatalf("subscription after migration restart: %+v", product)
 	}
 	var user User
 	if err := db.First(&user, "id = ?", "legacy-user").Error; err != nil {
@@ -144,7 +155,7 @@ func TestPostgresYYCAssetCutoverConvertsAssetsAndKeepsVersionedHistory(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if order.Quota != 100 || order.YYCVersion != YYCLedgerVersionLegacy || displayAmount != 200 {
+	if order.Quota != 100 || order.YYCVersion != YYCLedgerVersionV1 || displayAmount != 200 {
 		t.Fatalf("historical order after cutover=%+v display=%d, want original 100 v1 and current 200", order, displayAmount)
 	}
 	if err := db.Create(&TopupOrder{
@@ -154,7 +165,7 @@ func TestPostgresYYCAssetCutoverConvertsAssetsAndKeepsVersionedHistory(t *testin
 		Status:        TopupOrderStatusPaid,
 		BusinessType:  TopupOrderBusinessBalance,
 		Quota:         50,
-		YYCVersion:    YYCLedgerVersionLegacy,
+		YYCVersion:    YYCLedgerVersionV1,
 	}).Error; err != nil {
 		t.Fatalf("insert paid legacy order: %v", err)
 	}
@@ -162,7 +173,7 @@ func TestPostgresYYCAssetCutoverConvertsAssetsAndKeepsVersionedHistory(t *testin
 	if err != nil {
 		t.Fatalf("fulfill legacy order after cutover: %v", err)
 	}
-	if !fulfilledNow || fulfilledOrder.Quota != 50 || fulfilledOrder.YYCVersion != YYCLedgerVersionLegacy {
+	if !fulfilledNow || fulfilledOrder.Quota != 50 || fulfilledOrder.YYCVersion != YYCLedgerVersionV1 {
 		t.Fatalf("fulfillment response rewrote the order snapshot: %+v fulfilled_now=%t", fulfilledOrder, fulfilledNow)
 	}
 	fulfilledDisplayAmount, err := fulfilledOrder.DisplayCreditAmount()
@@ -190,7 +201,7 @@ func TestPostgresYYCAssetCutoverConvertsAssetsAndKeepsVersionedHistory(t *testin
 	if err := runVersionedMigrations(db, migrationScopeLog, logMigrations[:1]); err != nil {
 		t.Fatalf("run log version migration: %v", err)
 	}
-	if err := db.Create(&Log{YYCVersion: YYCLedgerVersionLegacy, Quota: 10}).Error; err != nil {
+	if err := db.Create(&Log{YYCVersion: YYCLedgerVersionV1, Quota: 10}).Error; err != nil {
 		t.Fatalf("insert historical log: %v", err)
 	}
 	if err := runVersionedMigrations(db, migrationScopeLog, logMigrations[1:]); err != nil {
@@ -200,7 +211,7 @@ func TestPostgresYYCAssetCutoverConvertsAssetsAndKeepsVersionedHistory(t *testin
 	if err := db.Order("id desc").First(&logRow).Error; err != nil {
 		t.Fatal(err)
 	}
-	if logRow.Quota != 10 || logRow.YYCVersion != YYCLedgerVersionLegacy {
+	if logRow.Quota != 10 || logRow.YYCVersion != YYCLedgerVersionV1 {
 		t.Fatalf("historical log changed during cutover: %+v", logRow)
 	}
 	var defaultValue string
@@ -210,12 +221,32 @@ func TestPostgresYYCAssetCutoverConvertsAssetsAndKeepsVersionedHistory(t *testin
 	if !strings.Contains(defaultValue, "2") {
 		t.Fatalf("new log YYC version default=%q, want current version 2", defaultValue)
 	}
+	if err := db.AutoMigrate(&ProcurementAttribution{}); err != nil {
+		t.Fatal(err)
+	}
+	createProcurementTestLogs(t, db,
+		&Log{Id: "old", Type: LogTypeConsume, CreatedAt: 100, Quota: 100, BillingChargeAmount: 100, YYCVersion: 1},
+		&Log{Id: "current", Type: LogTypeConsume, CreatedAt: 101, Quota: 150, BillingChargeAmount: 150, YYCVersion: 2})
+	trend, err := ListProcurementTrendWithDB(db, ProcurementTrendQuery{StartAt: 90, EndAt: 110})
+	if err != nil || len(trend) != 1 || trend[0].RouterConsumedYYC != 350 {
+		t.Fatalf("mixed-version procurement trend: %+v %v", trend, err)
+	}
+	if err := db.Model(&User{}).Where("id = ?", "legacy-user").Update("email", "notify@example.test").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := RefreshUserBalanceLowNotificationEventsWithDB(db, 1000, 100); err != nil {
+		t.Fatal(err)
+	}
+	var count int64
+	if err := db.Model(&UserNotificationEvent{}).Where("user_id = ? AND event_type = ?", "legacy-user", UserNotificationEventTypeBalanceLow).Count(&count).Error; err != nil || count != 1 {
+		t.Fatalf("expected one low balance notification, got %d, err %v", count, err)
+	}
 }
 
 func addYYCLegacyVersionToRows(t *testing.T, db *gorm.DB, models ...any) {
 	t.Helper()
 	for _, item := range models {
-		if err := db.Model(item).Where("1 = 1").Update("yyc_version", YYCLedgerVersionLegacy).Error; err != nil {
+		if err := db.Model(item).Where("1 = 1").Update("yyc_version", YYCLedgerVersionV1).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -448,7 +479,7 @@ func TestYYCAssetCutoverBlocksUnsafeBalanceAggregateWithoutPartialChanges(t *tes
 			Id: fmt.Sprintf("unsafe-aggregate-lot-%d", i), UserID: "unsafe-aggregate-user",
 			SourceType: UserBalanceLotSourceTopup, SourceID: fmt.Sprintf("unsafe-aggregate-order-%d", i),
 			TotalAmount: 2_300_000_000_000_000, RemainingAmount: 2_300_000_000_000_000,
-			Status: UserBalanceLotStatusActive, YYCVersion: YYCLedgerVersionLegacy,
+			Status: UserBalanceLotStatusActive, YYCVersion: YYCLedgerVersionV1,
 		}
 		if err := db.Create(&lot).Error; err != nil {
 			t.Fatal(err)
@@ -466,7 +497,7 @@ func TestYYCAssetCutoverBlocksUnsafeBalanceAggregateWithoutPartialChanges(t *tes
 		t.Fatalf("lot count=%d, want 2", len(rows))
 	}
 	for i, row := range rows {
-		if row.RemainingAmount != 2_300_000_000_000_000 || row.YYCVersion != YYCLedgerVersionLegacy {
+		if row.RemainingAmount != 2_300_000_000_000_000 || row.YYCVersion != YYCLedgerVersionV1 {
 			t.Fatalf("blocked cutover partially changed lot %d: %+v", i, row)
 		}
 	}
@@ -478,7 +509,7 @@ func TestYYCAssetCutoverBlocksFractionalRedemptionSnapshotWithoutPartialChanges(
 	redemption := Redemption{
 		Id: "fractional-redemption", Code: "fractional-code", Status: RedemptionCodeStatusEnabled,
 		QuotaAmountSnapshot: decimal.RequireFromString("0.25"), QuotaCurrencySnapshot: BillingCurrencyCodeYYC,
-		YYCVersion: YYCLedgerVersionLegacy,
+		YYCVersion: YYCLedgerVersionV1,
 	}
 	if err := db.Create(&redemption).Error; err != nil {
 		t.Fatal(err)
@@ -491,7 +522,7 @@ func TestYYCAssetCutoverBlocksFractionalRedemptionSnapshotWithoutPartialChanges(
 	if err := db.First(&persisted, "id = ?", redemption.Id).Error; err != nil {
 		t.Fatal(err)
 	}
-	if persisted.YYCVersion != YYCLedgerVersionLegacy || !persisted.QuotaAmountSnapshot.Equal(decimal.RequireFromString("0.25")) {
+	if persisted.YYCVersion != YYCLedgerVersionV1 || !persisted.QuotaAmountSnapshot.Equal(decimal.RequireFromString("0.25")) {
 		t.Fatalf("blocked cutover modified redemption snapshot: %+v", persisted)
 	}
 }
@@ -534,11 +565,8 @@ func TestYYCAssetCutoverBlocksOverflowAndUnexpectedSourceScale(t *testing.T) {
 
 func TestYYCAssetCutoverAcceptsFreshInstallAtCurrentBase(t *testing.T) {
 	db := openYYCCutoverTestDB(t, t.Name())
-	oldQuotaPerUnit := config.QuotaPerUnit
-	config.QuotaPerUnit = float64(YYCLedgerNextUSDScale)
-	t.Cleanup(func() { config.QuotaPerUnit = oldQuotaPerUnit })
 	if err := db.Create(&[]BillingCurrency{
-		{Code: BillingCurrencyCodeUSD, Name: "US Dollar", ChargeRate: float64(YYCLedgerNextUSDScale), Status: BillingCurrencyStatusEnabled},
+		{Code: BillingCurrencyCodeUSD, Name: "US Dollar", ChargeRate: float64(YYCLedgerV2USDScale), Status: BillingCurrencyStatusEnabled},
 		{Code: BillingCurrencyCodeYYC, Name: "YYC", ChargeRate: 1, Status: BillingCurrencyStatusEnabled},
 	}).Error; err != nil {
 		t.Fatal(err)

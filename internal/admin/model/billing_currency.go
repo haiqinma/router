@@ -3,7 +3,6 @@ package model
 import (
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -28,7 +27,7 @@ const (
 	BillingCurrencySourceFXAuto        = "fx_auto"
 
 	defaultUSDCNYExchangeRate = 7.0
-	defaultUSDChargeRate      = 1_000_000.0
+	defaultUSDChargeRate      = config.YYCPerUSD
 	defaultCNYChargeRate      = defaultUSDChargeRate / defaultUSDCNYExchangeRate
 	defaultYYCChargeRate      = 1.0
 	defaultYYCMinorUnit       = 0
@@ -51,17 +50,9 @@ func (BillingCurrency) TableName() string {
 	return BillingCurrenciesTableName
 }
 
-type billingCurrencyIndex struct {
-	allByCode     map[string]BillingCurrency
-	enabledByCode map[string]BillingCurrency
-}
-
 var (
 	billingCurrencyIndexLock sync.RWMutex
-	billingCurrencyCache     = billingCurrencyIndex{
-		allByCode:     make(map[string]BillingCurrency),
-		enabledByCode: make(map[string]BillingCurrency),
-	}
+	billingCurrencyCache     = make(map[string]BillingCurrency)
 )
 
 func normalizeBillingCurrencyCode(code string) string {
@@ -77,10 +68,6 @@ func normalizeBillingCurrencyCode(code string) string {
 }
 
 func defaultBillingCurrencies() []BillingCurrency {
-	usdChargeRate := config.QuotaPerUnit
-	if usdChargeRate <= 0 {
-		usdChargeRate = defaultUSDChargeRate
-	}
 	now := helper.GetTimestamp()
 	return []BillingCurrency{
 		{
@@ -99,7 +86,7 @@ func defaultBillingCurrencies() []BillingCurrency {
 			Name:       "US Dollar",
 			Symbol:     "$",
 			MinorUnit:  defaultFiatMinorUnit,
-			ChargeRate: usdChargeRate,
+			ChargeRate: defaultUSDChargeRate,
 			Status:     BillingCurrencyStatusEnabled,
 			Source:     BillingCurrencySourceSystemDefault,
 			CreatedAt:  now,
@@ -150,8 +137,6 @@ func syncDefaultBillingCurrenciesWithDB(db *gorm.DB) error {
 		if row.CreatedAt <= 0 {
 			updates["created_at"] = item.CreatedAt
 		}
-		// Keep non-USD currencies decoupled from QuotaPerUnit-driven default linkage.
-		// For USD, preserve QuotaPerUnit compatibility as a system default.
 		if item.Code == BillingCurrencyCodeUSD || row.ChargeRate <= 0 {
 			updates["charge_rate"] = item.ChargeRate
 		}
@@ -232,6 +217,21 @@ func migrateBillingCurrencyChargeRateWithDB(db *gorm.DB) error {
 	return nil
 }
 
+func dropRetiredBillingCurrencyRate(tx *gorm.DB) error {
+	hasLegacy, err := billingCurrencyColumnExistsWithDB(tx, "yyc_per_unit")
+	if err != nil || !hasLegacy {
+		return err
+	}
+	hasCurrent, err := billingCurrencyColumnExistsWithDB(tx, "charge_rate")
+	if err != nil {
+		return err
+	}
+	if !hasCurrent || !hasYYCMigration(tx, migrationScopeMain, yycMainCutoverMigration) {
+		return fmt.Errorf("refusing to drop old billing rate before YYC cutover")
+	}
+	return tx.Exec("ALTER TABLE billing_currencies DROP COLUMN yyc_per_unit").Error
+}
+
 func decoupleCNYYYCFromSystemDefaultWithDB(db *gorm.DB) error {
 	if db == nil {
 		return fmt.Errorf("database handle is nil")
@@ -284,65 +284,55 @@ func SyncBillingCurrencyCatalogWithDB(db *gorm.DB) error {
 	if db == nil {
 		return nil
 	}
-	rows := make([]BillingCurrency, 0)
-	if err := db.Order("code asc").Find(&rows).Error; err != nil {
-		return err
-	}
-
-	next := billingCurrencyIndex{
-		allByCode:     make(map[string]BillingCurrency, len(rows)),
-		enabledByCode: make(map[string]BillingCurrency, len(rows)),
-	}
-	for _, row := range rows {
-		code := normalizeBillingCurrencyCode(row.Code)
-		if code == "" {
-			continue
-		}
-		row.Code = code
-		next.allByCode[code] = row
-		if row.Status == BillingCurrencyStatusEnabled && row.ChargeRate > 0 {
-			next.enabledByCode[code] = row
-		}
-	}
-
-	billingCurrencyIndexLock.Lock()
-	billingCurrencyCache = next
-	billingCurrencyIndexLock.Unlock()
-	return nil
+	_, err := loadBillingCurrencyCatalog(db)
+	return err
 }
 
 func ListBillingCurrencies() ([]BillingCurrency, error) {
 	if DB == nil {
 		return nil, fmt.Errorf("database handle is nil")
 	}
-	if err := SyncBillingCurrencyCatalogWithDB(DB); err != nil {
+	return loadBillingCurrencyCatalog(DB)
+}
+
+// Use one snapshot for the catalog and runtime pricing. Ledger preflight reads
+// persisted rates directly so it can still report any database drift.
+func loadBillingCurrencyCatalog(db *gorm.DB) ([]BillingCurrency, error) {
+	var rows []BillingCurrency
+	if err := db.Order("code asc").Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	rows := make([]BillingCurrency, 0)
-	if err := DB.Order("code asc").Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	for index := range rows {
-		rows[index].Code = normalizeBillingCurrencyCode(rows[index].Code)
-		if rows[index].Code == BillingCurrencyCodeYYC && rows[index].Source == BillingCurrencySourceSystemDefault {
-			rows[index].Name = BillingCurrencyCodeYYC
-			rows[index].Symbol = BillingCurrencyCodeYYC
+	next := make(map[string]BillingCurrency, len(rows))
+	for i := range rows {
+		row := &rows[i]
+		row.Code = normalizeBillingCurrencyCode(row.Code)
+		if rate, fixed := fixedBillingRate(row.Code); fixed {
+			row.ChargeRate = rate
+			row.Status = BillingCurrencyStatusEnabled
 		}
+		if row.Code == BillingCurrencyCodeYYC && row.Source == BillingCurrencySourceSystemDefault {
+			row.Name = BillingCurrencyCodeYYC
+			row.Symbol = BillingCurrencyCodeYYC
+		}
+		next[row.Code] = *row
 	}
+	billingCurrencyIndexLock.Lock()
+	billingCurrencyCache = next
+	billingCurrencyIndexLock.Unlock()
 	return rows, nil
 }
 
 func GetBillingCurrency(code string) (BillingCurrency, error) {
 	normalizedCode := normalizeBillingCurrencyCode(code)
 	billingCurrencyIndexLock.RLock()
-	row, ok := billingCurrencyCache.allByCode[normalizedCode]
+	row, ok := billingCurrencyCache[normalizedCode]
 	billingCurrencyIndexLock.RUnlock()
 	if !ok && DB != nil {
 		if err := SyncBillingCurrencyCatalogWithDB(DB); err != nil {
 			return BillingCurrency{}, err
 		}
 		billingCurrencyIndexLock.RLock()
-		row, ok = billingCurrencyCache.allByCode[normalizedCode]
+		row, ok = billingCurrencyCache[normalizedCode]
 		billingCurrencyIndexLock.RUnlock()
 	}
 	if !ok {
@@ -397,6 +387,16 @@ func normalizeBillingCurrencySource(value string) string {
 	return normalized
 }
 
+func fixedBillingRate(code string) (float64, bool) {
+	switch code {
+	case BillingCurrencyCodeUSD:
+		return defaultUSDChargeRate, true
+	case BillingCurrencyCodeYYC:
+		return defaultYYCChargeRate, true
+	}
+	return 0, false
+}
+
 func validateBillingCurrencyForWrite(row BillingCurrency, isCreate bool) (BillingCurrency, error) {
 	row.Code = normalizeBillingCurrencyCode(row.Code)
 	if row.Code == "" {
@@ -404,6 +404,9 @@ func validateBillingCurrencyForWrite(row BillingCurrency, isCreate bool) (Billin
 	}
 	if len(row.Code) > 16 {
 		return BillingCurrency{}, fmt.Errorf("币种代码长度不能超过 16")
+	}
+	if rate, fixed := fixedBillingRate(row.Code); fixed && (row.Status != BillingCurrencyStatusEnabled || row.ChargeRate != rate) {
+		return BillingCurrency{}, fmt.Errorf("%s 是固定记账基准，必须保持启用，折算率为 %.0f", row.Code, rate)
 	}
 	row.Name = strings.TrimSpace(row.Name)
 	if row.Name == "" {
@@ -456,6 +459,9 @@ func DeleteBillingCurrencyWithDB(db *gorm.DB, code string) error {
 	normalizedCode := normalizeBillingCurrencyCode(code)
 	if normalizedCode == "" {
 		return fmt.Errorf("币种代码不能为空")
+	}
+	if _, fixed := fixedBillingRate(normalizedCode); fixed {
+		return fmt.Errorf("%s 是固定记账基准，不能删除", normalizedCode)
 	}
 	if err := db.Where("code = ?", normalizedCode).Delete(&BillingCurrency{}).Error; err != nil {
 		return err
@@ -523,11 +529,6 @@ func UpdateBillingCurrencyWithDB(db *gorm.DB, code string, apply func(current Bi
 	}
 	if err := SyncBillingCurrencyCatalogWithDB(db); err != nil {
 		return BillingCurrency{}, err
-	}
-	if normalizedCode == BillingCurrencyCodeUSD && updated.ChargeRate > 0 {
-		if err := UpdateOption("QuotaPerUnit", strconv.FormatFloat(updated.ChargeRate, 'f', -1, 64)); err != nil {
-			return BillingCurrency{}, err
-		}
 	}
 	return updated, nil
 }

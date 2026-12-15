@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isFixedBillingCurrency } from '../helpers/billingUnits.mjs';
 import {
   API,
   showError,
@@ -307,7 +308,7 @@ const CurrencySetting = ({ section = '', showSectionTitle = true }) => {
                   return (
                     <AppSwitch
                       checked={Number(row.status || 1) === 1}
-                      disabled={isSaving}
+                      disabled={isSaving || isFixedBillingCurrency(row.code)}
                       onChange={(_, { checked }) =>
                         updateCurrencyField(row._rowIndex, 'status', checked ? 1 : 2)
                       }

@@ -5,7 +5,7 @@ import "github.com/yeying-community/router/internal/admin/model"
 func init() {
 	model.BindOptionRepository(model.OptionRepository{
 		AllOption:    All,
-		UpdateOption: Update,
+		UpdateOption: update,
 	})
 }
 
@@ -15,10 +15,9 @@ func All() ([]*model.Option, error) {
 	return options, err
 }
 
-func Update(key string, value string) error {
-	option := model.Option{Key: key}
-	model.DB.FirstOrCreate(&option, model.Option{Key: key})
-	option.Value = value
-	model.DB.Save(&option)
+func update(key string, value string) error {
+	if err := model.DB.Save(&model.Option{Key: key, Value: value}).Error; err != nil {
+		return err
+	}
 	return model.UpdateOptionMap(key, value)
 }

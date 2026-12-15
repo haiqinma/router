@@ -118,7 +118,7 @@ func TestSumUserBalanceConsumedAmountWithDBUsesRequestedTimeRange(t *testing.T) 
 			OccurredAt:  199,
 		},
 		{
-			YYCVersion:         YYCLedgerVersionLegacy,
+			YYCVersion:         YYCLedgerVersionV1,
 			Id:                 "legacy-consume",
 			UserID:             "user-1",
 			LotID:              "lot-1",
@@ -173,7 +173,7 @@ func TestSumUserBalanceConsumedAmountWithDBUsesRequestedTimeRange(t *testing.T) 
 			continue
 		}
 		foundLegacy = true
-		if row.DeltaAmount != -10 || row.LotRemainingBefore != 50 || row.LotRemainingAfter != 40 || row.YYCVersion != YYCLedgerVersionLegacy {
+		if row.DeltaAmount != -10 || row.LotRemainingBefore != 50 || row.LotRemainingAfter != 40 || row.YYCVersion != YYCLedgerVersionV1 {
 			t.Fatalf("legacy transaction was not normalized for current display: %+v", row)
 		}
 	}
@@ -184,7 +184,7 @@ func TestSumUserBalanceConsumedAmountWithDBUsesRequestedTimeRange(t *testing.T) 
 	if err := db.First(&stored, "id = ?", "legacy-consume").Error; err != nil {
 		t.Fatal(err)
 	}
-	if stored.DeltaAmount != -5 || stored.LotRemainingBefore != 25 || stored.LotRemainingAfter != 20 || stored.YYCVersion != YYCLedgerVersionLegacy {
+	if stored.DeltaAmount != -5 || stored.LotRemainingBefore != 25 || stored.LotRemainingAfter != 20 || stored.YYCVersion != YYCLedgerVersionV1 {
 		t.Fatalf("display normalization modified the stored transaction: %+v", stored)
 	}
 }

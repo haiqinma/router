@@ -93,7 +93,7 @@ func RelayAudioHelper(c *gin.Context, relayMode int) *relaymodel.ErrorWithStatus
 		estimatedQuantity = int(billingSnapshot.InputQuantity + billingSnapshot.OutputQuantity)
 		estimatedChargeAmount = preConsumedQuota
 	default:
-		billingSnapshot, err = billing.ComputeAudioTextBillingSnapshot(int(config.PreConsumedQuota), pricing, groupRatio)
+		billingSnapshot, err = billing.ComputeAudioTextBillingSnapshot(int(config.ReadPrechargeReserveTokens()), pricing, groupRatio)
 		if err != nil {
 			return openai.ErrorWrapper(err, "calculate_audio_quota_failed", http.StatusInternalServerError)
 		}

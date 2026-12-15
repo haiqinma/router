@@ -765,7 +765,7 @@ func UpdateEntitlementProductWithDB(db *gorm.DB, row EntitlementProduct) (Entitl
 		}
 		return GetEntitlementProductByIDWithDB(db, updated.Id)
 	case EntitlementProductKindSubscription:
-		updated, err := updateServicePackageWithDB(db, servicePackageFromEntitlementProduct(row))
+		updated, err := saveServicePackageUpdateWithDB(db, servicePackageFromEntitlementProduct(row), true)
 		if err != nil {
 			return EntitlementProduct{}, err
 		}

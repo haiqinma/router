@@ -51,7 +51,7 @@ func TestAdminBusinessFlowRecordsExposeCurrentYYCAmountsAndKeepSnapshots(t *test
 	if total != 1 || len(orders) != 1 {
 		t.Fatalf("top-up records total/length=%d/%d, want 1/1", total, len(orders))
 	}
-	if orders[0].CreditAmount != 125 || orders[0].YYCVersion != YYCLedgerVersionLegacy || orders[0].DisplayCreditAmount != 250 {
+	if orders[0].CreditAmount != 125 || orders[0].YYCVersion != YYCLedgerVersionV1 || orders[0].DisplayCreditAmount != 250 {
 		t.Fatalf("top-up record amounts=%+v, want original 125 v1 and current 250", orders[0])
 	}
 
@@ -62,7 +62,7 @@ func TestAdminBusinessFlowRecordsExposeCurrentYYCAmountsAndKeepSnapshots(t *test
 	if redemptionTotal != 1 || len(redemptions) != 1 {
 		t.Fatalf("redemption records total/length=%d/%d, want 1/1", redemptionTotal, len(redemptions))
 	}
-	if redemptions[0].CreditAmount != 800 || redemptions[0].YYCVersion != YYCLedgerVersionLegacy || redemptions[0].DisplayCreditAmount != 1600 {
+	if redemptions[0].CreditAmount != 800 || redemptions[0].YYCVersion != YYCLedgerVersionV1 || redemptions[0].DisplayCreditAmount != 1600 {
 		t.Fatalf("redemption record amounts=%+v, want original 800 v1 and current 1600", redemptions[0])
 	}
 	if redemptions[0].QuotaAmountSnapshot.String() != "800" {

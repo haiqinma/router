@@ -50,8 +50,6 @@ func init() {
 		IsAdmin:                            IsAdmin,
 		IsUserEnabled:                      IsUserEnabled,
 		ValidateAccessToken:                ValidateAccessToken,
-		GetUserQuota:                       GetQuota,
-		GetUserUsedQuota:                   GetUsedQuota,
 		GetUserEmail:                       GetEmail,
 		GetUserGroup:                       GetGroup,
 		GetRootUserEmail:                   GetRootEmail,

@@ -1590,6 +1590,7 @@ paths:
     put:
       tags: [Admin Billing]
       summary: Update billing currency
+      description: USD and YYC must remain enabled at 1000000 and 1 YYC per unit respectively.
       parameters:
         - $ref: "#/components/parameters/CodePath"
       requestBody: { $ref: "#/components/requestBodies/JSONBody" }
@@ -1598,6 +1599,7 @@ paths:
     delete:
       tags: [Admin Billing]
       summary: Delete billing currency
+      description: USD and YYC cannot be deleted.
       parameters:
         - $ref: "#/components/parameters/CodePath"
       responses:
@@ -1611,11 +1613,11 @@ paths:
   /api/v1/admin/billing/yyc/preflight:
     get:
       tags: [Admin Billing]
-      summary: Inspect YYC ledger preparation without changing data
-      description: Requires administrator authentication. Read-only check for the prepared dual-version ledger. This endpoint does not convert balances, alter rates, or pause traffic.
+      summary: Check YYC ledger versions, limits and balance reconciliation without changing data
+      description: Requires administrator authentication. Read-only check for current assets and versioned history. This endpoint does not convert balances, alter rates, or pause traffic.
       responses:
         "200":
-          description: Preparation checks and blocking findings.
+          description: Ledger consistency checks and blocking findings.
           content:
             application/json:
               schema:
@@ -2791,7 +2793,7 @@ components:
       additionalProperties: true
     YYCLedgerPreflight:
       type: object
-      required: [preparation_ready, asset_cutover_applied, read_only, current_version, current_yyc_per_usd, target_yyc_per_usd, asset_rows_with_noncurrent_version, unsafe_balance_aggregate_users, unsafe_token_aggregate_rows, unsafe_package_aggregate_users, retry_notification_overflow_rows, retry_notification_unsafe_rows, main, log, blockers]
+      required: [preparation_ready, asset_cutover_applied, read_only, current_version, current_yyc_per_usd, target_yyc_per_usd, asset_rows_with_noncurrent_version, unsafe_balance_aggregate_users, unsafe_token_aggregate_rows, unsafe_package_aggregate_users, subscription_product_mismatches, balance_lot_mismatches, retry_notification_overflow_rows, retry_notification_unsafe_rows, main, log, blockers]
       properties:
         preparation_ready: { type: boolean }
         asset_cutover_applied: { type: boolean }
@@ -2803,8 +2805,10 @@ components:
         unsafe_balance_aggregate_users: { type: integer, format: int64, description: Number of users whose currently spendable balance exceeds the JavaScript safe-integer range after version normalization. }
         unsafe_token_aggregate_rows: { type: integer, format: int64, description: Number of limited API tokens whose normalized remaining and used balance total exceeds the JavaScript safe-integer range. }
         unsafe_package_aggregate_users: { type: integer, format: int64, description: Number of users whose active YYC package daily or emergency quota total exceeds the JavaScript safe-integer range after version normalization. }
-        retry_notification_overflow_rows: { type: integer, format: int64, description: Number of retryable top-up notifications whose quota cannot be converted safely. }
-        retry_notification_unsafe_rows: { type: integer, format: int64, description: Number of retryable top-up notifications whose normalized quota exceeds the JavaScript safe-integer range. }
+        subscription_product_mismatches: { type: integer, format: int64, description: YYC subscription products without a matching package or with inconsistent limits or group. }
+        balance_lot_mismatches: { type: integer, format: int64, description: Balance lots whose normalized transaction total disagrees with the recorded amounts. }
+        retry_notification_overflow_rows: { type: integer, format: int64, description: Number of retryable top-up or low-balance notifications whose amount cannot be converted safely. }
+        retry_notification_unsafe_rows: { type: integer, format: int64, description: Number of retryable top-up or low-balance notifications whose normalized amount exceeds the JavaScript safe-integer range. }
         main: { $ref: "#/components/schemas/YYCLedgerDatabaseCheck" }
         log: { $ref: "#/components/schemas/YYCLedgerDatabaseCheck" }
         blockers:

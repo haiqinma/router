@@ -70,4 +70,24 @@ assert.equal(formatCsvPercent(null), '0.00%');
 assert.ok(BILLING_DECIMALS > CSV_DECIMALS, 'in-page currency has more decimals than CSV');
 assert.ok(BILLING_PERCENT_DECIMALS <= CSV_PERCENT_DECIMALS, 'CSV percent at least as wide as in-page');
 
+const { getYYCPerUSD, isFixedBillingCurrency, parseReserveTokens } =
+  await import('../src/helpers/billingUnits.mjs');
+
+const storage = (rate) => ({
+  getItem: (key) => (key === 'yyc_per_usd' ? rate : '500000'),
+});
+for (const missing of [null, '0', '-1', 'NaN', '1.7', '']) {
+  assert.equal(getYYCPerUSD(storage(missing)), 1_000_000);
+}
+assert.equal(getYYCPerUSD(storage('1000000')), 1_000_000);
+assert.equal(isFixedBillingCurrency(' usd '), true);
+assert.equal(isFixedBillingCurrency('YYC'), true);
+assert.equal(isFixedBillingCurrency('CNY'), false);
+assert.equal(parseReserveTokens('0'), 0);
+assert.equal(parseReserveTokens(' 0500 '), 500);
+assert.equal(parseReserveTokens('9007199254740991'), Number.MAX_SAFE_INTEGER);
+for (const invalid of ['', null, '  ', '-1', '1.1', '1e6', '9007199254740992']) {
+  assert.equal(parseReserveTokens(invalid), null);
+}
+
 console.log('ok billing-format tests passed');

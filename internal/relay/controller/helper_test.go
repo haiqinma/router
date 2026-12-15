@@ -105,14 +105,14 @@ func TestPreConsumeCanUseEstimatedTokenTierPricing(t *testing.T) {
 		},
 	}
 	preConsumedPricing := adminmodel.ResolveTextUsagePricing(basePricing, "/v1/chat/completions", 2048, maxOutputTokens)
-	snapshot, err := billing.ComputeTextPreConsumedBillingSnapshot(2048, maxOutputTokens, preConsumedPricing, 0)
+	snapshot, err := billing.ComputeTextPreConsumedBillingSnapshotWithReservedTokens(2048, maxOutputTokens, config.PrechargeReserveTokens, preConsumedPricing, 0)
 	if err != nil {
-		t.Fatalf("ComputeTextPreConsumedBillingSnapshot() error = %v", err)
+		t.Fatalf("ComputeTextPreConsumedBillingSnapshotWithReservedTokens() error = %v", err)
 	}
 	if preConsumedPricing.OutputPrice != 0.002 {
 		t.Fatalf("pre-consume output price=%v, want 0.002", preConsumedPricing.OutputPrice)
 	}
-	wantOutputAmount := float64(config.PreConsumedQuota+int64(maxOutputTokens)) * 0.002 / 1000
+	wantOutputAmount := float64(config.PrechargeReserveTokens+int64(maxOutputTokens)) * 0.002 / 1000
 	if math.Abs(snapshot.OutputAmount-wantOutputAmount) > 1e-12 {
 		t.Fatalf("OutputAmount = %v, want %v", snapshot.OutputAmount, wantOutputAmount)
 	}

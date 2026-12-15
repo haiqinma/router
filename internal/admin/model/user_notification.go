@@ -201,7 +201,7 @@ func RefreshUserBalanceLowNotificationEventsWithDB(db *gorm.DB, threshold int64,
 		FROM users u
 		LEFT JOIN user_balance_lots l ON l.user_id = u.id
 		WHERE COALESCE(TRIM(u.email), '') <> ''
-		  AND COALESCE(u.notify_on_low_balance, 1) <> 0
+		  AND COALESCE(u.notify_on_low_balance, TRUE)
 		GROUP BY u.id, u.email, u.low_balance_threshold, u.notify_on_low_balance
 	`, UserBalanceLotStatusActive, now).Scan(&rows).Error
 	if err != nil {

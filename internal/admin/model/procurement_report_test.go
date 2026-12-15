@@ -40,3 +40,17 @@ func TestProcurementReportCNYChargeRate(t *testing.T) {
 		t.Fatalf("cost in YYC = %v, want > 0", costYYC)
 	}
 }
+
+func TestProcurementReportMixedYYC(t *testing.T) {
+	db := newProcurementTestDB(t)
+	createProcurementTestLogs(t, db,
+		&Log{Id: "old", Type: LogTypeConsume, CreatedAt: 100, Quota: 100, BillingChargeAmount: 100, BillingSellBaseAmount: 2, YYCVersion: 1},
+		&Log{Id: "current", Type: LogTypeConsume, CreatedAt: 101, Quota: 150, BillingChargeAmount: 150, BillingSellBaseAmount: 1.5, YYCVersion: 2})
+	report, err := ListProcurementReportWithDB(db, ProcurementReportQuery{StartAt: 90, EndAt: 110})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.RouterConsumedYYC != 350 || len(report.Items) != 1 || report.Items[0].RouterConsumedYYC != 350 || report.SellBaseAmount != 3.5 {
+		t.Fatalf("mixed-version report: %+v", report)
+	}
+}

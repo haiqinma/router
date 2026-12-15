@@ -45,7 +45,7 @@ func TestCachedCostFloorUnits(t *testing.T) {
 	config.BillingTargetMargin, config.BillingRiskBuffer = 0, 0
 	if err := db.Create(&[]model.BillingCurrency{
 		{Code: "CNY", ChargeRate: 70000, Status: 1},
-		{Code: "USD", ChargeRate: 500000, Status: 1},
+		{Code: "USD", ChargeRate: config.YYCPerUSD, Status: 1},
 		{Code: "YYC", ChargeRate: 1, Status: 1},
 	}).Error; err != nil {
 		t.Fatal(err)
@@ -64,7 +64,7 @@ func TestCachedCostFloorUnits(t *testing.T) {
 	}{
 		{name: "CNY below sale", unit: "image", currency: "CNY", price: 0.01, want: 1400},
 		{name: "CNY above sale", unit: "image", currency: "CNY", price: 0.03, want: 2100},
-		{name: "USD equivalent cost", unit: "image", currency: "USD", price: 0.0042, want: 2100},
+		{name: "USD equivalent cost", unit: "image", currency: "USD", price: 0.0021, want: 2100},
 		{name: "YYC direct", unit: "image", currency: "YYC", price: 2100, want: 2100},
 		{name: "currency capacity uses amount", unit: "cny_equivalent", currency: "YYC", price: 105000, want: 2100},
 		{name: "tokens include cache once", unit: model.ProviderPriceUnitPer1MTokens, currency: "YYC", price: 2000000, want: 2200},

@@ -300,7 +300,7 @@ func RecordTestLog(ctx context.Context, log *model.Log) {
 // 列名均为代码常量,绝不来自请求原文。默认列为 created_at。
 var logSortColumns = map[string]string{
 	"created_at":        "created_at",
-	"quota":             "quota",
+	"quota":             model.YYCAmountSQL("quota"),
 	"prompt_tokens":     "prompt_tokens",
 	"completion_tokens": "completion_tokens",
 	"elapsed_time":      "elapsed_time",
@@ -317,6 +317,9 @@ func buildLogOrder(orderBy string, order string) string {
 	column, ok := logSortColumns[strings.TrimSpace(orderBy)]
 	if !ok {
 		column = logDefaultSortColumn
+	}
+	if column == logSortColumns["quota"] {
+		return column + " " + direction + ", created_at desc, id desc"
 	}
 	return column + " " + direction
 }

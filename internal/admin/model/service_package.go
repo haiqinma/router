@@ -769,6 +769,10 @@ func createServicePackageWithDB(db *gorm.DB, item ServicePackage) (ServicePackag
 }
 
 func updateServicePackageWithDB(db *gorm.DB, item ServicePackage) (ServicePackage, error) {
+	return saveServicePackageUpdateWithDB(db, item, false)
+}
+
+func saveServicePackageUpdateWithDB(db *gorm.DB, item ServicePackage, fromProduct bool) (ServicePackage, error) {
 	if db == nil {
 		return ServicePackage{}, fmt.Errorf("database handle is nil")
 	}
@@ -812,6 +816,16 @@ func updateServicePackageWithDB(db *gorm.DB, item ServicePackage) (ServicePackag
 	if len(visibleUserIDs) > 0 {
 		if _, err := resolveServicePackageVisibleUsersWithDB(db, visibleUserIDs); err != nil {
 			return ServicePackage{}, err
+		}
+	}
+	// The product editor has no reset timezone or emergency quota fields.
+	if fromProduct {
+		item.QuotaResetTimezone = row.QuotaResetTimezone
+		if item.QuotaMetric == row.QuotaMetric {
+			item.PackageEmergencyQuotaLimit = row.PackageEmergencyQuotaLimit
+			if item.PeriodType == row.PeriodType && item.PeriodLimit == row.PeriodLimit {
+				item.DailyQuotaLimit = row.DailyQuotaLimit
+			}
 		}
 	}
 	row.Name = nextName

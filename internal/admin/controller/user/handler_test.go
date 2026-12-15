@@ -136,7 +136,7 @@ func TestBuildAdminTopUpBalanceLotListItemsWithSources(t *testing.T) {
 	}
 	if err := db.Create(&model.TopupOrder{
 		Id:         "order-1",
-		YYCVersion: model.YYCLedgerVersionLegacy,
+		YYCVersion: model.YYCLedgerVersionV1,
 		Status:     model.TopupOrderStatusFulfilled,
 		Title:      "Starter credits",
 		Amount:     12.5,
@@ -149,7 +149,7 @@ func TestBuildAdminTopUpBalanceLotListItemsWithSources(t *testing.T) {
 	}
 	if err := db.Create(&model.Redemption{
 		Id:                    "redemption-1",
-		YYCVersion:            model.YYCLedgerVersionLegacy,
+		YYCVersion:            model.YYCLedgerVersionV1,
 		Status:                model.RedemptionCodeStatusUsed,
 		Name:                  "Gift code",
 		EntitlementProductID:  "product-1",
