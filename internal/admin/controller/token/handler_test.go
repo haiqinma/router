@@ -294,8 +294,10 @@ func TestAddTokenRejectsUnavailableManualModels(t *testing.T) {
 func TestGetTokenStatusReturnsUsageSummary(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db := newTokenControllerTestDB(t)
+	// PostgreSQL pads token IDs read from CHAR(36) with trailing spaces.
+	const storedID = "token-1    "
 	seedUserTokenForTest(t, db, model.Token{
-		Id:                    "token-1",
+		Id:                    storedID,
 		UserId:                "user-1",
 		Key:                   "sk-secretTokenValue1234",
 		Status:                model.TokenStatusEnabled,
@@ -315,7 +317,7 @@ func TestGetTokenStatusReturnsUsageSummary(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
 	c.Set(ctxkey.Id, "user-1")
-	c.Set(ctxkey.TokenId, "token-1")
+	c.Set(ctxkey.TokenId, storedID)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/public/token/status", nil)
 
 	GetTokenStatus(c)

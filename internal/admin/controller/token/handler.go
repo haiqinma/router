@@ -247,7 +247,7 @@ func GetTokenStatus(c *gin.Context) {
 		"message": "",
 		"data": gin.H{
 			"object":                        "token_credit_summary",
-			"token_id":                      token.Id,
+			"token_id":                      strings.TrimSpace(token.Id),
 			"token_name":                    token.Name,
 			"status":                        token.Status,
 			"unlimited_quota":               token.UnlimitedQuota,
