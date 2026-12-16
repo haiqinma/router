@@ -16,6 +16,7 @@ const (
 	RuntimeModeMigrate RuntimeMode = "migrate"
 	RuntimeModeAPI     RuntimeMode = "api"
 	RuntimeModeWorker  RuntimeMode = "worker"
+	RuntimeModeGateway RuntimeMode = "gateway"
 )
 
 var SystemName = "Router"
@@ -210,6 +211,10 @@ func IsAPIMode() bool {
 
 func IsWorkerMode() bool {
 	return Mode == RuntimeModeWorker
+}
+
+func IsGatewayMode() bool {
+	return Mode == RuntimeModeGateway
 }
 
 func RunsBackgroundWorkers() bool {

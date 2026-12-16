@@ -5,14 +5,19 @@ cmd="${1:-start}"
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 bin_path="$root_dir/build/router"
 pid_dir="$root_dir/run"
-port="${ROUTER_PORT:-3011}"
 mode="${ROUTER_MODE:-cluster}"
+port="${ROUTER_PORT:-3011}"
+# The Gateway binary resolves its own YAML port unless explicitly overridden.
+if [[ "$mode" == gateway ]]; then port="${ROUTER_PORT:-}"; fi
+default_config="config.yaml"
+if [[ "$mode" == gateway ]]; then default_config="config.gateway.yaml"; fi
+config_path="${ROUTER_CONFIG:-$root_dir/$default_config}"
 case "$mode" in
   cluster)
     pid_file="$pid_dir/router.pid"
     default_log_dir="$root_dir/logs"
     ;;
-  api|worker)
+  api|worker|gateway)
     pid_file="$pid_dir/router-$mode.pid"
     default_log_dir="$root_dir/logs/$mode"
     ;;
@@ -63,17 +68,40 @@ start() {
 
   cd "$root_dir"
   case "$mode" in
-    cluster|api|worker) ;;
+    cluster|api|worker|gateway) ;;
     *)
-      echo "ROUTER_MODE must be one of cluster, api, or worker." >&2
+      echo "ROUTER_MODE must be one of cluster, api, worker, or gateway." >&2
       exit 1
       ;;
   esac
-  nohup "$bin_path" --mode "$mode" --port "$port" --log-dir "$log_dir" \
+  if [[ "$mode" == gateway ]]; then
+    [[ -f "$config_path" ]] || { echo "Gateway config not found: $config_path" >&2; exit 1; }
+    [[ -n "${ROUTER_GATEWAY_SHARED_TOKEN:-}" ]] || { echo "ROUTER_GATEWAY_SHARED_TOKEN is required in gateway mode." >&2; exit 1; }
+    [[ ${#ROUTER_GATEWAY_SHARED_TOKEN} -ge 32 ]] || { echo "ROUTER_GATEWAY_SHARED_TOKEN must contain at least 32 bytes." >&2; exit 1; }
+    [[ -n "${ROUTER_GATEWAY_UPSTREAM_API_KEY:-}" ]] || { echo "ROUTER_GATEWAY_UPSTREAM_API_KEY is required in gateway mode." >&2; exit 1; }
+  fi
+  local args=(--mode "$mode" --config "$config_path" --log-dir "$log_dir")
+  if [[ -n "$port" ]]; then args+=(--port "$port"); fi
+  nohup "$bin_path" "${args[@]}" \
     >>"$log_dir/starter.log" 2>&1 &
-  echo $! > "$pid_file"
+  local started_pid=$!
+  echo "$started_pid" > "$pid_file"
   if [[ "$mode" == worker ]]; then
     echo "Router worker started (pid $(cat "$pid_file"))."
+  elif [[ "$mode" == gateway ]]; then
+    # Check both readiness and our child. A previous listener could answer
+    # /readyz even if this process failed to bind the configured port.
+    if ! HEALTH_MODE=gateway HEALTH_BASE_URL= HEALTH_LOG_DIR="$log_dir" \
+        bash "$root_dir/scripts/health-check.sh" --config "$config_path" \
+          --level readiness --component readiness --wait 3 --timeout 1 --interval 1 --quiet \
+          >>"$log_dir/starter.log" 2>&1 || ! is_running; then
+      kill -TERM "$started_pid" 2>/dev/null || true
+      wait "$started_pid" 2>/dev/null || true
+      unlink "$pid_file"
+      echo "Router Gateway failed to start. See $log_dir/starter.log" >&2
+      return 1
+    fi
+    echo "Router Gateway ready (pid $started_pid)."
   else
     echo "Router started (pid $(cat "$pid_file")), port $port."
   fi

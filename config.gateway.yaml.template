@@ -1,0 +1,7 @@
+# Local PC Gateway configuration.
+# Set ROUTER_GATEWAY_SHARED_TOKEN and ROUTER_GATEWAY_UPSTREAM_API_KEY in the
+# process environment. Keep this listener on loopback for the FRP STCP visitor.
+gateway:
+  listen_address: 127.0.0.1
+  port: 18765
+  upstream_base_url: https://api.anthropic.com
