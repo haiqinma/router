@@ -32,8 +32,9 @@ function Install-RouterTask {
     if ($mode -notin @("cluster", "api", "worker", "gateway")) {
         Fail "ROUTER_MODE must be one of cluster, api, worker, or gateway."
     }
-    if ($mode -eq "gateway" -and (-not $env:ROUTER_GATEWAY_SHARED_TOKEN -or -not $env:ROUTER_GATEWAY_UPSTREAM_API_KEY)) {
-        Fail "Gateway mode requires ROUTER_GATEWAY_SHARED_TOKEN and ROUTER_GATEWAY_UPSTREAM_API_KEY in the Windows user or machine environment."
+    $hasGatewayProviderKey = $env:ROUTER_GATEWAY_UPSTREAM_API_KEY -or $env:ROUTER_GATEWAY_OPENAI_API_KEY -or $env:ROUTER_GATEWAY_GEMINI_API_KEY
+    if ($mode -eq "gateway" -and (-not $env:ROUTER_GATEWAY_SHARED_TOKEN -or -not $hasGatewayProviderKey)) {
+        Fail "Gateway mode requires ROUTER_GATEWAY_SHARED_TOKEN and at least one provider API key in the Windows user or machine environment."
     }
     if ($mode -eq "gateway" -and $env:ROUTER_GATEWAY_SHARED_TOKEN.Trim().Length -lt 32) {
         Fail "ROUTER_GATEWAY_SHARED_TOKEN must contain at least 32 characters."

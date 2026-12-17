@@ -5,7 +5,9 @@ import shutil
 import socket
 import subprocess
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 
@@ -36,6 +38,8 @@ class GatewayLifecycle(unittest.TestCase):
             ROUTER_MODE="gateway", HEALTH_LOG_DIR=str(self.root / "logs"),
             ROUTER_GATEWAY_SHARED_TOKEN="test-router-shared-token-1234567890",
             ROUTER_GATEWAY_UPSTREAM_API_KEY="test-local-upstream",
+            ROUTER_GATEWAY_OPENAI_API_KEY="test-openai-upstream",
+            ROUTER_GATEWAY_GEMINI_API_KEY="test-gemini-upstream",
         )
         self.pid = self.root / "run/router-gateway.pid"
         self.config = self.root / "config.gateway.yaml"
@@ -100,6 +104,85 @@ class GatewayLifecycle(unittest.TestCase):
         partial = self.root / "incomplete.env"
         partial.write_text("ROUTER_GATEWAY_SHARED_TOKEN=test-router-shared-token-1234567890\n")
         self.script("run-with-env", "--validate", partial, success=False)
+        openai_only = self.root / "openai-only.env"
+        openai_only.write_text(
+            "ROUTER_GATEWAY_SHARED_TOKEN=test-router-shared-token-1234567890\n"
+            "ROUTER_GATEWAY_OPENAI_API_KEY=test-openai-upstream\n"
+        )
+        self.script("run-with-env", "--validate", openai_only)
+
+    def test_gateway_routes_provider_requests_and_replaces_credentials(self):
+        received = {"anthropic": [], "openai": [], "gemini": []}
+        credentials = {
+            "anthropic": ("X-Api-Key", "test-local-upstream"),
+            "openai": ("Authorization", "Bearer test-openai-upstream"),
+            "gemini": ("X-Goog-Api-Key", "test-gemini-upstream"),
+        }
+        servers = {}
+        def make_handler(provider_name):
+            provider_received = received[provider_name]
+            provider_header, _expected_key = credentials[provider_name]
+
+            class Handler(BaseHTTPRequestHandler):
+                def do_GET(self):
+                    self.respond()
+
+                def do_POST(self):
+                    self.respond()
+
+                def respond(self):
+                    provider_received.append((self.command, self.path, self.headers.get(provider_header)))
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", "11")
+                    self.end_headers()
+                    self.wfile.write(b'{"ok":true}')
+
+                def log_message(self, _format, *_args):
+                    pass
+
+            return Handler
+
+        for provider in received:
+            server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(provider))
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            servers[provider] = server
+            self.addCleanup(server.shutdown)
+            self.addCleanup(server.server_close)
+
+        port = local_port()
+        self.config.write_text(
+            "gateway:\n"
+            f"  port: {port}\n"
+            f"  upstream_base_url: http://127.0.0.1:{servers['anthropic'].server_port}\n"
+            f"  openai_base_url: http://127.0.0.1:{servers['openai'].server_port}\n"
+            f"  gemini_base_url: http://127.0.0.1:{servers['gemini'].server_port}\n"
+        )
+        self.env["ROUTER_PORT"] = str(port)
+        self.script("starter", "start")
+        self.addCleanup(self.stop_gateway)
+
+        requests = (
+            ("anthropic", "POST", "/v1/messages", {"X-Api-Key": self.env["ROUTER_GATEWAY_SHARED_TOKEN"], "Anthropic-Version": "2023-06-01"}),
+            ("openai", "POST", "/v1/responses", {"Authorization": "Bearer " + self.env["ROUTER_GATEWAY_SHARED_TOKEN"]}),
+            ("gemini", "POST", "/v1beta/models/gemini-test:generateContent", {"X-Goog-Api-Key": self.env["ROUTER_GATEWAY_SHARED_TOKEN"]}),
+            ("gemini", "POST", "/v1beta/openai/chat/completions", {"Authorization": "Bearer " + self.env["ROUTER_GATEWAY_SHARED_TOKEN"]}),
+        )
+        import urllib.request
+
+        for provider, method, path, headers in requests:
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{port}{path}", data=b"{}", headers=headers, method=method,
+            )
+            with urllib.request.urlopen(request, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.read(), b'{"ok":true}')
+        self.assertEqual(received["anthropic"], [("POST", "/v1/messages", credentials["anthropic"][1])])
+        self.assertEqual(received["openai"], [("POST", "/v1/responses", credentials["openai"][1])])
+        self.assertEqual(received["gemini"], [
+            ("POST", "/v1beta/models/gemini-test:generateContent", credentials["gemini"][1]),
+            ("POST", "/v1beta/openai/chat/completions", credentials["gemini"][1]),
+        ])
 
 
 if __name__ == "__main__":

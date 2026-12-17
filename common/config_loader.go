@@ -58,6 +58,8 @@ type GatewayConfig struct {
 	ListenAddress   string `yaml:"listen_address"`
 	Port            int    `yaml:"port"`
 	UpstreamBaseURL string `yaml:"upstream_base_url"`
+	OpenAIBaseURL   string `yaml:"openai_base_url"`
+	GeminiBaseURL   string `yaml:"gemini_base_url"`
 }
 
 type ServerConfig struct {
@@ -327,7 +329,9 @@ func defaultAppConfig() AppConfig {
 		Gateway: GatewayConfig{
 			ListenAddress:   "127.0.0.1",
 			Port:            config.DefaultGatewayPort,
-			UpstreamBaseURL: config.DefaultGatewayUpstream,
+			UpstreamBaseURL: config.DefaultGatewayAnthropicUpstream,
+			OpenAIBaseURL:   config.DefaultGatewayOpenAIUpstream,
+			GeminiBaseURL:   config.DefaultGatewayGeminiUpstream,
 		},
 	}
 }
@@ -384,8 +388,12 @@ func applyGatewayAppConfig(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool)
 		ListenAddress:   cfg.Gateway.ListenAddress,
 		Port:            cfg.Gateway.Port,
 		UpstreamBaseURL: cfg.Gateway.UpstreamBaseURL,
+		OpenAIBaseURL:   cfg.Gateway.OpenAIBaseURL,
+		GeminiBaseURL:   cfg.Gateway.GeminiBaseURL,
 		SharedToken:     os.Getenv("ROUTER_GATEWAY_SHARED_TOKEN"),
 		UpstreamAPIKey:  os.Getenv("ROUTER_GATEWAY_UPSTREAM_API_KEY"),
+		OpenAIAPIKey:    os.Getenv("ROUTER_GATEWAY_OPENAI_API_KEY"),
+		GeminiAPIKey:    os.Getenv("ROUTER_GATEWAY_GEMINI_API_KEY"),
 	}
 	if portFlagSet {
 		gateway.Port = *Port

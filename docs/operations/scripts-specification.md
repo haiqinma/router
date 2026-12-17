@@ -72,9 +72,9 @@ Windows 使用任务计划程序托管控制台进程，并配置登录时启动
 - `ROUTER_PORT`：监听端口，默认 Router API 为 `3011`，Gateway 为 `18765`。
 - `ROUTER_LOG_DIR`：日志目录，默认项目目录下的 `logs/`，分离模式各自使用子目录。
 - `ROUTER_SERVICE_USER`：Linux systemd 运行用户，默认当前用户。
-- `ROUTER_ENV_FILE`：macOS/Linux 服务安装时载入环境变量的绝对路径。Gateway 安装需要此文件，状态检查和卸载不需要。文件仅接受 Gateway 的两个 `KEY=value` 凭据字段，不会作为 Shell 脚本执行。
+- `ROUTER_ENV_FILE`：macOS/Linux 服务安装时载入环境变量的绝对路径。Gateway 安装需要此文件，状态检查和卸载不需要。文件只接受 Gateway 的共享令牌和 Anthropic、OpenAI、Gemini API Key 等 `KEY=value` 凭据字段，不会作为 Shell 脚本执行。
 
-Gateway 需要 `ROUTER_GATEWAY_SHARED_TOKEN` 和 `ROUTER_GATEWAY_UPSTREAM_API_KEY`。共享令牌至少 32 字节。Linux/macOS 服务通过环境文件注入凭据，Windows 任务使用已持久化的用户或机器环境变量。Gateway 只监听回环地址，不需要 PostgreSQL 或 Redis。
+Gateway 需要至少一个厂商 API Key，以及至少 32 字节的 `ROUTER_GATEWAY_SHARED_TOKEN`。API Key 可通过 `ROUTER_GATEWAY_UPSTREAM_API_KEY`（Anthropic）、`ROUTER_GATEWAY_OPENAI_API_KEY` 或 `ROUTER_GATEWAY_GEMINI_API_KEY` 设置。Linux/macOS 服务通过环境文件注入凭据，Windows 任务使用已持久化的用户或机器环境变量。Gateway 只监听回环地址，不需要 PostgreSQL 或 Redis。
 
 ## 打包与升级
 

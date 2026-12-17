@@ -78,7 +78,10 @@ start() {
     [[ -f "$config_path" ]] || { echo "Gateway config not found: $config_path" >&2; exit 1; }
     [[ -n "${ROUTER_GATEWAY_SHARED_TOKEN:-}" ]] || { echo "ROUTER_GATEWAY_SHARED_TOKEN is required in gateway mode." >&2; exit 1; }
     [[ ${#ROUTER_GATEWAY_SHARED_TOKEN} -ge 32 ]] || { echo "ROUTER_GATEWAY_SHARED_TOKEN must contain at least 32 bytes." >&2; exit 1; }
-    [[ -n "${ROUTER_GATEWAY_UPSTREAM_API_KEY:-}" ]] || { echo "ROUTER_GATEWAY_UPSTREAM_API_KEY is required in gateway mode." >&2; exit 1; }
+    if [[ -z "${ROUTER_GATEWAY_UPSTREAM_API_KEY:-}${ROUTER_GATEWAY_OPENAI_API_KEY:-}${ROUTER_GATEWAY_GEMINI_API_KEY:-}" ]]; then
+      echo "At least one Gateway provider API key must be set." >&2
+      exit 1
+    fi
   fi
   local args=(--mode "$mode" --config "$config_path" --log-dir "$log_dir")
   if [[ -n "$port" ]]; then args+=(--port "$port"); fi

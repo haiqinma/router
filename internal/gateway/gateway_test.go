@@ -189,6 +189,7 @@ func TestGatewayRejectsInvalidCredentialsAndUnlistedRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	request.Header.Set("Authorization", "Bearer "+testSharedToken)
+	request.Header.Set("Anthropic-Version", "2023-06-01")
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		t.Fatal(err)
@@ -255,6 +256,7 @@ func TestGatewayRejectsUpstreamRedirects(t *testing.T) {
 		t.Fatal(err)
 	}
 	request.Header.Set("x-api-key", testSharedToken)
+	request.Header.Set("Anthropic-Version", "2023-06-01")
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		t.Fatal(err)
@@ -411,5 +413,171 @@ func TestGatewayWithRouterAnthropicAdaptor(t *testing.T) {
 	usage, problem := a.DoResponse(c, resp, m)
 	if problem != nil || usage == nil || usage.PromptTokens != 11 || usage.CompletionTokens != 7 || usage.TotalTokens != 18 || !strings.Contains(recorder.Body.String(), "event: message_stop") {
 		t.Fatalf("gateway relay usage=%+v problem=%+v body=%q", usage, problem, recorder.Body.String())
+	}
+}
+
+func TestGatewayRoutesAndReplacesCredentialsForAllProviders(t *testing.T) {
+	providers := []struct {
+		name       string
+		group      string
+		path       string
+		method     string
+		credential string
+		header     string
+	}{
+		{name: "anthropic messages", group: "anthropic", path: "/v1/messages", method: http.MethodPost, credential: "anthropic-upstream-key", header: "X-Api-Key"},
+		{name: "anthropic models", group: "anthropic", path: "/v1/models", method: http.MethodGet, credential: "anthropic-upstream-key", header: "X-Api-Key"},
+		{name: "openai responses", group: "openai", path: "/v1/responses", method: http.MethodPost, credential: "openai-upstream-key", header: "Authorization"},
+		{name: "openai response input items", group: "openai", path: "/v1/responses/resp_test/input_items", method: http.MethodGet, credential: "openai-upstream-key", header: "Authorization"},
+		{name: "openai chat completions", group: "openai", path: "/v1/chat/completions", method: http.MethodPost, credential: "openai-upstream-key", header: "Authorization"},
+		{name: "openai models", group: "openai", path: "/v1/models", method: http.MethodGet, credential: "openai-upstream-key", header: "Authorization"},
+		{name: "gemini generate content", group: "gemini", path: "/v1beta/models/gemini-test:generateContent", method: http.MethodPost, credential: "gemini-upstream-key", header: "X-Goog-Api-Key"},
+		{name: "gemini models", group: "gemini", path: "/v1beta/models", method: http.MethodGet, credential: "gemini-upstream-key", header: "X-Goog-Api-Key"},
+		{name: "gemini v1 models", group: "gemini", path: "/v1/models", method: http.MethodGet, credential: "gemini-upstream-key", header: "X-Goog-Api-Key"},
+		{name: "gemini openai compatible", group: "gemini", path: "/v1beta/openai/chat/completions", method: http.MethodPost, credential: "gemini-upstream-key", header: "X-Goog-Api-Key"},
+	}
+	upstreamURLs := make(map[string]string)
+	for _, group := range []string{"anthropic", "openai", "gemini"} {
+		group := group
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var matched *struct {
+				name, path, method, credential, header string
+			}
+			for i := range providers {
+				provider := &providers[i]
+				if provider.group == group && r.Method == provider.method && r.URL.Path == provider.path {
+					matched = &struct {
+						name, path, method, credential, header string
+					}{provider.name, provider.path, provider.method, provider.credential, provider.header}
+					break
+				}
+			}
+			if matched == nil {
+				t.Errorf("%s upstream received unexpected route %s %s", group, r.Method, r.URL.Path)
+			} else {
+				wantCredential := matched.credential
+				if matched.header == "Authorization" {
+					wantCredential = "Bearer " + wantCredential
+				}
+				if got := r.Header.Get(matched.header); got != wantCredential {
+					t.Errorf("%s upstream credential %s = %q, want %q", matched.name, matched.header, got, wantCredential)
+				}
+			}
+			for _, leakedHeader := range []string{"Cookie", "X-Forwarded-For", "Proxy-Authorization"} {
+				if got := r.Header.Get(leakedHeader); got != "" {
+					t.Errorf("%s leaked %s=%q", group, leakedHeader, got)
+				}
+			}
+			if group != "openai" && r.Header.Get("Authorization") != "" {
+				t.Errorf("%s received unexpected Authorization=%q", group, r.Header.Get("Authorization"))
+			}
+			if group != "anthropic" && r.Header.Get("X-Api-Key") != "" {
+				t.Errorf("%s received unexpected X-Api-Key=%q", group, r.Header.Get("X-Api-Key"))
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"ok":true}`)
+		}))
+		upstreamURLs[group] = upstream.URL
+		t.Cleanup(upstream.Close)
+	}
+
+	config := config.GatewayConfig{
+		ListenAddress:   "127.0.0.1",
+		Port:            18765,
+		UpstreamBaseURL: upstreamURLs["anthropic"],
+		UpstreamAPIKey:  "anthropic-upstream-key",
+		OpenAIBaseURL:   upstreamURLs["openai"],
+		OpenAIAPIKey:    "openai-upstream-key",
+		GeminiBaseURL:   upstreamURLs["gemini"],
+		GeminiAPIKey:    "gemini-upstream-key",
+		SharedToken:     testSharedToken,
+	}
+	handler, err := NewHandler(config)
+	if err != nil {
+		t.Fatalf("NewHandler: %v", err)
+	}
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+
+	for _, provider := range providers {
+		t.Run(provider.name, func(t *testing.T) {
+			request, err := http.NewRequest(provider.method, server.URL+provider.path, strings.NewReader(`{"model":"test"}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch provider.group {
+			case "anthropic":
+				request.Header.Set("X-Api-Key", testSharedToken)
+				request.Header.Set("Authorization", "Bearer client-supplied-stale-key")
+				request.Header.Set("X-Goog-Api-Key", "client-supplied-stale-key")
+			case "openai":
+				request.Header.Set("Authorization", "Bearer "+testSharedToken)
+				request.Header.Set("X-Goog-Api-Key", "client-supplied-stale-key")
+			case "gemini":
+				if strings.HasPrefix(provider.path, "/v1beta/openai/") {
+					request.Header.Set("Authorization", "Bearer "+testSharedToken)
+					request.Header.Set("X-Goog-Api-Key", "client-supplied-stale-key")
+				} else {
+					request.Header.Set("X-Goog-Api-Key", testSharedToken)
+				}
+			}
+			request.Header.Set("Cookie", "session=must-not-forward")
+			request.Header.Set("X-Forwarded-For", "192.0.2.1")
+			if strings.HasPrefix(provider.name, "anthropic") {
+				request.Header.Set("Anthropic-Version", "2023-06-01")
+			}
+			response, err := server.Client().Do(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err := io.ReadAll(response.Body)
+			response.Body.Close()
+			if err != nil || response.StatusCode != http.StatusOK || string(body) != `{"ok":true}` {
+				t.Fatalf("response status=%d body=%q err=%v", response.StatusCode, body, err)
+			}
+		})
+	}
+}
+
+func TestGatewayRejectsUnlistedAndUnconfiguredProviderRoutes(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Fatal("unsupported or unconfigured route reached upstream")
+	}))
+	defer upstream.Close()
+	handler, err := NewHandler(config.GatewayConfig{
+		ListenAddress: "127.0.0.1",
+		Port:          18765,
+		OpenAIBaseURL: upstream.URL,
+		OpenAIAPIKey:  "openai-upstream-key",
+		GeminiBaseURL: upstream.URL,
+		SharedToken:   testSharedToken,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	for _, tc := range []struct {
+		path   string
+		header string
+		status int
+	}{
+		{path: "/v1/files", status: http.StatusNotFound},
+		{path: "/v1beta/models/gemini-test:customMethod", status: http.StatusNotFound},
+		{path: "/v1/messages", status: http.StatusServiceUnavailable},
+	} {
+		request, err := http.NewRequest(http.MethodPost, server.URL+tc.path, strings.NewReader(`{}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set("X-Api-Key", testSharedToken)
+		response, err := server.Client().Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		if response.StatusCode != tc.status {
+			t.Errorf("%s status=%d, want %d", tc.path, response.StatusCode, tc.status)
+		}
 	}
 }

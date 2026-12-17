@@ -455,18 +455,53 @@ check_config() {
   set_check "PASS" "config file contains required PostgreSQL and Redis connections"
 }
 
+gateway_upstream_url_is_valid() {
+  local upstream="$1" scheme authority host port_suffix
+  [[ -n "$upstream" ]] || return 1
+  [[ "$upstream" != *"?"* && "$upstream" != *"#"* ]] || return 1
+  case "$upstream" in
+    https://*) scheme="https"; authority="${upstream#https://}" ;;
+    http://*) scheme="http"; authority="${upstream#http://}" ;;
+    *) return 1 ;;
+  esac
+  authority="${authority%%[/?#]*}"
+  [[ -n "$authority" && "$authority" != *@* ]] || return 1
+  if [[ "$authority" == \[* ]]; then
+    [[ "$authority" == *\]* ]] || return 1
+    host="${authority#\[}"
+    host="${host%%\]*}"
+    port_suffix="${authority#*\]}"
+    [[ "$host" == *:* ]] || return 1
+    if [[ -n "$port_suffix" ]]; then
+      [[ "$port_suffix" =~ ^:([0-9]+)$ ]] || return 1
+      (( 10#${BASH_REMATCH[1]} >= 1 && 10#${BASH_REMATCH[1]} <= 65535 )) || return 1
+    fi
+  else
+    host="$authority"
+    if [[ "$authority" == *:* ]]; then
+      host="${authority%%:*}"
+      port_suffix="${authority#*:}"
+      [[ "$port_suffix" != *:* && "$port_suffix" =~ ^[0-9]+$ ]] || return 1
+      (( 10#$port_suffix >= 1 && 10#$port_suffix <= 65535 )) || return 1
+    fi
+    [[ "$host" =~ ^[A-Za-z0-9.-]+$ && "$host" != .* && "$host" != *..* ]] || return 1
+  fi
+  if [[ "$scheme" == http && "$authority" != "localhost" && "$authority" != "localhost:"* && "$authority" != "127.0.0.1" && "$authority" != "127.0.0.1:"* && "$authority" != "[::1]" && "$authority" != "[::1]:"* ]]; then
+    return 1
+  fi
+  return 0
+}
+
 check_gateway_config() {
   if [[ ! -f "$CONFIG" ]]; then
     set_check "FAIL" "gateway config file not found"
     return 0
   fi
-  local address port upstream scheme authority
+  local address port setting upstream
   address="$(yaml_value gateway listen_address "$CONFIG" 2>/dev/null || true)"
   port="$(yaml_value gateway port "$CONFIG" 2>/dev/null || true)"
-  upstream="$(yaml_value gateway upstream_base_url "$CONFIG" 2>/dev/null || true)"
   address="${address:-127.0.0.1}"
   port="${ROUTER_PORT:-${port:-18765}}"
-  upstream="${upstream:-https://api.anthropic.com}"
   if [[ ! "$address" =~ ^127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ && "$address" != "::1" && "$address" != "localhost" ]]; then
     set_check "FAIL" "gateway.listen_address must use loopback"
     return 0
@@ -475,59 +510,19 @@ check_gateway_config() {
     set_check "FAIL" "gateway.port must be between 1 and 65535"
     return 0
   fi
-  if [[ "$upstream" == *"?"* || "$upstream" == *"#"* ]]; then
-    set_check "FAIL" "gateway.upstream_base_url cannot contain a query or fragment"
-    return 0
-  fi
-  case "$upstream" in
-    https://*) scheme="https"; authority="${upstream#https://}" ;;
-    http://*) scheme="http"; authority="${upstream#http://}" ;;
-    *) set_check "FAIL" "gateway.upstream_base_url must use an HTTP(S) URL"; return 0 ;;
-  esac
-  authority="${authority%%[/?#]*}"
-  if [[ -z "$authority" || "$authority" == *@* ]]; then
-    set_check "FAIL" "gateway.upstream_base_url must contain a valid host without credentials"
-    return 0
-  fi
-  local host port_suffix
-  if [[ "$authority" == \[* ]]; then
-    if [[ "$authority" != *\]* ]]; then
-      set_check "FAIL" "gateway.upstream_base_url must contain a valid host"
+  for setting in upstream_base_url openai_base_url gemini_base_url; do
+    upstream="$(yaml_value gateway "$setting" "$CONFIG" 2>/dev/null || true)"
+    case "$setting" in
+      upstream_base_url) upstream="${upstream:-https://api.anthropic.com}" ;;
+      openai_base_url) upstream="${upstream:-https://api.openai.com}" ;;
+      gemini_base_url) upstream="${upstream:-https://generativelanguage.googleapis.com}" ;;
+    esac
+    if ! gateway_upstream_url_is_valid "$upstream"; then
+      set_check "FAIL" "gateway.$setting must be a valid HTTPS URL, or HTTP to loopback, without credentials, query, or fragment"
       return 0
     fi
-    host="${authority#\[}"
-    host="${host%%\]*}"
-    port_suffix="${authority#*\]}"
-    if [[ -n "$port_suffix" ]]; then
-      if [[ ! "$port_suffix" =~ ^:([0-9]+)$ ]] || (( 10#${BASH_REMATCH[1]} < 1 || 10#${BASH_REMATCH[1]} > 65535 )); then
-        set_check "FAIL" "gateway.upstream_base_url contains an invalid port"
-        return 0
-      fi
-    fi
-    if [[ "$host" != *:* ]]; then
-      set_check "FAIL" "gateway.upstream_base_url must contain a valid host"
-      return 0
-    fi
-  else
-    host="$authority"
-    if [[ "$authority" == *:* ]]; then
-      host="${authority%%:*}"
-      port_suffix="${authority#*:}"
-      if [[ "$port_suffix" == *:* || ! "$port_suffix" =~ ^[0-9]+$ ]] || (( 10#$port_suffix < 1 || 10#$port_suffix > 65535 )); then
-        set_check "FAIL" "gateway.upstream_base_url contains an invalid port"
-        return 0
-      fi
-    fi
-    if [[ ! "$host" =~ ^[A-Za-z0-9.-]+$ || "$host" == .* || "$host" == *..* ]]; then
-      set_check "FAIL" "gateway.upstream_base_url must contain a valid host"
-      return 0
-    fi
-  fi
-  if [[ "$scheme" == http && "$authority" != "localhost" && "$authority" != "localhost:"* && "$authority" != "127.0.0.1" && "$authority" != "127.0.0.1:"* && "$authority" != "[::1]" && "$authority" != "[::1]:"* ]]; then
-    set_check "FAIL" "gateway HTTP upstream must target loopback"
-    return 0
-  fi
-  set_check "PASS" "gateway config file contains a loopback listener and upstream URL"
+  done
+  set_check "PASS" "gateway config contains a loopback listener and valid provider URLs"
 }
 
 check_database() {
