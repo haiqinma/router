@@ -51,6 +51,15 @@ type AppConfig struct {
 	Metrics   MetricsConfig   `yaml:"metrics"`
 	Bootstrap BootstrapConfig `yaml:"bootstrap"`
 	Logging   LoggingConfig   `yaml:"logging"`
+	Gateway   GatewayConfig   `yaml:"gateway"`
+}
+
+type GatewayConfig struct {
+	ListenAddress   string `yaml:"listen_address"`
+	Port            int    `yaml:"port"`
+	UpstreamBaseURL string `yaml:"upstream_base_url"`
+	OpenAIBaseURL   string `yaml:"openai_base_url"`
+	GeminiBaseURL   string `yaml:"gemini_base_url"`
 }
 
 type ServerConfig struct {
@@ -317,10 +326,21 @@ func defaultAppConfig() AppConfig {
 			RotateMaxAgeDays: 14,
 			RotateCompress:   false,
 		},
+		Gateway: GatewayConfig{
+			ListenAddress:   "127.0.0.1",
+			Port:            config.DefaultGatewayPort,
+			UpstreamBaseURL: config.DefaultGatewayAnthropicUpstream,
+			OpenAIBaseURL:   config.DefaultGatewayOpenAIUpstream,
+			GeminiBaseURL:   config.DefaultGatewayGeminiUpstream,
+		},
 	}
 }
 
 func LoadAppConfig(path string) (*AppConfig, error) {
+	return loadAppConfig(path, config.RuntimeModeCluster)
+}
+
+func loadAppConfig(path string, mode config.RuntimeMode) (*AppConfig, error) {
 	configPath := strings.TrimSpace(path)
 	if configPath == "" {
 		configPath = "./config.yaml"
@@ -328,7 +348,11 @@ func LoadAppConfig(path string) (*AppConfig, error) {
 	content, err := os.ReadFile(configPath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, fmt.Errorf("config file %q not found; copy config.yaml.template to config.yaml first", configPath)
+			template := "config.yaml.template"
+			if mode == config.RuntimeModeGateway {
+				template = "config.gateway.yaml.template"
+			}
+			return nil, fmt.Errorf("config file %q not found. Copy %s to %s first", configPath, template, configPath)
 		}
 		return nil, fmt.Errorf("read config file %q failed: %w", configPath, err)
 	}
@@ -346,11 +370,44 @@ func ApplyAppConfig(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool) error 
 
 func ApplyAppConfigForMode(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool, mode config.RuntimeMode) error {
 	switch mode {
-	case config.RuntimeModeCluster, config.RuntimeModeMigrate, config.RuntimeModeAPI, config.RuntimeModeWorker:
+	case config.RuntimeModeCluster, config.RuntimeModeMigrate, config.RuntimeModeAPI, config.RuntimeModeWorker, config.RuntimeModeGateway:
 	default:
 		return fmt.Errorf("invalid runtime mode: %q", mode)
 	}
+	if mode == config.RuntimeModeGateway {
+		return applyGatewayAppConfig(cfg, portFlagSet, logDirFlagSet)
+	}
 	return applyAppConfig(cfg, portFlagSet, logDirFlagSet, mode)
+}
+
+func applyGatewayAppConfig(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool) error {
+	if cfg == nil {
+		return errors.New("app config is nil")
+	}
+	gateway := config.GatewayConfig{
+		ListenAddress:   cfg.Gateway.ListenAddress,
+		Port:            cfg.Gateway.Port,
+		UpstreamBaseURL: cfg.Gateway.UpstreamBaseURL,
+		OpenAIBaseURL:   cfg.Gateway.OpenAIBaseURL,
+		GeminiBaseURL:   cfg.Gateway.GeminiBaseURL,
+		SharedToken:     os.Getenv("ROUTER_GATEWAY_SHARED_TOKEN"),
+		UpstreamAPIKey:  os.Getenv("ROUTER_GATEWAY_UPSTREAM_API_KEY"),
+		OpenAIAPIKey:    os.Getenv("ROUTER_GATEWAY_OPENAI_API_KEY"),
+		GeminiAPIKey:    os.Getenv("ROUTER_GATEWAY_GEMINI_API_KEY"),
+	}
+	if portFlagSet {
+		gateway.Port = *Port
+	}
+	if _, err := gateway.Normalize(); err != nil {
+		return err
+	}
+	*Port = gateway.Port
+	if !logDirFlagSet {
+		*LogDir = "./logs/gateway"
+	}
+	config.Gateway = gateway
+	config.Mode = config.RuntimeModeGateway
+	return nil
 }
 
 func applyAppConfig(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool, mode config.RuntimeMode) error {

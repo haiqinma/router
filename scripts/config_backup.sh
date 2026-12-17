@@ -16,7 +16,6 @@ MODULE_NAME="${MODULE_NAME%-service}"
 
 CONF_FILE="/data/${MODULE_NAME}/backup.conf"
 PASSPHRASE_FILE="/data/${MODULE_NAME}/.passphrase-file"
-CONFIG_FILE="$REAL_PATH/config.yaml"
 NGINX_CONF_FILES=(
     "/etc/nginx/conf.d/router.conf"
     "/etc/nginx/conf.d/test-router.conf"
@@ -108,11 +107,6 @@ backup_config() {
         return "$EXIT_BACKUP_SUCCESS"
     fi
 
-    if [[ ! -f "$CONFIG_FILE" ]]; then
-        log_err "config file not found: $CONFIG_FILE"
-        exit 1
-    fi
-
     validate_encryption_dependencies
 
     mkdir -p "$BACKUP_DIR"
@@ -125,8 +119,18 @@ backup_config() {
     rm -rf "$tmp_conf_dir"
     mkdir -p "$tmp_conf_dir"
 
-    log "copy config file to temporary directory: $tmp_conf_dir"
-    cp "$CONFIG_FILE" "$tmp_conf_dir/config.yaml"
+    local copied_config=false
+    for config_name in config.yaml config.gateway.yaml; do
+        if [[ -f "$REAL_PATH/$config_name" ]]; then
+            log "copy config file to temporary directory: $tmp_conf_dir/$config_name"
+            cp "$REAL_PATH/$config_name" "$tmp_conf_dir/$config_name"
+            copied_config=true
+        fi
+    done
+    if [[ "$copied_config" != true ]]; then
+        log_err "no config.yaml or config.gateway.yaml found in $REAL_PATH"
+        exit 1
+    fi
 
     for nginx_conf_file in "${NGINX_CONF_FILES[@]}"; do
         if [[ -f "$nginx_conf_file" ]]; then

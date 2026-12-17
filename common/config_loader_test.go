@@ -85,7 +85,7 @@ func TestApplyAppConfigRuntimeResponsibilities(t *testing.T) {
 }
 
 func TestParseRuntimeMode(t *testing.T) {
-	for _, value := range []string{"cluster", "migrate", "api", "worker"} {
+	for _, value := range []string{"cluster", "migrate", "api", "worker", "gateway"} {
 		mode, err := parseRuntimeMode(value)
 		if err != nil || string(mode) != value {
 			t.Fatalf("parseRuntimeMode(%q) = %q, %v", value, mode, err)
@@ -95,6 +95,113 @@ func TestParseRuntimeMode(t *testing.T) {
 		if _, err := parseRuntimeMode(value); err == nil {
 			t.Fatalf("parseRuntimeMode(%q) must reject removed or invalid mode", value)
 		}
+	}
+}
+
+func TestGatewayModeRequiresNoDatabaseOrRedis(t *testing.T) {
+	originalMode := config.Mode
+	originalGateway := config.Gateway
+	originalPort := *Port
+	originalLogDir := *LogDir
+	t.Cleanup(func() {
+		config.Mode = originalMode
+		config.Gateway = originalGateway
+		*Port = originalPort
+		*LogDir = originalLogDir
+	})
+	t.Setenv("ROUTER_GATEWAY_SHARED_TOKEN", "gateway-shared-token-0123456789abcdef")
+	t.Setenv("ROUTER_GATEWAY_UPSTREAM_API_KEY", "anthropic-console-key")
+	t.Setenv("ROUTER_GATEWAY_OPENAI_API_KEY", "openai-api-key")
+	t.Setenv("ROUTER_GATEWAY_GEMINI_API_KEY", "gemini-api-key")
+
+	cfg := defaultAppConfig()
+	cfg.Server.Port = 0
+	cfg.Database.SQLDSN = ""
+	cfg.Redis.ConnString = ""
+	cfg.Gateway = GatewayConfig{
+		ListenAddress:   "127.0.0.1",
+		Port:            18765,
+		UpstreamBaseURL: "https://api.anthropic.com",
+	}
+	if err := ApplyAppConfigForMode(&cfg, false, false, config.RuntimeModeGateway); err != nil {
+		t.Fatalf("gateway config rejected empty database/redis values: %v", err)
+	}
+	if !config.IsGatewayMode() || config.RunsBackgroundWorkers() {
+		t.Fatalf("gateway mode=%q background workers=%v", config.Mode, config.RunsBackgroundWorkers())
+	}
+	if config.Gateway.ListenAddress != "127.0.0.1" || config.Gateway.Port != 18765 || config.Gateway.UpstreamBaseURL != "https://api.anthropic.com" {
+		t.Fatal("unexpected Gateway listener or upstream URL")
+	}
+	if config.Gateway.OpenAIBaseURL != "https://api.openai.com" || config.Gateway.GeminiBaseURL != "https://generativelanguage.googleapis.com" {
+		t.Fatal("unexpected OpenAI or Gemini upstream URL")
+	}
+	if config.Gateway.SharedToken != "gateway-shared-token-0123456789abcdef" || config.Gateway.UpstreamAPIKey != "anthropic-console-key" {
+		t.Fatal("gateway credentials were not loaded from the process environment")
+	}
+	if config.Gateway.OpenAIAPIKey != "openai-api-key" || config.Gateway.GeminiAPIKey != "gemini-api-key" {
+		t.Fatal("OpenAI or Gemini credentials were not loaded from the process environment")
+	}
+	cfg.Gateway.Port = 19333
+	if err := ApplyAppConfigForMode(&cfg, false, false, config.RuntimeModeGateway); err != nil || *Port != 19333 || config.Gateway.Port != 19333 {
+		t.Fatalf("YAML gateway.port was not applied: %v", err)
+	}
+	*Port = 19555
+	if err := ApplyAppConfigForMode(&cfg, true, false, config.RuntimeModeGateway); err != nil || config.Gateway.Port != 19555 {
+		t.Fatalf("--port did not override gateway.port: %v", err)
+	}
+	if _, err := loadAppConfig(t.TempDir()+"/missing.yaml", config.RuntimeModeGateway); err == nil || !strings.Contains(err.Error(), "config.gateway.yaml.template") {
+		t.Fatalf("expected missing Gateway config to name its template, got %v", err)
+	}
+}
+
+func TestGatewayModeRejectsMissingOrUnsafeCredentialsAndAddress(t *testing.T) {
+	originalMode := config.Mode
+	originalGateway := config.Gateway
+	originalPort := *Port
+	originalLogDir := *LogDir
+	t.Cleanup(func() {
+		config.Mode = originalMode
+		config.Gateway = originalGateway
+		*Port = originalPort
+		*LogDir = originalLogDir
+	})
+	t.Setenv("ROUTER_GATEWAY_SHARED_TOKEN", "gateway-shared-token-0123456789abcdef")
+	t.Setenv("ROUTER_GATEWAY_UPSTREAM_API_KEY", "anthropic-console-key")
+	t.Setenv("ROUTER_GATEWAY_OPENAI_API_KEY", "")
+	t.Setenv("ROUTER_GATEWAY_GEMINI_API_KEY", "")
+
+	base := defaultAppConfig()
+	base.Gateway = GatewayConfig{ListenAddress: "127.0.0.1", Port: 18765, UpstreamBaseURL: "https://api.anthropic.com"}
+	cases := []struct {
+		name string
+		edit func(*AppConfig)
+	}{
+		{name: "public listener", edit: func(cfg *AppConfig) { cfg.Gateway.ListenAddress = "0.0.0.0" }},
+		{name: "remote plaintext upstream", edit: func(cfg *AppConfig) { cfg.Gateway.UpstreamBaseURL = "http://api.anthropic.com" }},
+		{name: "invalid port", edit: func(cfg *AppConfig) { cfg.Gateway.Port = 65536 }},
+		{name: "empty host", edit: func(cfg *AppConfig) { cfg.Gateway.UpstreamBaseURL = "https://:443" }},
+		{name: "invalid upstream port", edit: func(cfg *AppConfig) { cfg.Gateway.UpstreamBaseURL = "https://example.com:70000" }},
+		{name: "upstream query", edit: func(cfg *AppConfig) { cfg.Gateway.UpstreamBaseURL = "https://example.com?beta=1" }},
+		{name: "OpenAI upstream credentials", edit: func(cfg *AppConfig) { cfg.Gateway.OpenAIBaseURL = "https://user:pass@example.com" }},
+		{name: "Gemini remote plaintext", edit: func(cfg *AppConfig) { cfg.Gateway.GeminiBaseURL = "http://generativelanguage.googleapis.com" }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := base
+			tc.edit(&cfg)
+			if err := ApplyAppConfigForMode(&cfg, false, false, config.RuntimeModeGateway); err == nil {
+				t.Fatal("gateway configuration unexpectedly succeeded")
+			}
+		})
+	}
+	t.Setenv("ROUTER_GATEWAY_UPSTREAM_API_KEY", "")
+	if err := ApplyAppConfigForMode(&base, false, false, config.RuntimeModeGateway); err == nil || !strings.Contains(err.Error(), "at least one upstream API key") {
+		t.Fatalf("missing upstream key error=%v", err)
+	}
+	t.Setenv("ROUTER_GATEWAY_SHARED_TOKEN", "short")
+	t.Setenv("ROUTER_GATEWAY_UPSTREAM_API_KEY", "anthropic-console-key")
+	if err := ApplyAppConfigForMode(&base, false, false, config.RuntimeModeGateway); err == nil || !strings.Contains(err.Error(), "at least 32 bytes") {
+		t.Fatalf("weak shared token error=%v", err)
 	}
 }
 

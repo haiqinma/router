@@ -1,4 +1,5 @@
-# Whether to back up config.yaml. Valid values: True or False.
+# Whether to back up Router runtime config files, including config.yaml and/or
+# config.gateway.yaml when present. Valid values: True or False.
 BACKUP_CONF_FLAG="True"
 
 # Backup file prefix. Can be empty. Test environment example: test-

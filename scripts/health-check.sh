@@ -12,7 +12,10 @@ TIMEOUT="${HEALTH_TIMEOUT:-10}"
 RETRIES="${HEALTH_RETRIES:-0}"
 INTERVAL="${HEALTH_INTERVAL:-2}"
 FORMAT="${HEALTH_FORMAT:-text}"
-CONFIG="${HEALTH_CONFIG:-$PROJECT_DIR/config.yaml}"
+MODE="${HEALTH_MODE:-${ROUTER_MODE:-cluster}}"
+DEFAULT_CONFIG="config.yaml"
+if [[ "$MODE" == gateway ]]; then DEFAULT_CONFIG="config.gateway.yaml"; fi
+CONFIG="${HEALTH_CONFIG:-${ROUTER_CONFIG:-$PROJECT_DIR/$DEFAULT_CONFIG}}"
 BASE_URL="${HEALTH_BASE_URL:-}"
 LOGFILE=""
 WAIT_SECONDS=0
@@ -33,11 +36,15 @@ RUN_DURATION_MS=0
 
 init_log_file() {
   local logfile_name=$1
-  local logfile_dir="/opt/logs"
+  local logfile_dir="${HEALTH_LOG_DIR:-/opt/logs}"
 
   LOGFILE="${logfile_dir}/${logfile_name}"
-  mkdir -p "$logfile_dir"
-  touch "$LOGFILE"
+  if ! mkdir -p "$logfile_dir" 2>/dev/null || ! touch "$LOGFILE" 2>/dev/null; then
+    logfile_dir="${HEALTH_LOG_DIR:-$PROJECT_DIR/logs}"
+    LOGFILE="${logfile_dir}/${logfile_name}"
+    mkdir -p "$logfile_dir"
+    touch "$LOGFILE"
+  fi
 
   local filesize=0
   filesize=$(stat -c "%s" "$LOGFILE" 2>/dev/null || echo 0)
@@ -72,7 +79,7 @@ Options:
   --retries <count>     Retries after the first failed attempt (default: 0)
   --interval <seconds>  Retry/wait interval in seconds (default: 2)
   --format <format>     text or json (default: text)
-  --config <path>       Router config path (default: ./config.yaml)
+  --config <path>       Router config path (default: config.yaml; gateway mode uses config.gateway.yaml)
   --base-url <url>      Router base URL (default: http://127.0.0.1:<port>)
   --component <name>    Only run one check component; repeatable
   --wait <seconds>      Wait up to this many seconds for checks to pass
@@ -82,7 +89,7 @@ Options:
 
 Environment:
   HEALTH_BASE_URL, HEALTH_TIMEOUT, HEALTH_RETRIES, HEALTH_INTERVAL,
-  HEALTH_FORMAT, HEALTH_CONFIG, ROUTER_PORT
+  HEALTH_FORMAT, HEALTH_CONFIG, HEALTH_MODE, HEALTH_LOG_DIR, ROUTER_MODE, ROUTER_PORT
 USAGE
 }
 
@@ -267,12 +274,25 @@ resolve_base_url() {
   fi
   local port="${ROUTER_PORT:-}"
   if [[ -z "$port" ]]; then
-    port="$(yaml_value server port "$CONFIG" 2>/dev/null || true)"
+    if [[ "$MODE" == gateway ]]; then
+      port="$(yaml_value gateway port "$CONFIG" 2>/dev/null || true)"
+    else
+      port="$(yaml_value server port "$CONFIG" 2>/dev/null || true)"
+    fi
   fi
   if [[ -z "$port" ]]; then
-    port="3011"
+    if [[ "$MODE" == gateway ]]; then port="18765"; else port="3011"; fi
   fi
-  BASE_URL="http://localhost:$port"
+  if [[ "$MODE" == gateway ]]; then
+    local address
+    address="$(yaml_value gateway listen_address "$CONFIG" 2>/dev/null || true)"
+    address="${address:-127.0.0.1}"
+    if [[ "$address" == localhost ]]; then address="127.0.0.1"; fi
+    if [[ "$address" == *:* ]]; then address="[$address]"; fi
+    BASE_URL="http://$address:$port"
+  else
+    BASE_URL="http://localhost:$port"
+  fi
 }
 
 project_version() {
@@ -351,7 +371,13 @@ http_get() {
   local body_file error_file status
   body_file="$(mktemp "${TMPDIR:-/tmp}/router-health-body.XXXXXX")"
   error_file="$(mktemp "${TMPDIR:-/tmp}/router-health-error.XXXXXX")"
-  status="$(curl -sS -L --max-time "$TIMEOUT" -o "$body_file" -w '%{http_code}' "$url" 2>"$error_file")"
+  local options=(-sS --max-time "$TIMEOUT")
+  if [[ "$MODE" == gateway ]]; then
+    options+=(--noproxy '*')
+  else
+    options+=(-L)
+  fi
+  status="$(curl "${options[@]}" -o "$body_file" -w '%{http_code}' "$url" 2>"$error_file")"
   HTTP_STATUS="$status"
   HTTP_BODY="$(cat "$body_file")"
   HTTP_ERROR="$(cat "$error_file")"
@@ -361,6 +387,7 @@ http_get() {
 
 check_process() {
   local pid_file="$PROJECT_DIR/run/router.pid"
+  if [[ "$MODE" == gateway ]]; then pid_file="$PROJECT_DIR/run/router-gateway.pid"; fi
   if [[ ! -f "$pid_file" ]]; then
     set_check "SKIP" "pid file not found; service may be supervised externally"
     return 0
@@ -402,9 +429,9 @@ check_readiness_endpoint() {
     return 0
   fi
   if printf '%s' "$HTTP_BODY" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ready"'; then
-    set_check "PASS" "PostgreSQL and Redis readiness checks passed"
+    set_check "PASS" "readiness endpoint reports the service ready"
   else
-    set_check "FAIL" "readiness endpoint reports an unavailable dependency"
+    set_check "FAIL" "readiness endpoint reports the service unavailable"
   fi
 }
 
@@ -426,6 +453,76 @@ check_config() {
     return 0
   fi
   set_check "PASS" "config file contains required PostgreSQL and Redis connections"
+}
+
+gateway_upstream_url_is_valid() {
+  local upstream="$1" scheme authority host port_suffix
+  [[ -n "$upstream" ]] || return 1
+  [[ "$upstream" != *"?"* && "$upstream" != *"#"* ]] || return 1
+  case "$upstream" in
+    https://*) scheme="https"; authority="${upstream#https://}" ;;
+    http://*) scheme="http"; authority="${upstream#http://}" ;;
+    *) return 1 ;;
+  esac
+  authority="${authority%%[/?#]*}"
+  [[ -n "$authority" && "$authority" != *@* ]] || return 1
+  if [[ "$authority" == \[* ]]; then
+    [[ "$authority" == *\]* ]] || return 1
+    host="${authority#\[}"
+    host="${host%%\]*}"
+    port_suffix="${authority#*\]}"
+    [[ "$host" == *:* ]] || return 1
+    if [[ -n "$port_suffix" ]]; then
+      [[ "$port_suffix" =~ ^:([0-9]+)$ ]] || return 1
+      (( 10#${BASH_REMATCH[1]} >= 1 && 10#${BASH_REMATCH[1]} <= 65535 )) || return 1
+    fi
+  else
+    host="$authority"
+    if [[ "$authority" == *:* ]]; then
+      host="${authority%%:*}"
+      port_suffix="${authority#*:}"
+      [[ "$port_suffix" != *:* && "$port_suffix" =~ ^[0-9]+$ ]] || return 1
+      (( 10#$port_suffix >= 1 && 10#$port_suffix <= 65535 )) || return 1
+    fi
+    [[ "$host" =~ ^[A-Za-z0-9.-]+$ && "$host" != .* && "$host" != *..* ]] || return 1
+  fi
+  if [[ "$scheme" == http && "$authority" != "localhost" && "$authority" != "localhost:"* && "$authority" != "127.0.0.1" && "$authority" != "127.0.0.1:"* && "$authority" != "[::1]" && "$authority" != "[::1]:"* ]]; then
+    return 1
+  fi
+  return 0
+}
+
+check_gateway_config() {
+  if [[ ! -f "$CONFIG" ]]; then
+    set_check "FAIL" "gateway config file not found"
+    return 0
+  fi
+  local address port setting upstream
+  address="$(yaml_value gateway listen_address "$CONFIG" 2>/dev/null || true)"
+  port="$(yaml_value gateway port "$CONFIG" 2>/dev/null || true)"
+  address="${address:-127.0.0.1}"
+  port="${ROUTER_PORT:-${port:-18765}}"
+  if [[ ! "$address" =~ ^127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ && "$address" != "::1" && "$address" != "localhost" ]]; then
+    set_check "FAIL" "gateway.listen_address must use loopback"
+    return 0
+  fi
+  if [[ ! "$port" =~ ^[0-9]+$ ]] || (( 10#$port < 1 || 10#$port > 65535 )); then
+    set_check "FAIL" "gateway.port must be between 1 and 65535"
+    return 0
+  fi
+  for setting in upstream_base_url openai_base_url gemini_base_url; do
+    upstream="$(yaml_value gateway "$setting" "$CONFIG" 2>/dev/null || true)"
+    case "$setting" in
+      upstream_base_url) upstream="${upstream:-https://api.anthropic.com}" ;;
+      openai_base_url) upstream="${upstream:-https://api.openai.com}" ;;
+      gemini_base_url) upstream="${upstream:-https://generativelanguage.googleapis.com}" ;;
+    esac
+    if ! gateway_upstream_url_is_valid "$upstream"; then
+      set_check "FAIL" "gateway.$setting must be a valid HTTPS URL, or HTTP to loopback, without credentials, query, or fragment"
+      return 0
+    fi
+  done
+  set_check "PASS" "gateway config contains a loopback listener and valid provider URLs"
 }
 
 check_database() {
@@ -560,6 +657,10 @@ run_readiness_checks() {
 }
 
 run_dependency_checks() {
+  if [[ "$MODE" == gateway ]]; then
+    run_check "gateway_config" check_gateway_config
+    return
+  fi
   run_check "config" check_config
   run_check "database" check_database
   run_check "redis" check_redis

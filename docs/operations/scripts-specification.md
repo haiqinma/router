@@ -35,6 +35,7 @@ scripts/starter.sh restart
 - 启动 `build/router`，并将进程号写入 `run/router.pid`。
 - 日志目录默认是 `logs/`，可通过 `ROUTER_LOG_DIR` 覆盖。
 - 服务端口默认是 `3011`，可通过 `ROUTER_PORT` 覆盖。
+- `ROUTER_MODE=gateway` 时使用 `config.gateway.yaml` 和独立 PID、日志目录。端口依次取 `ROUTER_PORT`、`gateway.port`、默认值 `18765`。启动前要求设置 Gateway 凭据环境变量，脚本会检查本地就绪状态。
 
 ### `scripts/service.sh` / `scripts/service.ps1`
 
@@ -64,11 +65,16 @@ Windows 使用任务计划程序托管控制台进程，并配置登录时启动
 
 可通过环境变量覆盖默认配置：
 
-- `ROUTER_SERVICE_NAME`：服务或任务名，默认 macOS/Linux 为 `yeying-router-localhost`，Windows 为 `YeyingRouter`。
+- `ROUTER_SERVICE_NAME`：服务或任务名。默认 `cluster` 为 macOS/Linux `yeying-router-localhost`、Windows `YeyingRouter`；`api`、`worker` 和 `gateway` 使用带模式后缀的服务名。
 - `ROUTER_BINARY`：Router 可执行文件路径。
-- `ROUTER_PORT`：监听端口，默认 `3011`。
-- `ROUTER_LOG_DIR`：日志目录，默认项目目录下的 `logs/`。
+- `ROUTER_MODE`：运行模式，默认 `cluster`。设置为 `gateway` 后，服务脚本读取 `config.gateway.yaml` 中的监听端口，显式设置 `ROUTER_PORT` 时覆盖文件配置。
+- `ROUTER_CONFIG`：配置文件路径。未指定时 Gateway 使用 `config.gateway.yaml`，其他模式使用 `config.yaml`。
+- `ROUTER_PORT`：监听端口，默认 Router API 为 `3011`，Gateway 为 `18765`。
+- `ROUTER_LOG_DIR`：日志目录，默认项目目录下的 `logs/`，分离模式各自使用子目录。
 - `ROUTER_SERVICE_USER`：Linux systemd 运行用户，默认当前用户。
+- `ROUTER_ENV_FILE`：macOS/Linux 服务安装时载入环境变量的绝对路径。Gateway 安装需要此文件，状态检查和卸载不需要。文件只接受 Gateway 的共享令牌和 Anthropic、OpenAI、Gemini API Key 等 `KEY=value` 凭据字段，不会作为 Shell 脚本执行。
+
+Gateway 需要至少一个厂商 API Key，以及至少 32 字节的 `ROUTER_GATEWAY_SHARED_TOKEN`。API Key 可通过 `ROUTER_GATEWAY_UPSTREAM_API_KEY`（Anthropic）、`ROUTER_GATEWAY_OPENAI_API_KEY` 或 `ROUTER_GATEWAY_GEMINI_API_KEY` 设置。Linux/macOS 服务通过环境文件注入凭据，Windows 任务使用已持久化的用户或机器环境变量。Gateway 只监听回环地址，不需要 PostgreSQL 或 Redis。
 
 ## 打包与升级
 
@@ -87,6 +93,7 @@ scripts/package.sh v1.2.3
 - 传入 `v<major>.<minor>.<patch>` 时，基于指定 tag 打包。
 - manifest 分别记录 `router` service 与 `router-web` static；两者可独立部署、升级和回滚。
 - 发布包输出到 `output/` 目录。
+- 服务二进制默认编译为 `linux/amd64`，可设置 `GOOS` 和 `GOARCH` 交叉编译；`GOOS=windows` 时包内文件名为 `build/router.exe`。
 
 常用环境变量：
 
@@ -94,7 +101,7 @@ scripts/package.sh v1.2.3
 - `PACKAGE_REMOTE`：指定远端名称，默认 `origin`。
 - `KEEP_STAGE=1`：保留打包临时目录。
 
-### `scripts/upgrade.sh` 的 `copy-config` 阶段
+### `scripts/upgrade.sh` 的配置复制与迁移阶段
 
 用于升级过程中把当前版本配置复制到目标版本目录。
 
@@ -105,8 +112,9 @@ bash scripts/upgrade.sh copy-config <current-dir> /opt/deploy/router-v1.2.3
 主要行为：
 
 - 必须传入一个目标目录的全路径。
-- 将项目根目录下的 `config.yaml` 复制到目标目录下。
-- 直接替换目标目录中的 `config.yaml`，不创建备份。
+- 将当前目录中的 `config.yaml` 和 `config.gateway.yaml`（存在时）复制到目标目录。
+- 直接替换目标目录中的同名配置文件，不创建备份。
+- `ROUTER_MODE=gateway` 时，`post-copy` 阶段跳过数据库迁移。其他模式仍运行 `scripts/migrate.sh`。
 - 返回值 `0` 表示复制成功；参数错误、目标目录不存在或源配置不存在时返回非 `0`。
 
 ## 配置备份
@@ -122,7 +130,8 @@ scripts/config_backup.sh
 主要行为：
 
 - 读取 `/data/${MODULE_NAME}/backup.conf` 中的备份开关、文件名前缀和后缀配置。脚本会参考当前部署目录名推导 `MODULE_NAME`：当目录名匹配 `name-v<version>-<7位hash>` 时，使用去掉版本后缀后的 `name`；例如当前部署目录为 `router-v0.0.143-61330cf` 时，实际读取 `/data/router/backup.conf`。
-- 将项目根目录下的 `config.yaml` 复制到临时目录。
+- 将项目根目录下存在的 `config.yaml`、`config.gateway.yaml` 复制到临时目录。至少需要一个配置文件。
+- Gateway 的服务凭据环境文件不包含在此备份中，需要单独保护并备份。
 - 如果存在 `/etc/nginx/conf.d/router.conf` 或 `/etc/nginx/conf.d/test-router.conf`，也会复制到临时目录并与 `config.yaml` 同级打包。
 - 使用 `gpg` 和 `/data/${MODULE_NAME}/.passphrase-file` 生成加密备份文件。
 - 备份文件名仍使用当前部署目录名，便于区分不同版本生成的备份包。
@@ -149,6 +158,7 @@ scripts/health-check.sh --wait 30 --base-url http://localhost:3011
 主要检查层级：
 
 - `liveness`：进程或 HTTP 服务是否存活。
+- `ROUTER_MODE=gateway` 时，默认使用 `config.gateway.yaml` 和其中的监听端口，支持 `ROUTER_CONFIG` 与 `ROUTER_PORT` 覆盖，依赖检查仅核验 Gateway 配置，不检查 PostgreSQL、Redis 或 Billing 服务。
 - `readiness`：服务是否达到可接流量状态。
 - `dependency`：检查配置文件、PostgreSQL、Redis 和 Billing 等依赖。
 - `all`：执行全部检查。

@@ -13,6 +13,8 @@ data
 cmd.md
 .env
 config.yaml
+config.gateway.yaml
+gateway.env
 scripts/backup.conf
 scripts/.passphrase-file
 temp

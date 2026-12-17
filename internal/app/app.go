@@ -31,6 +31,7 @@ import (
 	notificationsvc "github.com/yeying-community/router/internal/admin/service/notification"
 	publishersvc "github.com/yeying-community/router/internal/admin/service/publisher"
 	topupsvc "github.com/yeying-community/router/internal/admin/service/topup"
+	"github.com/yeying-community/router/internal/gateway"
 	"github.com/yeying-community/router/internal/relay/adaptor/openai"
 	"github.com/yeying-community/router/internal/transport/http/middleware"
 	"github.com/yeying-community/router/internal/transport/http/router"
@@ -41,6 +42,12 @@ func Run() {
 	common.Init()
 	logger.SetupLogger()
 	logger.SysLogf("Router %s started", common.Version)
+	if config.IsGatewayMode() {
+		if err := gateway.Run(config.Gateway); err != nil {
+			logger.FatalLog("gateway startup failed: " + err.Error())
+		}
+		return
+	}
 	validateStartupAuthConfig()
 
 	gin.SetMode(common.GinMode)

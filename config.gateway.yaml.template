@@ -1,0 +1,11 @@
+# Local PC Gateway configuration.
+# Set ROUTER_GATEWAY_SHARED_TOKEN and at least one provider API key in the
+# process environment. Keep this listener on loopback for the FRP STCP visitor.
+gateway:
+  listen_address: 127.0.0.1
+  port: 18765
+  # Anthropic Messages API. The existing upstream_base_url setting is retained.
+  upstream_base_url: https://api.anthropic.com
+  # OpenAI API and Google AI Studio Gemini API.
+  openai_base_url: https://api.openai.com
+  gemini_base_url: https://generativelanguage.googleapis.com
