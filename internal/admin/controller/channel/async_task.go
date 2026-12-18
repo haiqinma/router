@@ -736,7 +736,7 @@ func executeChannelRefreshModelsTask(ctx context.Context, task *model.AsyncTask)
 		return "", err
 	}
 	baseURL := resolvedChannel.ResolveAPIBaseURL("")
-	fetchedRows, fetchTrace, err := fetchChannelModelsDetailed(ctx, resolvedChannel.GetProtocol(), resolvedChannel.Key, baseURL, "")
+	fetchedRows, fetchTrace, err := fetchChannelModelsDetailed(ctx, resolvedChannel.GetProtocol(), resolvedChannel.Key, baseURL, resolvedChannel.ModelListURLOverride, "")
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}

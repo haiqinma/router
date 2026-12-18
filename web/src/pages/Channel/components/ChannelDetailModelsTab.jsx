@@ -42,6 +42,8 @@ const ChannelDetailModelsTab = ({
   activeRefreshModelsTask,
   detailModelMutating,
   handleFetchModels,
+  onOpenProviderCatalogImport,
+  providerCatalogLoading,
   searchedChannelModels,
   visibleChannelModels,
   renderedChannelModels,
@@ -304,6 +306,15 @@ const ChannelDetailModelsTab = ({
           onClick={() => handleFetchModels({ silent: false })}
         >
           {t('channel.edit.buttons.sync_models')}
+        </AppButton>
+        <AppButton
+          type='button'
+          className='router-page-button'
+          loading={providerCatalogLoading}
+          disabled={detailModelsEditing || detailModelMutating || providerCatalogLoading || !!activeRefreshModelsTask}
+          onClick={onOpenProviderCatalogImport}
+        >
+          {t('channel.edit.model_selector.catalog_import')}
         </AppButton>
         {batchSelectMode ? (
           <>

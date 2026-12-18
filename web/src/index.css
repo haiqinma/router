@@ -1957,6 +1957,13 @@ html[data-theme='dark'] .router-topup-return-next-hint {
     color: #1677ff !important;
 }
 
+.router-ui-button.router-copy-icon-button.router-field-icon-button {
+    width: 24px !important;
+    min-width: 24px !important;
+    height: 24px !important;
+    min-height: 24px !important;
+}
+
 .router-ui-button.router-copy-icon-button:hover,
 .router-ui-button.router-copy-icon-button:focus-visible {
     background: rgba(22, 119, 255, 0.08) !important;
@@ -3787,6 +3794,16 @@ html[data-theme='dark'] .router-provider-brand-monogram {
   outline: 2px solid var(--ant-color-primary);
   outline-offset: 1px;
 }
+.router-info-hint-action {
+  cursor: pointer;
+}
+.router-info-hint-action-wrap {
+  display: inline-flex;
+}
+.router-info-hint-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
 
 .router-quota-card-grid {
     display: grid;
@@ -5008,6 +5025,7 @@ html[data-theme='dark'] .router-ui-modal .ant-modal-close {
 .router-ui-field-label {
     display: flex;
     align-items: center;
+    min-height: 24px;
     gap: 6px;
     margin-bottom: 6px;
     font-size: 0.92857143em;
@@ -5018,6 +5036,7 @@ html[data-theme='dark'] .router-ui-modal .ant-modal-close {
 .router-ui-field-label-row {
     display: flex;
     align-items: center;
+    min-height: 24px;
     gap: 4px;
     margin-bottom: 6px;
 }
@@ -5030,6 +5049,18 @@ html[data-theme='dark'] .router-ui-modal .ant-modal-close {
 .router-ui-field-label-help {
     display: inline-flex;
     align-items: center;
+}
+
+.router-ui-field-label-help-spread {
+    flex: 1 1 auto;
+    justify-content: space-between;
+    min-width: 0;
+}
+
+.router-ui-field-label-help-end {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    min-width: 0;
 }
 
 .router-ui-field-control {

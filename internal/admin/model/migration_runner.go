@@ -2521,6 +2521,13 @@ func mainVersionedMigrations() []versionedMigration {
 			Description: "pin verified balance credits to their original groups and retain redeemed codes",
 			Up:          migrateBalanceLotGroupOwnership,
 		},
+		{
+			Version:     "202612181200_channel_model_list_url",
+			Description: "add configurable model-list URL overrides to platform and personal channels",
+			Up: func(tx *gorm.DB) error {
+				return tx.AutoMigrate(&PlatformChannel{}, &PersonalChannel{})
+			},
+		},
 	}
 }
 

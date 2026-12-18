@@ -52,6 +52,9 @@ type PersonalChannel struct {
 	Name                 string   `json:"name" gorm:"type:varchar(96);not null;index:idx_personal_channel_user_name,priority:2"`
 	Protocol             string   `json:"protocol" gorm:"type:varchar(64);not null;default:'openai'"`
 	BaseURL              string   `json:"base_url" gorm:"type:text;not null;default:''"`
+	ModelListURLOverride string   `json:"model_list_url_override" gorm:"column:model_list_url;type:text;not null;default:''"`
+	ModelListURL         string   `json:"model_list_url,omitempty" gorm:"-"`
+	DefaultModelListURL  string   `json:"default_model_list_url,omitempty" gorm:"-"`
 	CredentialEncrypted  string   `json:"-" gorm:"type:text;not null"`
 	ModelsJSON           string   `json:"-" gorm:"type:text;not null;default:'[]'"`
 	Models               []string `json:"models" gorm:"-"`
@@ -153,6 +156,9 @@ func (connection *PersonalChannel) normalize() error {
 	if err := client.ValidatePersonalProviderBaseURL(connection.BaseURL); err != nil {
 		return err
 	}
+	if err := relaychannel.ValidateModelListURLOverride(personalProviderBaseURL(connection), connection.Protocol, connection.ModelListURLOverride); err != nil {
+		return err
+	}
 	connection.Models = normalizePersonalProviderModels(connection.Models)
 	if connection.UserId == "" {
 		return errors.New("用户 ID 不能为空")
@@ -182,6 +188,57 @@ func (connection *PersonalChannel) hydrate() {
 	_ = json.Unmarshal([]byte(connection.ModelsJSON), &models)
 	connection.Models = normalizePersonalProviderModels(models)
 	connection.CredentialConfigured = strings.TrimSpace(connection.CredentialEncrypted) != ""
+	connection.DefaultModelListURL = connection.ResolveDefaultModelListURL()
+	connection.ModelListURL = connection.ResolveModelListURL()
+}
+
+func (connection *PersonalChannel) ResolveModelListURL() string {
+	if connection == nil {
+		return ""
+	}
+	if override := strings.TrimSpace(connection.ModelListURLOverride); override != "" {
+		return override
+	}
+	return connection.ResolveDefaultModelListURL()
+}
+
+func (connection *PersonalChannel) ResolveDefaultModelListURL() string {
+	if connection == nil {
+		return ""
+	}
+	if relaychannel.NormalizeProtocolName(connection.Protocol) == "anthropic" {
+		parsed, err := url.Parse(strings.TrimSpace(connection.BaseURL))
+		if err == nil && deepseek.IsOfficialURL(parsed) {
+			if endpoint, endpointErr := deepseek.VerificationURL(parsed, true); endpointErr == nil {
+				return endpoint
+			}
+			return ""
+		}
+	}
+	return relaychannel.ResolveModelListURL(personalProviderBaseURL(connection), connection.Protocol)
+}
+
+func personalProviderBaseURL(connection *PersonalChannel) string {
+	if connection == nil {
+		return ""
+	}
+	if baseURL := strings.TrimSpace(connection.BaseURL); baseURL != "" {
+		return baseURL
+	}
+	switch strings.TrimSpace(connection.Protocol) {
+	case "openai":
+		return "https://api.openai.com"
+	case "anthropic":
+		return "https://api.anthropic.com"
+	case "gemini":
+		return "https://generativelanguage.googleapis.com"
+	case "ali":
+		return "https://dashscope.aliyuncs.com"
+	case "deepseek":
+		return deepseek.BaseURL
+	default:
+		return relaychannel.BaseURLByProtocol(connection.Protocol)
+	}
 }
 
 func (connection *PersonalChannel) persistModels() error {
@@ -404,8 +461,8 @@ func UpdatePersonalChannel(connection *PersonalChannel, credential *string) erro
 	if err := DB.Where("id = ? AND user_id = ?", connection.Id, connection.UserId).First(existing).Error; err != nil {
 		return err
 	}
-	endpointChanged := existing.Protocol != connection.Protocol || existing.BaseURL != connection.BaseURL || credential != nil
-	updates := map[string]any{"name": connection.Name, "protocol": connection.Protocol, "base_url": connection.BaseURL, "models_json": connection.ModelsJSON, "priority": connection.Priority, "status": connection.Status, "updated_at": helper.GetTimestamp()}
+	endpointChanged := existing.Protocol != connection.Protocol || existing.BaseURL != connection.BaseURL || existing.ModelListURLOverride != connection.ModelListURLOverride || credential != nil
+	updates := map[string]any{"name": connection.Name, "protocol": connection.Protocol, "base_url": connection.BaseURL, "model_list_url": connection.ModelListURLOverride, "models_json": connection.ModelsJSON, "priority": connection.Priority, "status": connection.Status, "updated_at": helper.GetTimestamp()}
 	if credential != nil {
 		if strings.TrimSpace(*credential) == "" {
 			return errors.New("API Key 不能为空")
@@ -576,53 +633,11 @@ func personalProviderVerificationEndpoint(connection *PersonalChannel) (string, 
 	if connection == nil {
 		return "", errors.New("个人渠道不能为空")
 	}
-	baseURL := strings.TrimSpace(connection.BaseURL)
-	if baseURL == "" {
-		switch connection.Protocol {
-		case "openai":
-			baseURL = "https://api.openai.com/v1"
-		case "anthropic":
-			baseURL = "https://api.anthropic.com/v1"
-		case "gemini":
-			baseURL = "https://generativelanguage.googleapis.com/v1beta"
-		case "ali":
-			baseURL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-		case "deepseek":
-			baseURL = deepseek.BaseURL
-		default:
-			return "", errors.New("个人渠道协议不受支持")
-		}
+	endpoint := connection.ResolveModelListURL()
+	if strings.TrimSpace(endpoint) == "" {
+		return "", errors.New("个人渠道模型列表地址为空")
 	}
-	parsed, err := url.Parse(baseURL)
-	if err != nil {
-		return "", fmt.Errorf("个人渠道 Base URL 无效: %w", err)
-	}
-	if connection.Protocol == "anthropic" && deepseek.IsOfficialURL(parsed) {
-		return deepseek.VerificationURL(parsed, true)
-	}
-	path := strings.TrimRight(parsed.Path, "/")
-	switch connection.Protocol {
-	case "openai", "anthropic":
-		if !strings.HasSuffix(path, "/v1") {
-			path += "/v1"
-		}
-	case "gemini":
-		if !strings.Contains(path, "/v1") {
-			path += "/v1beta"
-		}
-	case "ali":
-		if !strings.Contains(path, "/compatible-mode/v1") {
-			path += "/compatible-mode/v1"
-		}
-	case "deepseek":
-		return deepseek.VerificationURL(parsed, false)
-	default:
-		return "", errors.New("个人渠道协议不受支持")
-	}
-	parsed.Path = strings.TrimRight(path, "/") + "/models"
-	parsed.RawQuery = ""
-	parsed.Fragment = ""
-	return parsed.String(), nil
+	return endpoint, nil
 }
 
 func truncatePersonalProviderCheckError(value string) string {

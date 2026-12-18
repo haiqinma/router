@@ -435,6 +435,7 @@ func UpdateChannel(c *gin.Context) {
 	_, channel.NameProvided = rawFields["name"]
 	_, channel.ModelsProvided = rawFields["models"]
 	_, channel.ChannelModelsProvided = rawFields["channel_models"]
+	_, channel.ModelListURLProvided = rawFields["model_list_url_override"]
 	if err := validateNewChannelPrices(channel.ChannelModels); err != nil {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
 		return

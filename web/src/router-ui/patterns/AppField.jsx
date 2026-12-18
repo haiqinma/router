@@ -4,6 +4,7 @@ function AppField({
   className = '',
   label,
   labelHelp,
+  labelHelpClassName = '',
   extra,
   hint,
   required = false,
@@ -28,7 +29,16 @@ function AppField({
                 <span className='router-ui-field-required'>*</span>
               ) : null}
             </label>
-            <span className='router-ui-field-label-help'>{labelHelp}</span>
+            <span
+              className={[
+                'router-ui-field-label-help',
+                labelHelpClassName,
+              ]
+                .filter(Boolean)
+                .join(' ')}
+            >
+              {labelHelp}
+            </span>
           </div>
         ) : (
           <label className='router-ui-field-label'>

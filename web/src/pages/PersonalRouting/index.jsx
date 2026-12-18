@@ -21,9 +21,11 @@ import {
   AppTabs,
   AppTag,
   AppTextarea,
+  AppTooltip,
 } from '../../router-ui';
 import { API, showError, showSuccess, timestamp2string } from '../../helpers';
 import PublisherWorkspace from '../PublisherWorkspace';
+import { resolveDefaultModelListURL } from '../Channel/ChannelForm.helpers';
 import './index.css';
 
 const POLICY_OPTIONS = [
@@ -45,6 +47,7 @@ const emptyConnection = {
   name: '',
   protocol: 'openai',
   base_url: '',
+  model_list_url_override: '',
   api_key: '',
   models_text: '',
   priority: 0,
@@ -257,6 +260,7 @@ function PersonalRouting() {
           name: row.name,
           protocol: row.protocol,
           base_url: row.base_url,
+          model_list_url_override: row.model_list_url_override || '',
           models: row.models,
           priority: row.priority,
           status: checked ? 1 : 2,
@@ -780,13 +784,9 @@ function PersonalRouting() {
             </AppForm.Item>
           </AppField>
           <AppField
-            label='上游协议'
+            label='上游接口类型'
             required
-            labelHelp={
-              <InfoHint label='上游协议说明'>
-                按上游服务选择协议。DeepSeek 官方服务请选择 DeepSeek。
-              </InfoHint>
-            }
+            labelHelp={<InfoHint label='上游接口类型说明'>客户端请求路径决定 Router 接收的接口类型。本项决定 Router 如何鉴权并适配上游请求和响应，也用于模型同步。</InfoHint>}
           >
             <AppForm.Item
               name='protocol'
@@ -806,6 +806,43 @@ function PersonalRouting() {
           >
             <AppForm.Item name='base_url' noStyle>
               <AppInput placeholder='https://api.example.com/v1' />
+            </AppForm.Item>
+          </AppField>
+          <AppField
+            label='模型列表地址'
+            labelHelpClassName='router-ui-field-label-help-spread'
+            labelHelp={
+              <>
+                <InfoHint label='模型列表地址说明'>只用于模型目录同步。留空时按上游接口类型和模型访问地址生成。</InfoHint>
+                <AppTooltip title='恢复默认地址'>
+                  <span className='router-info-hint-action-wrap'>
+                    <button
+                      type='button'
+                      className='router-info-hint router-info-hint-action'
+                      aria-label='恢复默认地址'
+                      onClick={() =>
+                        form.setFieldValue('model_list_url_override', '')
+                      }
+                    >
+                      <AppIcon name='exchange' />
+                    </button>
+                  </span>
+                </AppTooltip>
+              </>
+            }
+          >
+            <AppForm.Item shouldUpdate noStyle>
+              {({ getFieldValue }) => {
+                const defaultURL = resolveDefaultModelListURL(
+                  getFieldValue('base_url'),
+                  getFieldValue('protocol')
+                );
+                return (
+                  <AppForm.Item name='model_list_url_override' noStyle>
+                    <AppInput placeholder={defaultURL || '自动生成默认地址'} />
+                  </AppForm.Item>
+                );
+              }}
             </AppForm.Item>
           </AppField>
           <AppField

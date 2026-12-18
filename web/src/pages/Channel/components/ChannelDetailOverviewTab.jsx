@@ -215,17 +215,26 @@ const ChannelDetailOverviewTab = ({
         }
       >
         <AppFormRow>
-          <AppField label={t('channel.edit.id')} readOnly>
-            <div className='router-action-group-tight router-copyable-input-row'>
-              <AppInput
-                className='router-section-input'
-                value={inputs.id || '-'}
-                readOnly
-              />
-              {inputs.id ? (
-                <CopyButton value={inputs.id} size='small' basic iconOnly />
-              ) : null}
-            </div>
+          <AppField
+            label={t('channel.edit.id')}
+            readOnly
+            labelHelpClassName='router-ui-field-label-help-end'
+            labelHelp={
+              inputs.id ? (
+                <CopyButton
+                  value={inputs.id}
+                  basic
+                  iconOnly
+                  className='router-field-icon-button'
+                />
+              ) : null
+            }
+          >
+            <AppInput
+              className='router-section-input'
+              value={inputs.id || '-'}
+              readOnly
+            />
           </AppField>
           <AppField
             label={t('channel.edit.identifier')}
@@ -244,6 +253,7 @@ const ChannelDetailOverviewTab = ({
           </AppField>
           <AppField
             label={t('channel.edit.type')}
+            labelHelp={protocolSelectionHintContent}
             required={!detailBasicReadonly}
             readOnly={detailBasicReadonly}
           >
@@ -265,7 +275,6 @@ const ChannelDetailOverviewTab = ({
             )}
           </AppField>
         </AppFormRow>
-        {protocolSelectionHintContent}
         {basicConnectionFields}
         {addressRoutingFields}
         {protocolSpecificFields}
