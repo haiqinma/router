@@ -266,6 +266,9 @@ func Update(channel *model.PlatformChannel) error {
 		if strings.TrimSpace(channel.Config) == "" {
 			channel.Config = existing.Config
 		}
+		if !channel.ModelListURLProvided {
+			channel.ModelListURLOverride = existing.ModelListURLOverride
+		}
 		if err := channel.ValidateIdentifier(); err != nil {
 			return err
 		}
@@ -288,6 +291,11 @@ func Update(channel *model.PlatformChannel) error {
 		}
 		if err := tx.Model(&model.PlatformChannel{}).Where("id = ?", channel.Id).Omit("name").Updates(channel).Error; err != nil {
 			return err
+		}
+		if channel.ModelListURLProvided {
+			if err := tx.Model(&model.PlatformChannel{}).Where("id = ?", channel.Id).Update("model_list_url", channel.ModelListURLOverride).Error; err != nil {
+				return err
+			}
 		}
 		if channel.ChannelModelsProvided {
 			nextRows := channel.GetChannelModels()

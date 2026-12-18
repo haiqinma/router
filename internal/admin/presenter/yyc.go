@@ -154,6 +154,8 @@ func NewChannel(channel *model.PlatformChannel) *PlatformChannel {
 	if channel == nil {
 		return nil
 	}
+	channel.DefaultModelListURL = channel.ResolveDefaultModelListURL()
+	channel.ModelListURL = channel.ResolveModelListURL()
 	return &PlatformChannel{
 		PlatformChannel: channel,
 		UsedAmount:      channel.UsedQuota,

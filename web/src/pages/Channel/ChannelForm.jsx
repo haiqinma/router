@@ -27,6 +27,7 @@ import ChannelDetailPublishTab from './components/ChannelDetailPublishTab';
 import ChannelDetailTestsTab from './components/ChannelDetailTestsTab';
 import ChannelProcurementView from './components/ChannelProcurementView';
 import ChannelAppendProviderModal from './components/ChannelAppendProviderModal';
+import ChannelProviderCatalogImportModal from './components/ChannelProviderCatalogImportModal';
 import ChannelComplexPricingModal from './components/ChannelComplexPricingModal';
 import ChannelModelEditorModal from './components/ChannelModelEditorModal';
 import ChannelEndpointPolicyEditorModal from './components/ChannelEndpointPolicyEditorModal';
@@ -42,7 +43,9 @@ import {
   AppSelect,
   AppSpin,
   AppTabs,
+  AppTooltip,
 } from '../../router-ui';
+import InfoHint from '../../components/InfoHint';
 import { CHANNEL_DETAIL_MODEL_COLUMN_WIDTHS } from '../../constants/tableWidthPresets';
 import {
   buildBlockedSelectedModelsMessage,
@@ -117,6 +120,7 @@ import {
   resolveBillingAdapterCredentialFields,
   resolveChannelBillingSourceValue,
   resolveEffectiveAPIBaseURL,
+  resolveDefaultModelListURL,
   resolveEffectiveProtocolFromInputs,
   resolveProtocolFromChannelPayload,
   supportsModelTestStream,
@@ -414,6 +418,11 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
   const [providerDataLoaded, setProviderDataLoaded] = useState(false);
   const [appendProviderModalOpen, setAppendProviderModalOpen] = useState(false);
   const [appendingProviderModel, setAppendingProviderModel] = useState(false);
+  const [providerCatalogImportOpen, setProviderCatalogImportOpen] = useState(false);
+  const [providerCatalogImporting, setProviderCatalogImporting] = useState(false);
+  const [providerCatalogSelectedProvider, setProviderCatalogSelectedProvider] = useState('');
+  const [providerCatalogSelectedModels, setProviderCatalogSelectedModels] = useState([]);
+  const [providerCatalogKeyword, setProviderCatalogKeyword] = useState('');
   const [complexPricingModalOpen, setComplexPricingModalOpen] = useState(false);
   const [complexPricingModalData, setComplexPricingModalData] = useState(null);
   const [appendProviderForm, setAppendProviderForm] = useState({
@@ -484,6 +493,10 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
   const effectiveAPIBaseURL = useMemo(
     () => resolveEffectiveAPIBaseURL(inputs, config),
     [config, inputs]
+  );
+  const defaultModelListURL = useMemo(
+    () => resolveDefaultModelListURL(effectiveAPIBaseURL, inputs.protocol) || inputs.default_model_list_url || '',
+    [effectiveAPIBaseURL, inputs.default_model_list_url, inputs.protocol]
   );
   const previewChannelID = useMemo(
     () => ((hasChannelID ? channelId : '') || '').trim(),
@@ -562,6 +575,16 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
   const visibleChannelModels = useMemo(
     () => normalizeChannelModels(inputs.channel_models, inputs.protocol),
     [inputs.channel_models, inputs.protocol]
+  );
+  const providerCatalogExistingModels = useMemo(
+    () => new Set(visibleChannelModels.map((row) => row.model)),
+    [visibleChannelModels]
+  );
+  const providerCatalogRows = useMemo(
+    () => Object.values(providerModelDetailsIndex[providerCatalogSelectedProvider] || {})
+      .map((detail) => ({ model: detail.model, type: detail.type || 'text' }))
+      .sort((left, right) => left.model.localeCompare(right.model)),
+    [providerCatalogSelectedProvider, providerModelDetailsIndex]
   );
   const detailEditingModelRow = useMemo(() => {
     if (!detailModelsEditing) {
@@ -1227,6 +1250,8 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
       localInputs.id = (localInputs.id || '').toString().trim();
       localInputs.name = normalizeChannelIdentifier(localInputs.name);
       localInputs.protocol = effectiveProtocol;
+      delete localInputs.model_list_url;
+      delete localInputs.default_model_list_url;
       if (localInputs.key === 'undefined|undefined|undefined') {
         localInputs.key = '';
       }
@@ -2246,6 +2271,8 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
             key: '',
             key_preview: data.key_preview || '',
             base_url: data.base_url || '',
+            model_list_url_override: data.model_list_url_override || '',
+            default_model_list_url: data.default_model_list_url || '',
             other: data.other || '',
             channel_models: modelState.channelModels,
             models: modelState.selectedModels,
@@ -2635,6 +2662,63 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
       setAppendingProviderModel(false);
     }
   }, [appendProviderForm, closeAppendProviderModal, loadProviderIndex, t]);
+
+  const openProviderCatalogImport = useCallback(async () => {
+    const providerIndex = await loadProviderIndex({ silent: false, force: true });
+    if (!providerIndex || providerIndex.providerOptions.length === 0) return;
+    const preferredProvider = providerIndex.providerOptions.find((option) =>
+      visibleChannelModels.some(
+        (row) => normalizeProviderIdentifier(row?.provider) === normalizeProviderIdentifier(option.value)
+      )
+    )?.value || providerIndex.providerOptions[0].value;
+    setProviderCatalogSelectedProvider(preferredProvider);
+    setProviderCatalogSelectedModels([]);
+    setProviderCatalogKeyword('');
+    setProviderCatalogImportOpen(true);
+  }, [loadProviderIndex, visibleChannelModels]);
+
+  const importProviderCatalogModels = useCallback(async () => {
+    const provider = (providerCatalogSelectedProvider || '').toString().trim();
+    const selected = new Set(providerCatalogSelectedModels);
+    const existing = new Set(
+      (Array.isArray(inputs.channel_models) ? inputs.channel_models : []).map(
+        (row) => (row?.model || row?.upstream_model || '').toString().trim()
+      )
+    );
+    const candidates = Object.values(providerModelDetailsIndex[provider] || {})
+      .filter((detail) => selected.has(detail.model) && !existing.has(detail.model))
+      .map((detail) => ({
+        model: detail.model,
+        upstream_model: detail.model,
+        provider,
+        type: detail.type || 'text',
+        selected: false,
+      }));
+    if (candidates.length === 0) {
+      showInfo(t('channel.edit.model_selector.catalog_import_empty'));
+      return;
+    }
+    setProviderCatalogImporting(true);
+    try {
+      const ok = await persistDetailChannelModels([
+        ...(Array.isArray(inputs.channel_models) ? inputs.channel_models : []),
+        ...candidates,
+      ]);
+      if (ok) {
+        showSuccess(t('channel.edit.model_selector.catalog_import_success', { count: candidates.length }));
+        setProviderCatalogImportOpen(false);
+      }
+    } finally {
+      setProviderCatalogImporting(false);
+    }
+  }, [
+    inputs.channel_models,
+    persistDetailChannelModels,
+    providerCatalogSelectedModels,
+    providerCatalogSelectedProvider,
+    providerModelDetailsIndex,
+    t,
+  ]);
 
   const handleRunModelTests = useCallback(
     async ({ targetModels = [], targetConfigs = [], scope = 'batch' } = {}) => {
@@ -4130,7 +4214,14 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
     return (
       <>
         <AppFormRow>
-          <AppField label={t('channel.edit.api_base_url')}>
+          <AppField
+            label={t('channel.edit.api_base_url')}
+            labelHelp={
+              <InfoHint label={t('channel.edit.api_base_url_help_label')}>
+                {t('channel.edit.api_base_url_help')}
+              </InfoHint>
+            }
+          >
             <AppInput
               className='router-section-input'
               name='api_base_url'
@@ -4141,10 +4232,48 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
               {...inputReadonlyProps}
             />
           </AppField>
+          <AppField
+            label={t('channel.edit.model_list_url')}
+            labelHelpClassName='router-ui-field-label-help-spread'
+            labelHelp={
+              <>
+                <InfoHint label={t('channel.edit.model_list_url_help_label')}>
+                  {t('channel.edit.model_list_url_help')}
+                </InfoHint>
+                <AppTooltip title={t('channel.edit.model_list_url_reset')}>
+                  <span className='router-info-hint-action-wrap'>
+                    <button
+                      type='button'
+                      className='router-info-hint router-info-hint-action'
+                      aria-label={t('channel.edit.model_list_url_reset')}
+                      disabled={
+                        detailBasicReadonly ||
+                        !(inputs.model_list_url_override || '').trim()
+                      }
+                      onClick={() =>
+                        setInputs((prev) => ({
+                          ...prev,
+                          model_list_url_override: '',
+                        }))
+                      }
+                    >
+                      <AppIcon name='exchange' />
+                    </button>
+                  </span>
+                </AppTooltip>
+              </>
+            }
+          >
+            <AppInput
+              className='router-section-input'
+              name='model_list_url_override'
+              value={(inputs.model_list_url_override || '').trim() || defaultModelListURL}
+              onChange={handleInputChange}
+              autoComplete='new-password'
+              {...inputReadonlyProps}
+            />
+          </AppField>
         </AppFormRow>
-        <div className='router-form-hint router-form-hint-tight'>
-          {t('channel.edit.address_routing_hint')}
-        </div>
       </>
     );
   };
@@ -4427,7 +4556,14 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
               readOnly={detailBasicReadonly}
             />
           </AppField>
-          <AppField label={t('channel.edit.type')}>
+          <AppField
+            label={t('channel.edit.type')}
+            labelHelp={
+              <InfoHint label={t('channel.edit.protocol_hint_label')}>
+                {protocolSelectionHint(t)}
+              </InfoHint>
+            }
+          >
             {detailBasicReadonly ? (
               <AppInput
                 className='router-section-input'
@@ -4447,11 +4583,6 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
             )}
           </AppField>
         </AppFormRow>
-        {!detailBasicReadonly && (
-          <div className='router-form-hint router-form-hint-section'>
-            {protocolSelectionHint(t)}
-          </div>
-        )}
         {renderConnectionFields()}
         {renderAddressRoutingFields()}
         {renderProtocolSpecificFields()}
@@ -4509,6 +4640,26 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
         setAppendProviderForm={setAppendProviderForm}
         providerModelTagOptions={PROVIDER_MODEL_TAG_OPTIONS}
         handleAppendModelToProvider={handleAppendModelToProvider}
+      />
+      <ChannelProviderCatalogImportModal
+        t={t}
+        open={providerCatalogImportOpen}
+        onClose={() => setProviderCatalogImportOpen(false)}
+        loading={providerDataLoading}
+        importing={providerCatalogImporting}
+        providerOptions={providerOptions}
+        provider={providerCatalogSelectedProvider}
+        onProviderChange={(value) => {
+          setProviderCatalogSelectedProvider(value);
+          setProviderCatalogSelectedModels([]);
+        }}
+        models={providerCatalogRows}
+        existingModels={providerCatalogExistingModels}
+        keyword={providerCatalogKeyword}
+        onKeywordChange={setProviderCatalogKeyword}
+        selectedModels={providerCatalogSelectedModels}
+        onSelectedModelsChange={setProviderCatalogSelectedModels}
+        onImport={importProviderCatalogModels}
       />
       {isDetailMode ? (
         <AppFilterHeader
@@ -4590,11 +4741,9 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
                 basicConnectionFields={renderConnectionFields()}
                 addressRoutingFields={renderAddressRoutingFields()}
                 protocolSelectionHintContent={
-                  !detailBasicReadonly ? (
-                    <div className='router-form-hint router-form-hint-section'>
-                      {protocolSelectionHint(t)}
-                    </div>
-                  ) : null
+                  <InfoHint label={t('channel.edit.protocol_hint_label')}>
+                    {protocolSelectionHint(t)}
+                  </InfoHint>
                 }
                 protocolSpecificFields={renderProtocolSpecificFields()}
                 timestamp2string={timestamp2string}
@@ -4634,6 +4783,8 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
                     activeRefreshModelsTask={activeRefreshModelsTask}
                     detailModelMutating={detailModelMutating}
                     handleFetchModels={handleFetchModels}
+                    onOpenProviderCatalogImport={openProviderCatalogImport}
+                    providerCatalogLoading={providerDataLoading}
                     searchedChannelModels={searchedChannelModels}
                     visibleChannelModels={visibleChannelModels}
                     renderedChannelModels={renderedChannelModels}

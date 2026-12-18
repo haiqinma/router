@@ -38,6 +38,9 @@ type PlatformChannel struct {
 	TestTime              int64          `json:"test_time" gorm:"bigint"`
 	ResponseTime          int            `json:"response_time"`
 	BaseURL               *string        `json:"base_url" gorm:"column:base_url;default:''"`
+	ModelListURLOverride  string         `json:"model_list_url_override" gorm:"column:model_list_url;type:text;not null;default:''"`
+	ModelListURL          string         `json:"model_list_url,omitempty" gorm:"-"`
+	DefaultModelListURL   string         `json:"default_model_list_url,omitempty" gorm:"-"`
 	Other                 *string        `json:"other"`
 	Models                string         `json:"models" gorm:"-"`
 	AvailableModels       []string       `json:"available_models,omitempty" gorm:"-"`
@@ -54,6 +57,7 @@ type PlatformChannel struct {
 	ModelsProvided        bool           `json:"-" gorm:"-"`
 	ChannelModelsProvided bool           `json:"-" gorm:"-"`
 	NameProvided          bool           `json:"-" gorm:"-"`
+	ModelListURLProvided  bool           `json:"-" gorm:"-"`
 }
 
 // ChannelCandidate is the shared runtime view used by routing. It embeds
@@ -196,7 +200,27 @@ func (channel *PlatformChannel) ValidateProtocolConfiguration() error {
 			return fmt.Errorf("Volcengine Realtime 渠道 config.app_id 不能为空")
 		}
 	}
+	if err := relaychannel.ValidateModelListURLOverride(channel.ResolveAPIBaseURL(""), channel.GetProtocol(), channel.ModelListURLOverride); err != nil {
+		return err
+	}
 	return nil
+}
+
+func (channel *PlatformChannel) ResolveModelListURL() string {
+	if channel == nil {
+		return ""
+	}
+	if override := strings.TrimSpace(channel.ModelListURLOverride); override != "" {
+		return override
+	}
+	return relaychannel.ResolveModelListURL(channel.ResolveAPIBaseURL(""), channel.GetProtocol())
+}
+
+func (channel *PlatformChannel) ResolveDefaultModelListURL() string {
+	if channel == nil {
+		return ""
+	}
+	return relaychannel.ResolveModelListURL(channel.ResolveAPIBaseURL(""), channel.GetProtocol())
 }
 
 func (channel *PlatformChannel) UsesVolcengineRealtimeEndpoint() bool {

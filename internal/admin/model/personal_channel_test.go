@@ -38,6 +38,56 @@ func TestPersonalProviderCredentialEncryptionRoundTrip(t *testing.T) {
 	}
 }
 
+func TestPersonalChannelModelListURLOverridePersistsAndCanBeCleared(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if err := db.AutoMigrate(&PersonalChannel{}); err != nil {
+		t.Fatalf("migrate personal channels: %v", err)
+	}
+	previousDB := DB
+	previousSecret := config.JWTSecret
+	previousFallbacks := config.JWTFallbackSecrets
+	DB = db
+	config.JWTSecret = "personal-model-list-test-secret"
+	config.JWTFallbackSecrets = nil
+	t.Cleanup(func() {
+		DB = previousDB
+		config.JWTSecret = previousSecret
+		config.JWTFallbackSecrets = previousFallbacks
+	})
+
+	connection := &PersonalChannel{
+		UserId: "user-a", Name: "OpenAI", Protocol: "openai",
+		BaseURL:              "https://1.1.1.1/v1",
+		ModelListURLOverride: "https://1.1.1.1/catalog/models",
+		Models:               []string{"gpt-test"}, Status: PersonalChannelStatusEnabled,
+	}
+	if err := CreatePersonalChannel(connection, "test-key"); err != nil {
+		t.Fatalf("create personal channel: %v", err)
+	}
+	loaded, err := GetPersonalChannel("user-a", connection.Id)
+	if err != nil {
+		t.Fatalf("get personal channel: %v", err)
+	}
+	if loaded.ModelListURL != "https://1.1.1.1/catalog/models" {
+		t.Fatalf("effective model list URL = %q", loaded.ModelListURL)
+	}
+
+	loaded.ModelListURLOverride = ""
+	if err := UpdatePersonalChannel(loaded, nil); err != nil {
+		t.Fatalf("clear model list override: %v", err)
+	}
+	loaded, err = GetPersonalChannel("user-a", connection.Id)
+	if err != nil {
+		t.Fatalf("reload personal channel: %v", err)
+	}
+	if loaded.ModelListURLOverride != "" || loaded.ModelListURL != "https://1.1.1.1/v1/models" {
+		t.Fatalf("cleared override was not restored to default: override=%q effective=%q", loaded.ModelListURLOverride, loaded.ModelListURL)
+	}
+}
+
 func TestListPersonalChannelModelsOnlyReturnsEnabledConnectionModels(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{})
 	if err != nil {

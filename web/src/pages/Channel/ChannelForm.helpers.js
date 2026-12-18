@@ -151,6 +151,63 @@ const missingRequiredBillingCredentialField = (fields, credentials) => {
 const resolveEffectiveAPIBaseURL = (inputs, config) =>
   normalizeBaseURL(config?.api_base_url || inputs?.base_url || '');
 
+const resolveDefaultModelListURL = (baseURL, protocol) => {
+  let base = normalizeBaseURL(baseURL);
+  const name = (protocol || '').toString().trim().toLowerCase();
+  if (!base) {
+    base = {
+      openai: 'https://api.openai.com',
+      anthropic: 'https://api.anthropic.com',
+      gemini: 'https://generativelanguage.googleapis.com',
+      ali: 'https://dashscope.aliyuncs.com',
+      deepseek: 'https://api.deepseek.com',
+      zhipu: 'https://open.bigmodel.cn',
+      volcengine: 'https://ark.cn-beijing.volces.com',
+    }[name] || '';
+  }
+  if (!base) return '';
+  const lower = base.toLowerCase();
+  if (name === 'ali') {
+    return lower.endsWith('/compatible-mode/v1')
+      ? `${base}/models`
+      : `${base}/compatible-mode/v1/models`;
+  }
+  if (name === 'deepseek') {
+    try {
+      const parsed = new URL(base);
+      if (parsed.pathname.replace(/\/+$/, '') === '/anthropic') {
+        parsed.pathname = '';
+        parsed.search = '';
+        parsed.hash = '';
+        base = parsed.toString().replace(/\/+$/, '');
+      }
+    } catch {
+      return '';
+    }
+    return `${base}/models`;
+  }
+  if (name === 'gemini') {
+    return /\/(v1beta\/openai|v1beta|v1)$/i.test(base)
+      ? `${base}/models`
+      : `${base}/v1beta/models`;
+  }
+  if (name === 'zhipu') {
+    if (lower.endsWith('/models')) return base;
+    if (lower.endsWith('/api/paas/v4') || lower.endsWith('/api/v1')) {
+      return `${base}/models`;
+    }
+    return `${base}/api/paas/v4/models`;
+  }
+  if (name === 'volcengine' || name === 'doubao') {
+    return lower.endsWith('/api/v3')
+      ? `${base}/models`
+      : `${base}/api/v3/models`;
+  }
+  return /\/(v1|openai|v1beta\/openai)$/i.test(base)
+    ? `${base}/models`
+    : `${base}/v1/models`;
+};
+
 const CHANNEL_IDENTIFIER_PATTERN = /^[a-z0-9-]+$/;
 const CHANNEL_IDENTIFIER_MAX_LENGTH = 64;
 const CHANNEL_ENDPOINT_COLUMN_WIDTHS = ['28%', '18%', '10%', '34%', '10%'];
@@ -2211,6 +2268,7 @@ const CHANNEL_ORIGIN_INPUTS = {
   key: '',
   key_preview: '',
   base_url: '',
+  model_list_url_override: '',
   other: '',
   channel_models: [],
   models: [],
@@ -2386,6 +2444,7 @@ export {
   resolveChannelBillingSourceValue,
   resolveDisplayProtocolFromChannelPayload,
   resolveEffectiveAPIBaseURL,
+  resolveDefaultModelListURL,
   resolveEffectiveProtocolFromInputs,
   resolveModelTestStreamEnabled,
   resolveProtocolFromChannelPayload,

@@ -3,16 +3,17 @@ package channel
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/yeying-community/router/common/client"
 	commonutils "github.com/yeying-community/router/common/utils"
 	"github.com/yeying-community/router/internal/admin/model"
 	channelsvc "github.com/yeying-community/router/internal/admin/service/channel"
-	"github.com/yeying-community/router/internal/relay/adaptor/deepseek"
 	relaychannel "github.com/yeying-community/router/internal/relay/channel"
 )
 
@@ -53,29 +54,7 @@ type channelModelFetchTrace struct {
 }
 
 func resolveModelsURL(baseURL string, protocol string) string {
-	resolvedBaseURL := strings.TrimRight(strings.TrimSpace(baseURL), "/")
-	switch relaychannel.NormalizeProtocolName(protocol) {
-	case "ali":
-		lower := strings.ToLower(resolvedBaseURL)
-		if strings.HasSuffix(lower, "/compatible-mode/v1") {
-			return resolvedBaseURL + "/models"
-		}
-		return resolvedBaseURL + "/compatible-mode/v1/models"
-	case "deepseek":
-		return deepseek.ModelsURL(resolvedBaseURL)
-	case "gemini":
-		if strings.HasSuffix(strings.ToLower(resolvedBaseURL), "/v1beta") || strings.HasSuffix(strings.ToLower(resolvedBaseURL), "/v1") {
-			return resolvedBaseURL + "/models"
-		}
-		return resolvedBaseURL + "/v1beta/models"
-	}
-	lower := strings.ToLower(resolvedBaseURL)
-	if strings.HasSuffix(lower, "/v1") ||
-		strings.HasSuffix(lower, "/openai") ||
-		strings.HasSuffix(lower, "/v1beta/openai") {
-		return resolvedBaseURL + "/models"
-	}
-	return resolvedBaseURL + "/v1/models"
+	return relaychannel.ResolveModelListURL(baseURL, protocol)
 }
 
 func normalizeChannelModelTypeHint(raw string) string {
@@ -171,11 +150,8 @@ func inferModelTypeFromModalities(groups ...[]string) string {
 	return fallback
 }
 
-func fetchChannelModelsDetailed(ctx context.Context, protocol, key, baseURL, providerFilter string) ([]model.ChannelModel, channelModelFetchTrace, error) {
+func fetchChannelModelsDetailed(ctx context.Context, protocol, key, baseURL, modelListURLOverride, providerFilter string) ([]model.ChannelModel, channelModelFetchTrace, error) {
 	trace := channelModelFetchTrace{}
-	if usesProviderOfficialModelsForSync(protocol) {
-		return fetchChannelModelsFromProviderOfficialData(protocol, providerFilter, trace)
-	}
 	trimmedKey := strings.TrimSpace(key)
 	if trimmedKey == "" {
 		return nil, trace, fmt.Errorf("请先填写 Key")
@@ -185,7 +161,13 @@ func fetchChannelModelsDetailed(ctx context.Context, protocol, key, baseURL, pro
 		return nil, trace, fmt.Errorf("请先填写 Base URL")
 	}
 
-	modelsURL := resolveModelsURL(trimmedBaseURL, protocol)
+	modelsURL := strings.TrimSpace(modelListURLOverride)
+	if modelsURL == "" {
+		modelsURL = resolveModelsURL(trimmedBaseURL, protocol)
+	}
+	if err := relaychannel.ValidateModelListURLOverride(trimmedBaseURL, protocol, modelsURL); err != nil {
+		return nil, trace, err
+	}
 	trace.ModelsURL = modelsURL
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, modelsURL, nil)
 	if err != nil {
@@ -194,7 +176,21 @@ func fetchChannelModelsDetailed(ctx context.Context, protocol, key, baseURL, pro
 	setModelsRequestHeaders(httpReq, protocol, trimmedKey)
 	trace.RequestPayload = buildHTTPRequestPayloadForLog(httpReq.Method, modelsURL, httpReq.Header, nil)
 
-	resp, err := client.HTTPClient.Do(httpReq)
+	requestClient := *http.DefaultClient
+	if client.HTTPClient != nil {
+		requestClient = *client.HTTPClient
+	}
+	originalURL, _ := url.Parse(modelsURL)
+	requestClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		if originalURL == nil || !sameModelListOrigin(originalURL, req.URL) {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	}
+	resp, err := requestClient.Do(httpReq)
 	if err != nil {
 		trace.ResponsePayload = marshalJSONForLog(map[string]any{
 			"error": err.Error(),
@@ -209,6 +205,23 @@ func fetchChannelModelsDetailed(ctx context.Context, protocol, key, baseURL, pro
 		return nil, trace, fmt.Errorf("读取模型列表失败")
 	}
 	trace.ResponsePayload = buildHTTPResponsePayloadForLog(resp.StatusCode, resp.Header, body)
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		message := fmt.Sprintf("模型列表请求失败（HTTP %d）", resp.StatusCode)
+		var errorPayload struct {
+			Error struct {
+				Message string `json:"message"`
+			} `json:"error"`
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(body, &errorPayload) == nil {
+			if value := strings.TrimSpace(errorPayload.Error.Message); value != "" {
+				message = value
+			} else if value := strings.TrimSpace(errorPayload.Message); value != "" {
+				message = value
+			}
+		}
+		return nil, trace, fmt.Errorf("%s", message)
+	}
 
 	var parsed openAIModelsResponse
 	modelCandidates := make([]string, 0)
@@ -233,14 +246,6 @@ func fetchChannelModelsDetailed(ctx context.Context, protocol, key, baseURL, pro
 			modelTypes[id] = inferUpstreamModelCardType(item)
 		}
 	}
-	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		message := fmt.Sprintf("模型列表请求失败（HTTP %d）", resp.StatusCode)
-		if parsed.Error != nil && strings.TrimSpace(parsed.Error.Message) != "" {
-			message = parsed.Error.Message
-		}
-		return nil, trace, fmt.Errorf("%s", message)
-	}
-
 	modelCandidates = model.NormalizeChannelModelIDsPreserveOrder(modelCandidates)
 	providerByModel, err := model.LoadUniqueProviderMapByModels(modelCandidates)
 	if err != nil {
@@ -289,58 +294,27 @@ func fetchChannelModelsDetailed(ctx context.Context, protocol, key, baseURL, pro
 	return modelRows, trace, nil
 }
 
-func usesProviderOfficialModelsForSync(protocol string) bool {
-	switch relaychannel.NormalizeProtocolName(protocol) {
-	case "volcengine", "zhipu":
-		return true
-	default:
+func sameModelListOrigin(left *url.URL, right *url.URL) bool {
+	if left == nil || right == nil {
 		return false
 	}
-}
-
-func fetchChannelModelsFromProviderOfficialData(protocol string, providerFilter string, trace channelModelFetchTrace) ([]model.ChannelModel, channelModelFetchTrace, error) {
-	provider := commonutils.NormalizeProvider(providerFilter)
-	if provider == "" {
-		provider = commonutils.NormalizeProvider(relaychannel.NormalizeProtocolName(protocol))
-	}
-	if provider == "" {
-		return nil, trace, fmt.Errorf("未识别供应商")
-	}
-	details, err := model.ListActiveProviderModelDetailsWithDB(model.DB, provider)
-	if err != nil {
-		return nil, trace, fmt.Errorf("加载供应商模型信息失败: %w", err)
-	}
-	if len(details) == 0 {
-		return nil, trace, fmt.Errorf("未找到供应商官方模型，请先执行供应商模型迁移")
-	}
-	rows := make([]model.ChannelModel, 0, len(details))
-	seen := make(map[string]struct{}, len(details))
-	for _, detail := range details {
-		modelName := strings.TrimSpace(detail.Model)
-		if modelName == "" {
-			continue
+	leftPort := left.Port()
+	if leftPort == "" {
+		if strings.EqualFold(left.Scheme, "https") {
+			leftPort = "443"
+		} else if strings.EqualFold(left.Scheme, "http") {
+			leftPort = "80"
 		}
-		if _, ok := seen[modelName]; ok {
-			continue
+	}
+	rightPort := right.Port()
+	if rightPort == "" {
+		if strings.EqualFold(right.Scheme, "https") {
+			rightPort = "443"
+		} else if strings.EqualFold(right.Scheme, "http") {
+			rightPort = "80"
 		}
-		seen[modelName] = struct{}{}
-		rows = append(rows, model.ChannelModel{
-			Model:         modelName,
-			UpstreamModel: providerOfficialUpstreamModel(provider, modelName),
-			Provider:      provider,
-			Type:          detail.Type,
-			Selected:      false,
-		})
 	}
-	if len(rows) == 0 {
-		return nil, trace, fmt.Errorf("未找到供应商官方模型")
-	}
-	return rows, trace, nil
-}
-
-func providerOfficialUpstreamModel(provider string, modelName string) string {
-	normalizedModel := strings.TrimSpace(modelName)
-	return normalizedModel
+	return strings.EqualFold(left.Scheme, right.Scheme) && strings.EqualFold(left.Hostname(), right.Hostname()) && leftPort == rightPort
 }
 
 func loadChannelSyncState(protocol string, key string, baseURL string, channelID string, configRaw json.RawMessage, selectedModels []string, channelModels []model.ChannelModel, testModel string) (*model.PlatformChannel, string, error) {

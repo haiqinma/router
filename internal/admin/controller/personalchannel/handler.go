@@ -37,13 +37,14 @@ func UpdateDefaultGroup(c *gin.Context) {
 }
 
 type connectionInput struct {
-	Name     string   `json:"name"`
-	Protocol string   `json:"protocol"`
-	BaseURL  string   `json:"base_url"`
-	APIKey   string   `json:"api_key"`
-	Models   []string `json:"models"`
-	Priority int64    `json:"priority"`
-	Status   int      `json:"status"`
+	Name                 string   `json:"name"`
+	Protocol             string   `json:"protocol"`
+	BaseURL              string   `json:"base_url"`
+	ModelListURLOverride *string  `json:"model_list_url_override"`
+	APIKey               string   `json:"api_key"`
+	Models               []string `json:"models"`
+	Priority             int64    `json:"priority"`
+	Status               int      `json:"status"`
 }
 
 type modelRouteInput struct {
@@ -63,7 +64,9 @@ func connectionOutput(row *model.PersonalChannel, runtime model.ChannelRuntimeMe
 		"id": row.Id, "channel_id": model.PersonalChannelIDPrefix + row.Id,
 		"source_kind": "personal", "visibility": "private", "owner_id": row.UserId,
 		"name": row.Name, "protocol": row.Protocol, "base_url": row.BaseURL, "models": row.Models,
-		"priority": row.Priority, "status": row.Status, "created_at": row.CreatedAt, "updated_at": row.UpdatedAt,
+		"model_list_url": row.ModelListURL, "model_list_url_override": row.ModelListURLOverride,
+		"default_model_list_url": row.DefaultModelListURL,
+		"priority":               row.Priority, "status": row.Status, "created_at": row.CreatedAt, "updated_at": row.UpdatedAt,
 		"credential_configured": row.CredentialConfigured,
 		"verification":          gin.H{"last_checked_at": row.LastCheckedAt, "ok": row.LastCheckOK, "error": row.LastCheckError},
 		"last_checked_at":       row.LastCheckedAt, "last_check_ok": row.LastCheckOK, "last_check_error": row.LastCheckError,
@@ -123,7 +126,11 @@ func CreateConnection(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "请求格式无效"})
 		return
 	}
-	row := &model.PersonalChannel{UserId: c.GetString(ctxkey.Id), Name: input.Name, Protocol: input.Protocol, BaseURL: input.BaseURL, Models: input.Models, Priority: input.Priority, Status: input.Status}
+	modelListURLOverride := ""
+	if input.ModelListURLOverride != nil {
+		modelListURLOverride = *input.ModelListURLOverride
+	}
+	row := &model.PersonalChannel{UserId: c.GetString(ctxkey.Id), Name: input.Name, Protocol: input.Protocol, BaseURL: input.BaseURL, ModelListURLOverride: modelListURLOverride, Models: input.Models, Priority: input.Priority, Status: input.Status}
 	if err := model.CreatePersonalChannel(row, input.APIKey); err != nil {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
 		return
@@ -147,7 +154,11 @@ func UpdateConnection(c *gin.Context) {
 	if status == 0 {
 		status = existing.Status
 	}
-	row := &model.PersonalChannel{Id: existing.Id, UserId: userID, Name: input.Name, Protocol: input.Protocol, BaseURL: input.BaseURL, Models: input.Models, Priority: input.Priority, Status: status}
+	modelListURLOverride := existing.ModelListURLOverride
+	if input.ModelListURLOverride != nil {
+		modelListURLOverride = *input.ModelListURLOverride
+	}
+	row := &model.PersonalChannel{Id: existing.Id, UserId: userID, Name: input.Name, Protocol: input.Protocol, BaseURL: input.BaseURL, ModelListURLOverride: modelListURLOverride, Models: input.Models, Priority: input.Priority, Status: status}
 	var credential *string
 	if strings.TrimSpace(input.APIKey) != "" {
 		credential = &input.APIKey
