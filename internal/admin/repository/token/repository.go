@@ -257,7 +257,7 @@ func CreateWithGroupRouteOrder(token *model.Token, groupIDs []string) error {
 }
 
 func tokenUpdateFields(token *model.Token) []string {
-	fields := []string{"name", "status", "expired_time", "remain_quota", "unlimited_quota", "remain_request_count", "unlimited_request_count", "rpm_limit", "concurrency_limit", "models", "route_policy", "subnet", "updated_time"}
+	fields := []string{"name", "status", "expired_time", "remain_quota", "unlimited_quota", "remain_request_count", "unlimited_request_count", "rpm_limit", "concurrency_limit", "output_tps_limit", "models", "route_policy", "subnet", "updated_time"}
 	if token.AutoFailover != nil {
 		fields = append(fields, "auto_failover")
 	}
@@ -275,6 +275,10 @@ func normalizeAdmissionLimits(token *model.Token) {
 	if token.ConcurrencyLimit == nil {
 		zero := int64(0)
 		token.ConcurrencyLimit = &zero
+	}
+	if token.OutputTPSLimit == nil {
+		zero := int64(0)
+		token.OutputTPSLimit = &zero
 	}
 }
 

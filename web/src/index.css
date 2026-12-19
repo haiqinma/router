@@ -6219,7 +6219,7 @@ html[data-theme='dark'] .router-ui-modal .ant-modal-close {
 }
 
 .router-ui-form-row.router-token-admission-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: start;
 }
 

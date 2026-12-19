@@ -341,6 +341,7 @@ func TokenAuth() func(c *gin.Context) {
 			c.Set(ctxkey.TokenId, token.Id)
 			c.Set(ctxkey.TokenRPMLimit, model.ResolveTokenAdmissionLimit(int64(config.ModelAPITokenRPM), token.RPMLimit))
 			c.Set(ctxkey.TokenConcurrencyLimit, model.ResolveTokenAdmissionLimit(int64(config.ModelAPITokenConcurrency), token.ConcurrencyLimit))
+			c.Set(ctxkey.TokenOutputTPSLimit, model.ResolveTokenAdmissionLimit(int64(config.ModelAPITokenOutputTPS), token.OutputTPSLimit))
 			c.Set(ctxkey.TokenName, token.Name)
 			c.Set(ctxkey.TokenRemainQuota, token.RemainQuota)
 			c.Set(ctxkey.TokenUnlimitedQuota, token.UnlimitedQuota)

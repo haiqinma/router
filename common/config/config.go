@@ -241,8 +241,10 @@ var (
 	// limits are server-side ceilings that a token may tighten independently.
 	ModelAPIUserRPM                 = 0
 	ModelAPIUserConcurrency         = 0
+	ModelAPIUserOutputTPS           = 0
 	ModelAPITokenRPM                = 0
 	ModelAPITokenConcurrency        = 0
+	ModelAPITokenOutputTPS          = 0
 	ModelAPIConcurrencyLeaseSeconds = 120
 
 	UploadRateLimitNum            = 10

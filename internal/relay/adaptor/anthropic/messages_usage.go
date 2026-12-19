@@ -64,7 +64,11 @@ func relayMessagesResponse(c *gin.Context, resp *http.Response) (*model.Usage, *
 	return &usage, nil
 }
 
-func relayMessagesStreamResponse(c *gin.Context, resp *http.Response) (*model.Usage, *model.ErrorWithStatusCode) {
+func relayMessagesStreamResponse(c *gin.Context, resp *http.Response, modelNames ...string) (*model.Usage, *model.ErrorWithStatusCode) {
+	modelName := ""
+	if len(modelNames) > 0 {
+		modelName = modelNames[0]
+	}
 	copyResponseHeaders(c, resp.Header)
 	c.Writer.WriteHeader(resp.StatusCode)
 
@@ -83,12 +87,30 @@ func relayMessagesStreamResponse(c *gin.Context, resp *http.Response) (*model.Us
 	})
 
 	var claudeUsage Usage
+	currentEvent := ""
+	eventLines := make([]string, 0, 4)
+	flushEvent := func() error {
+		if len(eventLines) == 0 {
+			return nil
+		}
+		lines := append([]string(nil), eventLines...)
+		eventLines = eventLines[:0]
+		return openai.WriteThrottledSSEEvent(c, lines, currentEvent, modelName)
+	}
 	for scanner.Scan() {
 		line := scanner.Text()
-		if _, err := c.Writer.Write([]byte(line + "\n")); err != nil {
-			return nil, openai.ErrorWrapper(err, "copy_response_body_failed", http.StatusInternalServerError)
+		line = strings.TrimSuffix(line, "\r")
+		if line == "" {
+			if err := flushEvent(); err != nil {
+				return nil, openai.ErrorWrapper(err, "copy_response_body_failed", http.StatusInternalServerError)
+			}
+			currentEvent = ""
+			continue
 		}
-		c.Writer.Flush()
+		eventLines = append(eventLines, line)
+		if strings.HasPrefix(line, "event:") {
+			currentEvent = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
+		}
 
 		if !strings.HasPrefix(line, "data:") {
 			continue
@@ -108,6 +130,9 @@ func relayMessagesStreamResponse(c *gin.Context, resp *http.Response) (*model.Us
 		if claudeResponse.Usage != nil {
 			accumulateClaudeUsage(&claudeUsage, *claudeResponse.Usage)
 		}
+	}
+	if err := flushEvent(); err != nil {
+		return nil, openai.ErrorWrapper(err, "copy_response_body_failed", http.StatusInternalServerError)
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, openai.ErrorWrapper(err, "read_response_body_failed", http.StatusInternalServerError)

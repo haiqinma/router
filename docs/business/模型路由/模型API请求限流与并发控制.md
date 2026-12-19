@@ -1,13 +1,13 @@
 # 模型 API 请求限流与并发控制
 
-本文定义 API Token 模型调用的请求频率和在途并发准入。限额在 Router 入口生效，供给渠道、分组和计费来源不改变用户与 Token 的准入边界。
+本文定义 API Token 模型调用的请求频率、在途并发准入和流式响应输出速度。限额在 Router 入口生效，供给渠道、分组和计费来源不改变用户与 Token 的准入边界。
 
 ## 控制范围
 
 | 范围 | 控制内容 | 配置位置 | 作用范围 |
 | --- | --- | --- | --- |
-| 用户 | 每分钟请求数、同时在途请求数 | `rate_limit.model_api_user_rpm`、`rate_limit.model_api_user_concurrency` | 同一用户的全部 API Token 合计 |
-| API Token | 每分钟请求数、同时在途请求数 | Token 的 `rpm_limit`、`concurrency_limit`，以及服务端 `rate_limit.model_api_token_*` 上限 | 单个 Token |
+| 用户 | 每分钟请求数、同时在途请求数、流式输出估算 TPS | `rate_limit.model_api_user_rpm`、`rate_limit.model_api_user_concurrency`、`rate_limit.model_api_user_output_tps` | 同一用户的全部 API Token 合计 |
+| API Token | 每分钟请求数、同时在途请求数、流式输出估算 TPS | Token 的 `rpm_limit`、`concurrency_limit`、`output_tps_limit`，以及服务端 `rate_limit.model_api_token_*` 上限 | 单个 Token |
 | 购买权益 | 套餐或充值配置的并发数 | 现有套餐、充值配置 | 对应权益计数范围，继续生效 |
 
 所有配置的 `0` 表示不启用这一层限制。Token 的 `0` 表示继承服务端 Token 限制。Token 显式配置的正数可以进一步收紧服务端 Token 限制，不能放宽服务端设置。用户级和 Token 级限制同时生效，实际可用额度取所有适用限制的交集。
@@ -54,8 +54,10 @@ RPM 和并发检查位于 Token 鉴权之后、渠道选路之前。限流拒绝
 rate_limit:
   model_api_user_rpm: 0
   model_api_user_concurrency: 0
+  model_api_user_output_tps: 0
   model_api_token_rpm: 0
   model_api_token_concurrency: 0
+  model_api_token_output_tps: 0
   model_api_concurrency_lease_seconds: 120
 ```
 
@@ -65,7 +67,113 @@ Token 编辑页可以为单枚 Token 设置 `rpm_limit` 和 `concurrency_limit`�
 
 ## 响应速度的边界
 
-本阶段不限制单次响应的输出速度。上游生成快慢保持原样向客户端转发。每分钟请求数限制调用频率，每分钟 Token 用量和输出 Token 每秒限制属于后续独立能力。
+阶段一只限制请求频率和在途并发，不限制单次响应的输出速度。上游生成快慢保持原样向客户端转发。
+
+输出速度控制是独立能力。它限制 Router 向客户端交付流式文本内容的速度，不能降低上游模型生成速度，也不能减少已经发生的上游费用。每分钟输出 Token 总量属于用量预算，和输出速度限制是不同能力，本方案不包含用量预算。
+
+输出 TPS 也不改变 YYC 计费、Token 余额或上游结算数量。计费仍按现有用量和价格规则执行。
+
+## 阶段二，流式文本输出 TPS
+
+### 控制目标
+
+阶段二增加流式文本响应的输出速度上限，单位为估算输出 Token 每秒（TPS）。请求继续正常进入上游，Router 在响应过程中按配置控制内容交付节奏。达到速度上限时，Router 暂停向客户端发送后续内容，并对上游读取施加背压。
+
+此控制发生在 Router 到客户端的响应链路上。上游可能继续生成并缓冲内容，因此不能承诺减少上游生成费用，也不能用它替代用户并发限制。
+
+### 限制范围
+
+| 范围 | 控制方式 | 配置入口 | 生效范围 |
+| --- | --- | --- | --- |
+| 用户 | 用户所有 Token、所有 Router 实例的流式输出合计上限 | `rate_limit.model_api_user_output_tps` | 同一用户的流式文本请求共享一个速度预算 |
+| API Token | 单个 Token 的流式输出上限 | Token 的 `output_tps_limit`，受 `rate_limit.model_api_token_output_tps` 服务端上限约束 | 同一 Token 的流式文本请求合计 |
+
+沿用阶段一的配置语义。配置值为 `0` 时不增加对应层的限制；Token 值为 `0` 时继承服务端 Token 上限。用户级限制和 Token 级限制同时生效，较严格的一层决定实际速度。购买权益已有并发限制保持独立。
+
+正常运行时，速度预算应跨用户的多个 Token、跨 Router 实例共享。当前 Router 已强依赖 Redis，阶段二继续使用 Redis 协调速度预算。用户桶和 Token 桶应在同一个 Redis 原子操作中预留，避免其中一层扣减成功、另一层失败后产生计量偏差。
+
+### 协议边界
+
+首期按客户端收到的协议结构判断支持范围，不按上游供应商名称判断。纳入 OpenAI Chat Completions、OpenAI Completions、OpenAI Responses 和 Anthropic Messages 的文本流，以及已转换为这些响应结构的供应商适配器。按增量中的可见文本、推理文本和工具参数估算输出 Token。Responses 的增量事件参与速度计量，`response.output_text.done`、`response.output_item.done` 和 `response.completed` 等最终状态事件保留完整快照并按上游顺序发送，避免拆坏协议事件或对同一段文本重复计量。符合 SSE 规范的多行 `data` 字段会先按事件规则合并，再作为一个 JSON 增量解析。大型增量拆分为多个事件时，Router 会连续调整 `sequence_number`，并同步修正后续 Responses 事件的序号。最终状态事件在对应增量之后处理，因此客户端仍需等待受 TPS 控制的增量完成后才会收到快照。其他协议须有对应的结构解析与 E2E 覆盖后才能纳入，避免解析不到文本时限速被静默绕过。
+
+以下请求首期不纳入输出 TPS 控制：
+
+- 非流式请求。响应一次性返回完整 JSON，逐字节延迟会增加等待时间，却不会形成客户端可见的逐 Token 输出。
+- 音频、图片、视频及其他二进制输出。这些响应没有通用的文本 Token 计量单位。
+- Realtime WebSocket。其双向事件流需要独立定义计量和节流行为。
+- 没有被 Router 识别和验证过输出增量结构的供应商协议。
+
+未纳入的请求继续按现有行为返回。管理界面和配置说明需明确列出实际支持的协议，避免用户误以为所有响应类型都已限速。
+
+Token 估算不等同于上游账单中的精确 Token 数。不同供应商可能使用不同 tokenizer，首期应使用 Router 现有模型 tokenizer 估算并在界面标注“估算 TPS”。如果某协议不能稳定提取输出增量或无法进行合理估算，应保持原样转发，不应用猜测值限制请求。
+
+### 超限、突发与故障行为
+
+TPS 使用共享令牌桶速率，桶容量最多为一秒的配置额度，允许短时突发，持续输出受配置速率约束。它表示平滑平均速度上限，不保证任意瞬间都不超过该数值。超过桶容量的单个增量按协议拆成多个合法的文本增量再交付，不能因为上游把大量文本放入一个 SSE 事件就绕过速度限制。拆分只改变增量分块，不改变事件顺序、最终文本和工具参数内容。
+
+流式响应开始后，TPS 超限不返回 HTTP 429，因为响应状态码和响应头已经发送。Router 应延迟后续流内容，保持 SSE 事件顺序与内容完整。并发准入槽位在限速等待期间继续占用。
+
+### Redis 故障降级
+
+Redis 发生运行时故障时，区分新请求和已经开始的请求。
+
+- 新请求的 RPM 或并发准入需要 Redis 计数时，沿用阶段一的 fail-closed 行为，返回 HTTP 503，不进入上游。未配置阶段一准入限制时，新请求行为继续由 Router readiness 和部署流量管理决定。
+- 已经开始的流式响应不因输出 TPS 的 Redis 操作失败而终止。该流固定切换到当前实例内的用户与 Token 速度桶，按相同 TPS 尽力继续发送，并记录降级日志。一个流在结束前保持本地模式，避免 Redis 短暂恢复时在共享计数和本地计数间反复切换。
+- 阶段一的在途并发租约续期失败或租约丢失时，已经开始的请求转为本地降级并继续。新请求在 Redis 不可用期间仍按上面的规则准入。
+- 本地降级只能限制单个 Router 实例上的同一用户和 Token。多个实例同时降级时，集群总输出速度与在途并发可能暂时达到单实例上限乘以参与处理的实例数。跨实例保证在 Redis 恢复前暂停。这是保留已有流的明确容量取舍，结构化日志应记录降级原因、用户和 Token 标识。当前 Router 没有独立的输出 TPS 降级指标端点。
+- Redis 恢复后，已经降级的流保持本地模式直至结束。新请求恢复共享 Redis 准入。每个实例的本地在途计数可防止该实例对降级中的用户和 Token 继续过量接入，但无法获知其他实例的降级请求。
+
+这套降级行为优先保留已经交付部分内容的流，同时维持单实例内的速度约束。它不保证 Redis 故障期间的集群级严格限额。若产品要求集群限额绝不超出，则必须终止未能续约或计量的流，和“不终止已有流”的目标存在直接冲突。
+
+### 请求流程
+
+```plantuml
+@startuml
+title 流式响应输出速度控制
+actor Client
+participant "Router API" as Router
+participant "Redis output limiter" as Redis
+participant Upstream
+
+Client -> Router : 发起流式模型请求
+Router -> Redis : 阶段一 RPM 与并发准入
+Redis --> Router : 允许
+Router -> Upstream : 转发请求
+loop 收到每个可识别的输出增量
+  Upstream --> Router : 文本、推理或工具参数增量
+  Router -> Router : 估算输出 Token 数
+  Router -> Redis : 预留用户与 Token 速度预算
+  Redis --> Router : 等待时长 / Redis 错误
+  alt Redis 可用
+    Router -> Router : 按共享预算等待并保持事件顺序
+  else Redis 错误
+    Router -> Router : 切换当前流到本地用户与 Token 速度桶
+  end
+  Router --> Client : 按预算交付流内容
+end
+Router -> Redis : 释放阶段一并发租约
+@enduml
+```
+
+### 验收场景
+
+Router 单元测试和 Tester E2E 应分别覆盖以下行为：
+
+1. 单个流式请求的交付速度在所配置的估算 TPS 附近受控，SSE 事件可被客户端完整解析。
+2. 同一用户使用多个 Token 发起并发流式请求时，共享用户速度预算。
+3. 同一 Token 的并发流式请求共享 Token 速度预算，其他 Token 的独立预算不串扰。
+4. 两个 Router 实例连接同一 Redis 时，用户与 Token 的速度预算跨实例共享。
+5. 未配置速度限制时，响应行为与当前版本一致。
+6. 非流式、音频、图片、视频和 WebSocket 请求保持原行为。
+7. SSE 断连、上游失败和取消时，清理请求与并发租约，不遗留占用；Router 单元测试注入 Redis 故障，验证新请求在需要共享准入时返回 503，已有流切换本地限制并正常完成。
+8. 超长输出增量、工具调用增量、推理增量以及没有文本增量的事件不会破坏 SSE 格式或错误计数。
+9. 单个上游增量大于令牌桶容量时，分块交付也满足 TPS 上限，重组后的文本与原始输出逐字节一致。
+10. 未受限请求在无速率配置时不触发逐事件 Redis 调用；开启限速后的 Redis 操作量和等待延迟需通过并发负载测试。
+11. 多个实例同时进入本地降级时，已有流继续完成并受各自实例的本地速度与并发计数约束；测试和告警明确显示集群限额可能按降级实例数放大。
+
+## 后续阶段边界
+
+输出 TPS 不限制一段时间内的总输出 Token 数。每分钟 Token 用量、用户消费预算及流式音频/视频速率需要另行定义和评审。
 
 ## 验收
 

@@ -169,6 +169,7 @@ func TestAddTokenReturnsRawKey(t *testing.T) {
 		"unlimited_quota":   false,
 		"rpm_limit":         17,
 		"concurrency_limit": 3,
+		"output_tps_limit":  40,
 	}
 	payloadBytes, err := json.Marshal(body)
 	if err != nil {
@@ -215,6 +216,9 @@ func TestAddTokenReturnsRawKey(t *testing.T) {
 	if stored.ConcurrencyLimit == nil || *stored.ConcurrencyLimit != 3 {
 		t.Fatalf("ConcurrencyLimit=%v, want 3", stored.ConcurrencyLimit)
 	}
+	if stored.OutputTPSLimit == nil || *stored.OutputTPSLimit != 40 {
+		t.Fatalf("OutputTPSLimit=%v, want 40", stored.OutputTPSLimit)
+	}
 }
 
 func TestValidateTokenRejectsNegativeAdmissionLimits(t *testing.T) {
@@ -225,6 +229,7 @@ func TestValidateTokenRejectsNegativeAdmissionLimits(t *testing.T) {
 	}{
 		{name: "negative RPM", token: model.Token{RPMLimit: int64Pointer(-1)}},
 		{name: "negative concurrency", token: model.Token{ConcurrencyLimit: int64Pointer(-1)}},
+		{name: "negative output TPS", token: model.Token{OutputTPSLimit: int64Pointer(-1)}},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())

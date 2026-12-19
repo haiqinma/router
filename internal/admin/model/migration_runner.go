@@ -146,6 +146,13 @@ func mainVersionedMigrations() []versionedMigration {
 			},
 		},
 		{
+			Version:     "202612191000_api_token_output_tps_limit",
+			Description: "add per-token streaming output TPS limit",
+			Up: func(tx *gorm.DB) error {
+				return tx.AutoMigrate(&Token{})
+			},
+		},
+		{
 			Version:     "202612071200_channel_probe_observations",
 			Description: "persist idempotent five-minute channel health probe observations",
 			Up: func(tx *gorm.DB) error {

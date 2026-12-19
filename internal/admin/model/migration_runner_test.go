@@ -148,6 +148,40 @@ func TestTokenAdmissionLimitsMigrationUpgradesExistingTokenTable(t *testing.T) {
 	}
 }
 
+func TestTokenOutputTPSMigrationUpgradesExistingTokenTable(t *testing.T) {
+	db := newProviderMigrationTestDB(t)
+	if err := db.Exec(`CREATE TABLE api_tokens (id char(36) PRIMARY KEY, user_id char(36), key char(48), name text)`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`INSERT INTO api_tokens (id, user_id, key, name) VALUES (?, ?, ?, ?)`, "token-output-tps", "user-legacy", "legacy-output-key", "legacy").Error; err != nil {
+		t.Fatal(err)
+	}
+	var target *versionedMigration
+	for _, migration := range mainVersionedMigrations() {
+		if migration.Version == "202612191000_api_token_output_tps_limit" {
+			candidate := migration
+			target = &candidate
+			break
+		}
+	}
+	if target == nil {
+		t.Fatal("Token output TPS migration is not registered")
+	}
+	if err := runVersionedMigrations(db, migrationScopeMain, []versionedMigration{*target}); err != nil {
+		t.Fatalf("run Token output TPS migration: %v", err)
+	}
+	if !db.Migrator().HasColumn(&Token{}, "OutputTPSLimit") {
+		t.Fatal("Token output TPS migration did not add output_tps_limit")
+	}
+	var stored Token
+	if err := db.First(&stored, "id = ?", "token-output-tps").Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.OutputTPSLimit == nil || *stored.OutputTPSLimit != 0 {
+		t.Fatalf("legacy Token output TPS limit = %v, want zero default", stored.OutputTPSLimit)
+	}
+}
+
 func TestChannelModelAvailabilityMigrationUpgradesExistingDatabases(t *testing.T) {
 	for _, scenario := range []string{"fresh", "recorded_without_availability", "recorded_with_availability"} {
 		t.Run(scenario, func(t *testing.T) {
