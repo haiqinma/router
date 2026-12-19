@@ -237,6 +237,14 @@ var (
 	GlobalWebRateLimitNum            = 240
 	GlobalWebRateLimitDuration int64 = 3 * 60
 
+	// Model API admission limits are disabled when their value is zero. Token
+	// limits are server-side ceilings that a token may tighten independently.
+	ModelAPIUserRPM                 = 0
+	ModelAPIUserConcurrency         = 0
+	ModelAPITokenRPM                = 0
+	ModelAPITokenConcurrency        = 0
+	ModelAPIConcurrencyLeaseSeconds = 120
+
 	UploadRateLimitNum            = 10
 	UploadRateLimitDuration int64 = 60
 

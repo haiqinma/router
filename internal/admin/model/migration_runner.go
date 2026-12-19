@@ -139,6 +139,13 @@ func renameChannelPersistenceTables(tx *gorm.DB) error {
 func mainVersionedMigrations() []versionedMigration {
 	return []versionedMigration{
 		{
+			Version:     "202612190900_api_token_model_admission_limits",
+			Description: "add per-token model API RPM and concurrency limits",
+			Up: func(tx *gorm.DB) error {
+				return tx.AutoMigrate(&Token{})
+			},
+		},
+		{
 			Version:     "202612071200_channel_probe_observations",
 			Description: "persist idempotent five-minute channel health probe observations",
 			Up: func(tx *gorm.DB) error {

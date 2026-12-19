@@ -191,6 +191,12 @@ func UpdateAdminToken(c *gin.Context) {
 		cleanToken.UnlimitedQuota = token.UnlimitedQuota
 		cleanToken.RemainRequestCount = token.RemainRequestCount
 		cleanToken.UnlimitedRequestCount = token.UnlimitedRequestCount
+		if token.RPMLimit != nil {
+			cleanToken.RPMLimit = tokenAdmissionLimitOrZero(token.RPMLimit)
+		}
+		if token.ConcurrencyLimit != nil {
+			cleanToken.ConcurrencyLimit = tokenAdmissionLimitOrZero(token.ConcurrencyLimit)
+		}
 		cleanToken.Models = token.Models
 		cleanToken.RoutePolicy = model.NormalizePersonalRoutePolicy(token.RoutePolicy)
 		cleanToken.Subnet = token.Subnet

@@ -164,9 +164,11 @@ func TestAddTokenReturnsRawKey(t *testing.T) {
 	})
 
 	body := map[string]any{
-		"name":            "created-token",
-		"remain_quota":    1000,
-		"unlimited_quota": false,
+		"name":              "created-token",
+		"remain_quota":      1000,
+		"unlimited_quota":   false,
+		"rpm_limit":         17,
+		"concurrency_limit": 3,
 	}
 	payloadBytes, err := json.Marshal(body)
 	if err != nil {
@@ -207,7 +209,33 @@ func TestAddTokenReturnsRawKey(t *testing.T) {
 	if stored.RemainRequestCount != 0 {
 		t.Fatalf("RemainRequestCount=%d, want 0 when unlimited", stored.RemainRequestCount)
 	}
+	if stored.RPMLimit == nil || *stored.RPMLimit != 17 {
+		t.Fatalf("RPMLimit=%v, want 17", stored.RPMLimit)
+	}
+	if stored.ConcurrencyLimit == nil || *stored.ConcurrencyLimit != 3 {
+		t.Fatalf("ConcurrencyLimit=%v, want 3", stored.ConcurrencyLimit)
+	}
 }
+
+func TestValidateTokenRejectsNegativeAdmissionLimits(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, testCase := range []struct {
+		name  string
+		token model.Token
+	}{
+		{name: "negative RPM", token: model.Token{RPMLimit: int64Pointer(-1)}},
+		{name: "negative concurrency", token: model.Token{ConcurrencyLimit: int64Pointer(-1)}},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			if err := validateToken(c, testCase.token); err == nil {
+				t.Fatal("negative admission limit was accepted")
+			}
+		})
+	}
+}
+
+func int64Pointer(value int64) *int64 { return &value }
 
 func TestAddTokenRejectsUserWithoutAvailableModels(t *testing.T) {
 	gin.SetMode(gin.TestMode)

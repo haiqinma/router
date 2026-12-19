@@ -38,6 +38,8 @@ type Token struct {
 	RemainRequestCount    int64   `json:"remain_request_count" gorm:"bigint;default:0"`
 	UnlimitedRequestCount bool    `json:"unlimited_request_count"`
 	UsedRequestCount      int64   `json:"used_request_count" gorm:"bigint;default:0"`
+	RPMLimit              *int64  `json:"rpm_limit" gorm:"column:rpm_limit;type:bigint;not null;default:0"`
+	ConcurrencyLimit      *int64  `json:"concurrency_limit" gorm:"column:concurrency_limit;type:bigint;not null;default:0"`
 	Models                *string `json:"models" gorm:"type:text"`
 	// The creation API explicitly defaults to group_order. Keep the legacy schema
 	// default for historical migrations that add this column to existing tokens.
@@ -45,6 +47,19 @@ type Token struct {
 	AutoFailover    *bool    `json:"auto_failover" gorm:"not null;default:true"`
 	GroupRouteOrder []string `json:"group_route_order,omitempty" gorm:"-"`
 	Subnet          *string  `json:"subnet" gorm:"default:''"`
+}
+
+// ResolveTokenAdmissionLimit applies a token-level tightening override to the
+// server-configured per-token ceiling. A zero or omitted override inherits the
+// server value. A zero server value means the server does not set this limit.
+func ResolveTokenAdmissionLimit(serverLimit int64, tokenLimit *int64) int64 {
+	if tokenLimit == nil || *tokenLimit <= 0 {
+		return serverLimit
+	}
+	if serverLimit <= 0 || *tokenLimit < serverLimit {
+		return *tokenLimit
+	}
+	return serverLimit
 }
 
 func (Token) TableName() string {

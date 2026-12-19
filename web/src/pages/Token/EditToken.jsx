@@ -92,6 +92,8 @@ const EditToken = ({ admin = false } = {}) => {
     remain_request_count: 0,
     unlimited_request_count: true,
     used_request_count: 0,
+    rpm_limit: 0,
+    concurrency_limit: 0,
     models: [],
     route_policy: 'group_order',
     auto_failover: true,
@@ -368,6 +370,8 @@ const EditToken = ({ admin = false } = {}) => {
     normalizedData.used_request_count = Number(
       data?.used_request_count ?? normalizedData.used_request_count ?? 0
     ) || 0;
+    normalizedData.rpm_limit = Number(normalizedData.rpm_limit || 0);
+    normalizedData.concurrency_limit = Number(normalizedData.concurrency_limit || 0);
     normalizedData.unlimited_request_count =
       normalizedData.unlimited_request_count !== false;
     if (normalizedData.expired_time !== -1) {
@@ -401,6 +405,45 @@ const EditToken = ({ admin = false } = {}) => {
   const handleInputChange = (e, { name, value }) => {
     setInputs((inputs) => ({ ...inputs, [name]: value }));
   };
+
+  const renderAdmissionLimitFields = (readOnly = false) => (
+    <AppFormRow className='router-token-admission-row'>
+      <AppField
+        label={t('token.edit.rpm_limit')}
+        labelHelp={<InfoHint label={t('token.edit.rpm_limit')}>{t('token.edit.rpm_limit_notice')}</InfoHint>}
+      >
+        <AppInputNumber
+          className='router-section-input'
+          name='rpm_limit'
+          placeholder='0'
+          onChange={handleInputChange}
+          value={inputs.rpm_limit}
+          min={0}
+          step={1}
+          precision={0}
+          fluid
+          disabled={readOnly}
+        />
+      </AppField>
+      <AppField
+        label={t('token.edit.concurrency_limit')}
+        labelHelp={<InfoHint label={t('token.edit.concurrency_limit')}>{t('token.edit.concurrency_limit_notice')}</InfoHint>}
+      >
+        <AppInputNumber
+          className='router-section-input'
+          name='concurrency_limit'
+          placeholder='0'
+          onChange={handleInputChange}
+          value={inputs.concurrency_limit}
+          min={0}
+          step={1}
+          precision={0}
+          fluid
+          disabled={readOnly}
+        />
+      </AppField>
+    </AppFormRow>
+  );
 
   const moveGroupRoute = (index, direction) => {
     const current = orderedGroupOptions.map((group) => group.id);
@@ -744,6 +787,14 @@ const EditToken = ({ admin = false } = {}) => {
       localInputs.remain_request_count = Math.floor(requestCount);
     } else {
       localInputs.remain_request_count = 0;
+    }
+    for (const field of ['rpm_limit', 'concurrency_limit']) {
+      const limit = Number(localInputs[field] || 0);
+      if (!Number.isFinite(limit) || limit < 0 || !Number.isInteger(limit)) {
+        showError(t('token.edit.messages.admission_limit_invalid'));
+        return;
+      }
+      localInputs[field] = limit;
     }
     if (localInputs.expired_time) {
       let time = Date.parse(localInputs.expired_time);
@@ -1346,6 +1397,7 @@ const EditToken = ({ admin = false } = {}) => {
                     />
                   </AppField>
                 </AppFormRow>
+                {renderAdmissionLimitFields(false)}
               </div>
       ) : (
         <div className='router-tab-detail-page router-entity-detail-page'>
@@ -1540,6 +1592,7 @@ const EditToken = ({ admin = false } = {}) => {
                       />
                     </AppField>
                   </AppFormRow>
+                  {renderAdmissionLimitFields(basicReadonly)}
               </AppDetailSection>
             ) : null}
             {activeDetailTab === 'models' ? (

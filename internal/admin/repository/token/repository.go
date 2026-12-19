@@ -224,6 +224,7 @@ func GetByID(tokenId string) (*model.Token, error) {
 }
 
 func Create(token *model.Token) error {
+	normalizeAdmissionLimits(token)
 	if strings.TrimSpace(token.Id) == "" {
 		token.Id = random.GetUUID()
 	}
@@ -237,6 +238,7 @@ func Create(token *model.Token) error {
 }
 
 func CreateWithGroupRouteOrder(token *model.Token, groupIDs []string) error {
+	normalizeAdmissionLimits(token)
 	if strings.TrimSpace(token.Id) == "" {
 		token.Id = random.GetUUID()
 	}
@@ -255,14 +257,29 @@ func CreateWithGroupRouteOrder(token *model.Token, groupIDs []string) error {
 }
 
 func tokenUpdateFields(token *model.Token) []string {
-	fields := []string{"name", "status", "expired_time", "remain_quota", "unlimited_quota", "remain_request_count", "unlimited_request_count", "models", "route_policy", "subnet", "updated_time"}
+	fields := []string{"name", "status", "expired_time", "remain_quota", "unlimited_quota", "remain_request_count", "unlimited_request_count", "rpm_limit", "concurrency_limit", "models", "route_policy", "subnet", "updated_time"}
 	if token.AutoFailover != nil {
 		fields = append(fields, "auto_failover")
 	}
 	return fields
 }
 
+func normalizeAdmissionLimits(token *model.Token) {
+	if token == nil {
+		return
+	}
+	if token.RPMLimit == nil {
+		zero := int64(0)
+		token.RPMLimit = &zero
+	}
+	if token.ConcurrencyLimit == nil {
+		zero := int64(0)
+		token.ConcurrencyLimit = &zero
+	}
+}
+
 func Update(token *model.Token) error {
+	normalizeAdmissionLimits(token)
 	if err := model.DB.Model(token).Select(tokenUpdateFields(token)).Updates(token).Error; err != nil {
 		return err
 	}
@@ -270,6 +287,7 @@ func Update(token *model.Token) error {
 }
 
 func UpdateWithGroupRouteOrder(token *model.Token, groupIDs []string) error {
+	normalizeAdmissionLimits(token)
 	if err := model.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(token).Select(tokenUpdateFields(token)).Updates(token).Error; err != nil {
 			return err
