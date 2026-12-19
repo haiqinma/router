@@ -254,6 +254,14 @@ rate_limit:
   global_web_rate_limit: 240
   # 全局 Web 限流窗口（秒）。
   global_web_rate_limit_duration_seconds: 180
+  # 模型 API 每用户 RPM 与并发限制，0 表示不限制。
+  model_api_user_rpm: 0
+  model_api_user_concurrency: 0
+  # 每 Token 服务端上限。Token 可配置更低限制，0 表示不设该层上限。
+  model_api_token_rpm: 0
+  model_api_token_concurrency: 0
+  # 在途请求 Redis 并发租约时长，活跃请求自动续租。
+  model_api_concurrency_lease_seconds: 120
 
 metrics:
   # 是否启用渠道健康统计。

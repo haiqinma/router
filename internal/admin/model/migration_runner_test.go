@@ -113,6 +113,41 @@ func TestChannelProviderUsageReportsMigrationCreatesTables(t *testing.T) {
 	}
 }
 
+func TestTokenAdmissionLimitsMigrationUpgradesExistingTokenTable(t *testing.T) {
+	db := newProviderMigrationTestDB(t)
+	if err := db.Exec(`CREATE TABLE api_tokens (id char(36) PRIMARY KEY, user_id char(36), key char(48), name text)`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`INSERT INTO api_tokens (id, user_id, key, name) VALUES (?, ?, ?, ?)`, "token-legacy", "user-legacy", "legacy-key", "legacy").Error; err != nil {
+		t.Fatal(err)
+	}
+
+	var target *versionedMigration
+	for _, migration := range mainVersionedMigrations() {
+		if migration.Version == "202612190900_api_token_model_admission_limits" {
+			candidate := migration
+			target = &candidate
+			break
+		}
+	}
+	if target == nil {
+		t.Fatal("Token admission limit migration is not registered")
+	}
+	if err := runVersionedMigrations(db, migrationScopeMain, []versionedMigration{*target}); err != nil {
+		t.Fatalf("run Token admission migration: %v", err)
+	}
+	if !db.Migrator().HasColumn(&Token{}, "RPMLimit") || !db.Migrator().HasColumn(&Token{}, "ConcurrencyLimit") {
+		t.Fatal("Token admission migration did not add both limit columns")
+	}
+	var stored Token
+	if err := db.First(&stored, "id = ?", "token-legacy").Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.RPMLimit == nil || *stored.RPMLimit != 0 || stored.ConcurrencyLimit == nil || *stored.ConcurrencyLimit != 0 {
+		t.Fatalf("legacy Token limits = rpm:%v concurrency:%v, want zero defaults", stored.RPMLimit, stored.ConcurrencyLimit)
+	}
+}
+
 func TestChannelModelAvailabilityMigrationUpgradesExistingDatabases(t *testing.T) {
 	for _, scenario := range []string{"fresh", "recorded_without_availability", "recorded_with_availability"} {
 		t.Run(scenario, func(t *testing.T) {

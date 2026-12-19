@@ -286,6 +286,12 @@ func validateToken(c *gin.Context, token model.Token) error {
 	if token.RemainRequestCount < 0 {
 		return fmt.Errorf("请求次数不能为负数")
 	}
+	if token.RPMLimit != nil && *token.RPMLimit < 0 {
+		return fmt.Errorf("Token RPM 不能为负数")
+	}
+	if token.ConcurrencyLimit != nil && *token.ConcurrencyLimit < 0 {
+		return fmt.Errorf("Token 并发上限不能为负数")
+	}
 	if policy := strings.TrimSpace(token.RoutePolicy); policy != "" && policy != model.RoutePolicyGroupOrder && !model.IsPersonalRoutePolicy(policy) {
 		return fmt.Errorf("路由策略无效")
 	}
@@ -420,6 +426,8 @@ func AddToken(c *gin.Context) {
 		UnlimitedQuota:        token.UnlimitedQuota,
 		RemainRequestCount:    token.RemainRequestCount,
 		UnlimitedRequestCount: token.UnlimitedRequestCount,
+		RPMLimit:              tokenAdmissionLimitOrZero(token.RPMLimit),
+		ConcurrencyLimit:      tokenAdmissionLimitOrZero(token.ConcurrencyLimit),
 		Models:                token.Models,
 		AutoFailover:          token.AutoFailover,
 		RoutePolicy:           model.NormalizePersonalRoutePolicy(token.RoutePolicy),
@@ -446,6 +454,15 @@ func AddToken(c *gin.Context) {
 		"data":    presenter.NewToken(&cleanToken),
 	})
 	return
+}
+
+func tokenAdmissionLimitOrZero(value *int64) *int64 {
+	if value == nil {
+		zero := int64(0)
+		return &zero
+	}
+	normalized := *value
+	return &normalized
 }
 
 func DeleteToken(c *gin.Context) {
@@ -569,6 +586,12 @@ func UpdateToken(c *gin.Context) {
 		cleanToken.UnlimitedQuota = token.UnlimitedQuota
 		cleanToken.RemainRequestCount = token.RemainRequestCount
 		cleanToken.UnlimitedRequestCount = token.UnlimitedRequestCount
+		if token.RPMLimit != nil {
+			cleanToken.RPMLimit = tokenAdmissionLimitOrZero(token.RPMLimit)
+		}
+		if token.ConcurrencyLimit != nil {
+			cleanToken.ConcurrencyLimit = tokenAdmissionLimitOrZero(token.ConcurrencyLimit)
+		}
 		cleanToken.Models = token.Models
 		if token.AutoFailover != nil {
 			cleanToken.AutoFailover = token.AutoFailover

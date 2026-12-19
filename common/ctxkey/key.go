@@ -19,6 +19,8 @@ const (
 	ChannelStatus               = "selected_channel_status"
 	ChannelName                 = "channel_name"
 	TokenId                     = "token_id"
+	TokenRPMLimit               = "token_rpm_limit"
+	TokenConcurrencyLimit       = "token_concurrency_limit"
 	TokenName                   = "token_name"
 	TokenRemainQuota            = "token_remain_quota"
 	TokenUnlimitedQuota         = "token_unlimited_quota"

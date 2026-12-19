@@ -6218,6 +6218,11 @@ html[data-theme='dark'] .router-ui-modal .ant-modal-close {
     align-items: start;
 }
 
+.router-ui-form-row.router-token-admission-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+}
+
 .router-token-quota-field {
     min-width: 0;
 }
@@ -6230,7 +6235,8 @@ html[data-theme='dark'] .router-ui-modal .ant-modal-close {
 
 @media (max-width: 720px) {
     .router-ui-form-row.router-token-expire-row,
-    .router-ui-form-row.router-token-quota-row {
+    .router-ui-form-row.router-token-quota-row,
+    .router-ui-form-row.router-token-admission-row {
         grid-template-columns: minmax(0, 1fr);
     }
 }

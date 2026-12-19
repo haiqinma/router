@@ -187,6 +187,11 @@ type RateLimitConfig struct {
 	GlobalAPIRateLimitDurationSeconds int `yaml:"global_api_rate_limit_duration_seconds"`
 	GlobalWebRateLimit                int `yaml:"global_web_rate_limit"`
 	GlobalWebRateLimitDurationSeconds int `yaml:"global_web_rate_limit_duration_seconds"`
+	ModelAPIUserRPM                   int `yaml:"model_api_user_rpm"`
+	ModelAPIUserConcurrency           int `yaml:"model_api_user_concurrency"`
+	ModelAPITokenRPM                  int `yaml:"model_api_token_rpm"`
+	ModelAPITokenConcurrency          int `yaml:"model_api_token_concurrency"`
+	ModelAPIConcurrencyLeaseSeconds   int `yaml:"model_api_concurrency_lease_seconds"`
 }
 
 type MetricsConfig struct {
@@ -309,6 +314,7 @@ func defaultAppConfig() AppConfig {
 			GlobalAPIRateLimitDurationSeconds: 3 * 60,
 			GlobalWebRateLimit:                240,
 			GlobalWebRateLimitDurationSeconds: 3 * 60,
+			ModelAPIConcurrencyLeaseSeconds:   120,
 		},
 		Metrics: MetricsConfig{
 			Enabled:                 false,
@@ -608,6 +614,23 @@ func applyAppConfig(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool, mode c
 		config.GlobalWebRateLimitDuration = int64(cfg.RateLimit.GlobalWebRateLimitDurationSeconds)
 	} else {
 		config.GlobalWebRateLimitDuration = 3 * 60
+	}
+	if cfg.RateLimit.ModelAPIUserRPM < 0 || cfg.RateLimit.ModelAPIUserConcurrency < 0 ||
+		cfg.RateLimit.ModelAPITokenRPM < 0 || cfg.RateLimit.ModelAPITokenConcurrency < 0 {
+		return fmt.Errorf("model API rate limits must be greater than or equal to zero")
+	}
+	config.ModelAPIUserRPM = cfg.RateLimit.ModelAPIUserRPM
+	config.ModelAPIUserConcurrency = cfg.RateLimit.ModelAPIUserConcurrency
+	config.ModelAPITokenRPM = cfg.RateLimit.ModelAPITokenRPM
+	config.ModelAPITokenConcurrency = cfg.RateLimit.ModelAPITokenConcurrency
+	if cfg.RateLimit.ModelAPIConcurrencyLeaseSeconds < 0 ||
+		(cfg.RateLimit.ModelAPIConcurrencyLeaseSeconds > 0 && cfg.RateLimit.ModelAPIConcurrencyLeaseSeconds < 5) ||
+		cfg.RateLimit.ModelAPIConcurrencyLeaseSeconds > 3600 {
+		return fmt.Errorf("invalid rate_limit.model_api_concurrency_lease_seconds: must be 0 or between 5 and 3600")
+	}
+	config.ModelAPIConcurrencyLeaseSeconds = cfg.RateLimit.ModelAPIConcurrencyLeaseSeconds
+	if config.ModelAPIConcurrencyLeaseSeconds == 0 {
+		config.ModelAPIConcurrencyLeaseSeconds = 120
 	}
 
 	config.EnableMetric = cfg.Metrics.Enabled

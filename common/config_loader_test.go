@@ -29,6 +29,61 @@ func TestApplyAppConfigAcceptsRedisWithoutCacheType(t *testing.T) {
 	}
 }
 
+func TestApplyAppConfigModelAPILimits(t *testing.T) {
+	original := []int{
+		config.ModelAPIUserRPM,
+		config.ModelAPIUserConcurrency,
+		config.ModelAPITokenRPM,
+		config.ModelAPITokenConcurrency,
+		config.ModelAPIConcurrencyLeaseSeconds,
+	}
+	t.Cleanup(func() {
+		config.ModelAPIUserRPM = original[0]
+		config.ModelAPIUserConcurrency = original[1]
+		config.ModelAPITokenRPM = original[2]
+		config.ModelAPITokenConcurrency = original[3]
+		config.ModelAPIConcurrencyLeaseSeconds = original[4]
+	})
+
+	cfg := defaultAppConfig()
+	cfg.Redis.ConnString = "redis://127.0.0.1:6379/0"
+	cfg.RateLimit.ModelAPIUserRPM = 30
+	cfg.RateLimit.ModelAPIUserConcurrency = 8
+	cfg.RateLimit.ModelAPITokenRPM = 12
+	cfg.RateLimit.ModelAPITokenConcurrency = 3
+	cfg.RateLimit.ModelAPIConcurrencyLeaseSeconds = 45
+	if err := ApplyAppConfig(&cfg, false, false); err != nil {
+		t.Fatalf("ApplyAppConfig returned error: %v", err)
+	}
+	if config.ModelAPIUserRPM != 30 || config.ModelAPIUserConcurrency != 8 ||
+		config.ModelAPITokenRPM != 12 || config.ModelAPITokenConcurrency != 3 ||
+		config.ModelAPIConcurrencyLeaseSeconds != 45 {
+		t.Fatalf("model API limits were not applied: user=%d/%d token=%d/%d lease=%d",
+			config.ModelAPIUserRPM, config.ModelAPIUserConcurrency, config.ModelAPITokenRPM,
+			config.ModelAPITokenConcurrency, config.ModelAPIConcurrencyLeaseSeconds)
+	}
+
+	invalidConfigs := []struct {
+		name string
+		edit func(*AppConfig)
+	}{
+		{"negative user RPM", func(cfg *AppConfig) { cfg.RateLimit.ModelAPIUserRPM = -1 }},
+		{"negative token concurrency", func(cfg *AppConfig) { cfg.RateLimit.ModelAPITokenConcurrency = -1 }},
+		{"short lease", func(cfg *AppConfig) { cfg.RateLimit.ModelAPIConcurrencyLeaseSeconds = 4 }},
+		{"long lease", func(cfg *AppConfig) { cfg.RateLimit.ModelAPIConcurrencyLeaseSeconds = 3601 }},
+	}
+	for _, testCase := range invalidConfigs {
+		t.Run(testCase.name, func(t *testing.T) {
+			invalid := defaultAppConfig()
+			invalid.Redis.ConnString = "redis://127.0.0.1:6379/0"
+			testCase.edit(&invalid)
+			if err := ApplyAppConfig(&invalid, false, false); err == nil {
+				t.Fatal("ApplyAppConfig returned nil error for an invalid model API limit")
+			}
+		})
+	}
+}
+
 func TestApplyAppConfigForModeRequiresRedisExceptMigration(t *testing.T) {
 	for _, mode := range []config.RuntimeMode{config.RuntimeModeCluster, config.RuntimeModeAPI, config.RuntimeModeWorker} {
 		t.Run(string(mode), func(t *testing.T) {
