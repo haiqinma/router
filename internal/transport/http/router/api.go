@@ -213,7 +213,7 @@ func SetApiRouter(engine *gin.Engine) {
 	modelRelayRouter := publicRelayRouter.Group("")
 	modelRelayRouter.Use(middleware.RelayAdmissionLimit(), middleware.Distribute())
 	{
-		modelRelayRouter.POST("/completions", admin.Relay)
+		publicRelayRouter.POST("/completions", admin.RelayNotImplemented)
 		modelRelayRouter.POST("/chat/completions", admin.Relay)
 		modelRelayRouter.POST("/messages", admin.Relay)
 		modelRelayRouter.POST("/responses", admin.Relay)

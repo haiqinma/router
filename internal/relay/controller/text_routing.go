@@ -136,6 +136,10 @@ func endpointByRelayMode(mode int) string {
 		return adminmodel.ChannelModelEndpointMessages
 	case relaymode.Responses:
 		return adminmodel.ChannelModelEndpointResponses
+	case relaymode.Completions:
+		// Legacy Completions has no managed endpoint capability. Preserve its
+		// identity so it cannot accidentally inherit a channel's Chat support.
+		return "/v1/completions"
 	default:
 		return adminmodel.ChannelModelEndpointChat
 	}
@@ -271,8 +275,8 @@ func convertTextRequestForUpstream(req *relaymodel.GeneralOpenAIRequest, downstr
 		return nil, err
 	}
 	if downstreamMode != upstreamMode &&
-		(downstreamMode == relaymode.ChatCompletions || downstreamMode == relaymode.Messages || downstreamMode == relaymode.Responses) &&
-		(upstreamMode == relaymode.ChatCompletions || upstreamMode == relaymode.Messages || upstreamMode == relaymode.Responses) {
+		(downstreamMode == relaymode.ChatCompletions || downstreamMode == relaymode.Completions || downstreamMode == relaymode.Messages || downstreamMode == relaymode.Responses) &&
+		(upstreamMode == relaymode.ChatCompletions || upstreamMode == relaymode.Completions || upstreamMode == relaymode.Messages || upstreamMode == relaymode.Responses) {
 		return nil, fmt.Errorf(
 			"text endpoint conversion is not allowed: downstream=%s upstream=%s",
 			relayModeLabel(downstreamMode),

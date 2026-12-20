@@ -1,13 +1,16 @@
 package openai
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
+	"github.com/yeying-community/router/common"
 	commonrender "github.com/yeying-community/router/common/render"
 	"github.com/yeying-community/router/internal/relay/outputlimit"
 )
@@ -20,13 +23,15 @@ func init() {
 }
 
 func writeResponsesSSEEvent(c *gin.Context, lines []string, event, model string) error {
+	if c.Request != nil {
+		if err := c.Request.Context().Err(); err != nil {
+			return err
+		}
+	}
 	dataLineIndexes := make([]int, 0, 1)
-	dataParts := make([]string, 0, 1)
 	for index, line := range lines {
 		if strings.HasPrefix(line, "data:") {
 			dataLineIndexes = append(dataLineIndexes, index)
-			part := strings.TrimPrefix(line, "data:")
-			dataParts = append(dataParts, strings.TrimPrefix(part, " "))
 		}
 	}
 	if len(dataLineIndexes) == 0 {
@@ -35,8 +40,17 @@ func writeResponsesSSEEvent(c *gin.Context, lines []string, event, model string)
 	// The SSE protocol joins multiple data fields with newlines before the
 	// client parses the event. Decode that logical payload as one JSON value so
 	// a valid multi-line event cannot bypass output limiting.
-	data := strings.TrimSpace(strings.Join(dataParts, "\n"))
+	_, data := common.ParseSSEEvent(lines)
+	data = strings.TrimSpace(data)
 	limiter := outputlimit.FromContext(c)
+	if limiter != nil && limiter.Enabled() && (event == "" || event == "message") {
+		var envelope struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal([]byte(data), &envelope) == nil && envelope.Type != "" {
+			event = envelope.Type
+		}
+	}
 	iterator, limited, err := outputlimit.TransformSSEPayload(limiter, []byte(data), event, model)
 	if err != nil {
 		return err
@@ -154,6 +168,7 @@ type streamPayloadIterator struct {
 	targetIndex int
 	model       string
 	maxTokens   int
+	emitted     int
 }
 
 func limitedSSEPayloads(c *gin.Context, event string, payload []byte, model string) ([][]byte, []int, bool, error) {
@@ -230,8 +245,18 @@ func transformSSEPayload(payload []byte, event, model string, maxTokens int) (ou
 		return nil, false, nil
 	}
 	var root map[string]any
-	if err := json.Unmarshal(payload, &root); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(payload))
+	decoder.UseNumber()
+	if err := decoder.Decode(&root); err != nil {
 		return nil, false, nil
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return nil, false, nil
+	}
+	if event == "" || event == "message" {
+		if payloadType, ok := root["type"].(string); ok {
+			event = payloadType
+		}
 	}
 	targets := make([]streamTextTarget, 0, 4)
 	addTarget := func(path []any, text string) {
@@ -251,9 +276,13 @@ func transformSSEPayload(payload []byte, event, model string, maxTokens int) (ou
 		delta, _ := root["delta"].(map[string]any)
 		if delta != nil {
 			switch delta["type"] {
-			case "text_delta", "thinking_delta":
+			case "text_delta":
 				if text, ok := delta["text"].(string); ok {
 					addTarget([]any{"delta", "text"}, text)
+				}
+			case "thinking_delta":
+				if thinking, ok := delta["thinking"].(string); ok {
+					addTarget([]any{"delta", "thinking"}, thinking)
 				}
 			case "input_json_delta":
 				if text, ok := delta["partial_json"].(string); ok {
@@ -340,20 +369,7 @@ func (iterator *streamPayloadIterator) Next() ([]byte, int, bool, error) {
 		chunk := target.text[target.offset:end]
 		target.offset = end
 		tokens := CountTokenText(chunk, iterator.model)
-		if tokens > iterator.maxTokens {
-			// A single Unicode code point cannot be split further while keeping
-			// valid UTF-8. Count it as one indivisible estimated output unit.
-			tokens = iterator.maxTokens
-		}
-
-		encoded, err := json.Marshal(iterator.root)
-		if err != nil {
-			return nil, 0, false, err
-		}
-		var clone map[string]any
-		if err := json.Unmarshal(encoded, &clone); err != nil {
-			return nil, 0, false, err
-		}
+		clone := cloneStreamJSON(iterator.root).(map[string]any)
 		for clearIndex, clearTarget := range iterator.targets {
 			part := ""
 			if clearIndex == iterator.targetIndex {
@@ -363,13 +379,123 @@ func (iterator *streamPayloadIterator) Next() ([]byte, int, bool, error) {
 				return nil, 0, false, err
 			}
 		}
+		first := iterator.emitted == 0
+		last := iterator.targetIndex == len(iterator.targets)-1 && target.offset == len(target.text)
+		prepareSplitChoicesPayload(clone, first, last)
 		encodedChunk, err := json.Marshal(clone)
 		if err != nil {
 			return nil, 0, false, err
 		}
+		iterator.emitted++
 		return encodedChunk, tokens, true, nil
 	}
 	return nil, 0, false, nil
+}
+
+// cloneStreamJSON keeps json.Number values intact and avoids serializing the
+// entire envelope twice for every small output increment.
+func cloneStreamJSON(value any) any {
+	switch typed := value.(type) {
+	case map[string]any:
+		clone := make(map[string]any, len(typed))
+		for key, child := range typed {
+			clone[key] = cloneStreamJSON(child)
+		}
+		return clone
+	case []any:
+		clone := make([]any, len(typed))
+		for index, child := range typed {
+			clone[index] = cloneStreamJSON(child)
+		}
+		return clone
+	default:
+		return value
+	}
+}
+
+// A Chat delta is merged by clients, including the string fragments in tool
+// names and IDs. Repeating the full envelope for every split corrupts those
+// fields. Keep initial metadata once and terminal metadata after all content.
+func prepareSplitChoicesPayload(root map[string]any, first, last bool) {
+	choices, ok := root["choices"].([]any)
+	if !ok || (first && last) {
+		return
+	}
+	if !first {
+		retainStreamFields(root, "id", "object", "created", "model", "system_fingerprint", "service_tier", "choices", "usage")
+	}
+	if !last {
+		delete(root, "usage")
+	}
+	for _, rawChoice := range choices {
+		choice, ok := rawChoice.(map[string]any)
+		if !ok {
+			continue
+		}
+		if !first {
+			retainStreamFields(choice, "index", "text", "delta", "finish_reason", "logprobs")
+		}
+		if !last {
+			for _, field := range []string{"finish_reason", "logprobs"} {
+				if _, exists := choice[field]; exists {
+					choice[field] = nil
+				}
+			}
+		}
+		if first {
+			continue
+		}
+		delta, ok := choice["delta"].(map[string]any)
+		if !ok {
+			continue
+		}
+		retainStreamFields(delta, "content", "reasoning_content", "reasoning", "refusal", "tool_calls", "function_call")
+		if parts, ok := delta["content"].([]any); ok {
+			textParts := make([]any, 0, len(parts))
+			for _, rawPart := range parts {
+				part, ok := rawPart.(map[string]any)
+				if !ok {
+					continue
+				}
+				if _, ok := part["text"].(string); !ok {
+					continue
+				}
+				retainStreamFields(part, "index", "type", "text")
+				textParts = append(textParts, part)
+			}
+			delta["content"] = textParts
+		}
+		if calls, ok := delta["tool_calls"].([]any); ok {
+			for _, rawCall := range calls {
+				call, ok := rawCall.(map[string]any)
+				if !ok {
+					continue
+				}
+				retainStreamFields(call, "index", "function")
+				if function, ok := call["function"].(map[string]any); ok {
+					retainStreamFields(function, "arguments")
+				}
+			}
+		}
+		if function, ok := delta["function_call"].(map[string]any); ok {
+			retainStreamFields(function, "arguments")
+		}
+	}
+}
+
+func retainStreamFields(object map[string]any, fields ...string) {
+	for key := range object {
+		keep := false
+		for _, field := range fields {
+			if key == field {
+				keep = true
+				break
+			}
+		}
+		if !keep {
+			delete(object, key)
+		}
+	}
 }
 
 func nextTextChunkEnd(text string, start int, model string, maxTokens int) int {

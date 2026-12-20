@@ -834,10 +834,11 @@ paths:
   /v1/completions:
     post:
       tags: [Relay]
-      summary: OpenAI-compatible completions
+      summary: Legacy completions API is not implemented
+      description: Authenticates the API Token and returns api_not_implemented without model admission or upstream routing.
       requestBody: { $ref: "#/components/requestBodies/JSONBody" }
       responses:
-        "200": { $ref: "#/components/responses/RelayResponse" }
+        "501": { $ref: "#/components/responses/ErrorResponse" }
   /v1/edits:
     post:
       tags: [Relay]
@@ -1138,10 +1139,11 @@ paths:
   /api/v1/public/completions:
     post:
       tags: [Relay]
-      summary: Completions through public API prefix
+      summary: Legacy completions API is not implemented
+      description: Authenticates the API Token and returns api_not_implemented without model admission or upstream routing.
       requestBody: { $ref: "#/components/requestBodies/JSONBody" }
       responses:
-        "200": { $ref: "#/components/responses/RelayResponse" }
+        "501": { $ref: "#/components/responses/ErrorResponse" }
   /api/v1/public/edits:
     post:
       tags: [Relay]

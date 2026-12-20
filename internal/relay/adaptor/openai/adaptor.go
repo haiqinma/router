@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/yeying-community/router/common"
 
 	"github.com/yeying-community/router/internal/relay/adaptor"
 	"github.com/yeying-community/router/internal/relay/adaptor/baiduv2"
@@ -337,16 +338,12 @@ func relayMessagesStreamResponse(c *gin.Context, resp *http.Response, promptToke
 	if resp == nil {
 		return nil, ErrorWrapper(errors.New("resp is nil"), "nil_response", http.StatusInternalServerError)
 	}
+	defer resp.Body.Close()
 	copyUpstreamResponseHeaders(c, resp.Header, false)
+	common.SetEventStreamHeaders(c)
 	c.Writer.WriteHeader(resp.StatusCode)
-
-	scanner := newOpenAIStreamScanner(resp.Body)
-
-	usage := &model.Usage{
-		PromptTokens: promptTokens,
-	}
+	usage := &model.Usage{PromptTokens: promptTokens}
 	var completionText strings.Builder
-	currentEvent := ""
 	eventLines := make([]string, 0, 4)
 	flushEvent := func() error {
 		if len(eventLines) == 0 {
@@ -354,61 +351,45 @@ func relayMessagesStreamResponse(c *gin.Context, resp *http.Response, promptToke
 		}
 		lines := append([]string(nil), eventLines...)
 		eventLines = eventLines[:0]
-		return WriteThrottledSSEEvent(c, lines, currentEvent, modelName)
-	}
-	for scanner.Scan() {
-		rawLine := scanner.Text()
-		line := strings.TrimSuffix(rawLine, "\r")
-		if line == "" {
-			if err := flushEvent(); err != nil {
-				_ = resp.Body.Close()
-				return nil, ErrorWrapper(err, "write_response_failed", http.StatusInternalServerError)
-			}
-			currentEvent = ""
-			continue
-		}
-		eventLines = append(eventLines, line)
-		if strings.HasPrefix(line, "event:") {
-			currentEvent = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
-			continue
-		}
-
-		if !strings.HasPrefix(line, "data:") {
-			continue
-		}
-		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-		if data == "" || data == "[DONE]" {
-			continue
-		}
-
+		event, data := common.ParseSSEEvent(lines)
 		payload := map[string]any{}
-		if err := json.Unmarshal([]byte(data), &payload); err != nil {
-			continue
-		}
-		if currentUsage, ok := payload["usage"].(map[string]any); ok {
-			applyMessagesUsageMap(usage, currentUsage)
-		}
-		if messagePayload, ok := payload["message"].(map[string]any); ok {
-			if messageUsage, ok := messagePayload["usage"].(map[string]any); ok {
-				applyMessagesUsageMap(usage, messageUsage)
+		if err := json.Unmarshal([]byte(data), &payload); err == nil {
+			if currentUsage, ok := payload["usage"].(map[string]any); ok {
+				applyMessagesUsageMap(usage, currentUsage)
 			}
-		}
-		if deltaPayload, ok := payload["delta"].(map[string]any); ok {
-			if textDelta, ok := deltaPayload["text"].(string); ok && strings.TrimSpace(textDelta) != "" {
-				completionText.WriteString(textDelta)
+			if messagePayload, ok := payload["message"].(map[string]any); ok {
+				if messageUsage, ok := messagePayload["usage"].(map[string]any); ok {
+					applyMessagesUsageMap(usage, messageUsage)
+				}
 			}
-		}
-		if contentBlockPayload, ok := payload["content_block"].(map[string]any); ok {
-			if strings.TrimSpace(fmt.Sprint(contentBlockPayload["type"])) == "text" {
-				if textPart, ok := contentBlockPayload["text"].(string); ok && strings.TrimSpace(textPart) != "" {
+			if deltaPayload, ok := payload["delta"].(map[string]any); ok {
+				if textDelta, ok := deltaPayload["text"].(string); ok {
+					completionText.WriteString(textDelta)
+				}
+			}
+			if contentBlockPayload, ok := payload["content_block"].(map[string]any); ok && contentBlockPayload["type"] == "text" {
+				if textPart, ok := contentBlockPayload["text"].(string); ok {
 					completionText.WriteString(textPart)
 				}
 			}
 		}
+		return WriteThrottledSSEEvent(c, lines, event, modelName)
 	}
-	if err := flushEvent(); err != nil {
-		_ = resp.Body.Close()
-		return nil, ErrorWrapper(err, "write_response_failed", http.StatusInternalServerError)
+	scanner := newOpenAIStreamScanner(resp.Body)
+	for !c.IsAborted() && (c.Request == nil || c.Request.Context().Err() == nil) && scanner.Scan() {
+		line := scanner.Text()
+		if line == "" {
+			if err := flushEvent(); err != nil {
+				return nil, ErrorWrapper(err, "write_response_failed", http.StatusInternalServerError)
+			}
+			continue
+		}
+		eventLines = append(eventLines, line)
+	}
+	if !c.IsAborted() && (c.Request == nil || c.Request.Context().Err() == nil) {
+		if err := flushEvent(); err != nil {
+			return nil, ErrorWrapper(err, "write_response_failed", http.StatusInternalServerError)
+		}
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, ErrorWrapper(err, "read_response_body_failed", http.StatusInternalServerError)
@@ -416,7 +397,6 @@ func relayMessagesStreamResponse(c *gin.Context, resp *http.Response, promptToke
 	if err := resp.Body.Close(); err != nil {
 		return nil, ErrorWrapper(err, "close_response_body_failed", http.StatusInternalServerError)
 	}
-
 	if usage.CompletionTokens == 0 && completionText.Len() > 0 {
 		usage.CompletionTokens = CountTokenText(completionText.String(), modelName)
 	}

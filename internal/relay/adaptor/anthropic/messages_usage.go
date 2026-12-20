@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/yeying-community/router/common"
 	"github.com/yeying-community/router/internal/relay/adaptor/openai"
 	"github.com/yeying-community/router/internal/relay/model"
 )
@@ -65,29 +66,15 @@ func relayMessagesResponse(c *gin.Context, resp *http.Response) (*model.Usage, *
 }
 
 func relayMessagesStreamResponse(c *gin.Context, resp *http.Response, modelNames ...string) (*model.Usage, *model.ErrorWithStatusCode) {
+	defer resp.Body.Close()
 	modelName := ""
 	if len(modelNames) > 0 {
 		modelName = modelNames[0]
 	}
 	copyResponseHeaders(c, resp.Header)
+	common.SetEventStreamHeaders(c)
 	c.Writer.WriteHeader(resp.StatusCode)
-
-	scanner := newAnthropicStreamScanner(resp.Body)
-	scanner.Split(func(data []byte, atEOF bool) (advance int, token []byte, err error) {
-		if atEOF && len(data) == 0 {
-			return 0, nil, nil
-		}
-		if i := strings.IndexByte(string(data), '\n'); i >= 0 {
-			return i + 1, data[:i], nil
-		}
-		if atEOF {
-			return len(data), data, nil
-		}
-		return 0, nil, nil
-	})
-
 	var claudeUsage Usage
-	currentEvent := ""
 	eventLines := make([]string, 0, 4)
 	flushEvent := func() error {
 		if len(eventLines) == 0 {
@@ -95,44 +82,33 @@ func relayMessagesStreamResponse(c *gin.Context, resp *http.Response, modelNames
 		}
 		lines := append([]string(nil), eventLines...)
 		eventLines = eventLines[:0]
-		return openai.WriteThrottledSSEEvent(c, lines, currentEvent, modelName)
+		event, data := common.ParseSSEEvent(lines)
+		var claudeResponse StreamResponse
+		if err := json.Unmarshal([]byte(data), &claudeResponse); err == nil {
+			if claudeResponse.Message != nil {
+				accumulateClaudeUsage(&claudeUsage, claudeResponse.Message.Usage)
+			}
+			if claudeResponse.Usage != nil {
+				accumulateClaudeUsage(&claudeUsage, *claudeResponse.Usage)
+			}
+		}
+		return openai.WriteThrottledSSEEvent(c, lines, event, modelName)
 	}
-	for scanner.Scan() {
+	scanner := newAnthropicStreamScanner(resp.Body)
+	for !c.IsAborted() && (c.Request == nil || c.Request.Context().Err() == nil) && scanner.Scan() {
 		line := scanner.Text()
-		line = strings.TrimSuffix(line, "\r")
 		if line == "" {
 			if err := flushEvent(); err != nil {
 				return nil, openai.ErrorWrapper(err, "copy_response_body_failed", http.StatusInternalServerError)
 			}
-			currentEvent = ""
 			continue
 		}
 		eventLines = append(eventLines, line)
-		if strings.HasPrefix(line, "event:") {
-			currentEvent = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
-		}
-
-		if !strings.HasPrefix(line, "data:") {
-			continue
-		}
-		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-		if data == "" || data == "[DONE]" {
-			continue
-		}
-
-		var claudeResponse StreamResponse
-		if err := json.Unmarshal([]byte(data), &claudeResponse); err != nil {
-			continue
-		}
-		if claudeResponse.Message != nil {
-			accumulateClaudeUsage(&claudeUsage, claudeResponse.Message.Usage)
-		}
-		if claudeResponse.Usage != nil {
-			accumulateClaudeUsage(&claudeUsage, *claudeResponse.Usage)
-		}
 	}
-	if err := flushEvent(); err != nil {
-		return nil, openai.ErrorWrapper(err, "copy_response_body_failed", http.StatusInternalServerError)
+	if !c.IsAborted() && (c.Request == nil || c.Request.Context().Err() == nil) {
+		if err := flushEvent(); err != nil {
+			return nil, openai.ErrorWrapper(err, "copy_response_body_failed", http.StatusInternalServerError)
+		}
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, openai.ErrorWrapper(err, "read_response_body_failed", http.StatusInternalServerError)
