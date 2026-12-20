@@ -22,10 +22,6 @@ func ValidateTextRequest(textRequest *model.GeneralOpenAIRequest, relayMode int)
 		return errors.New("model is required")
 	}
 	switch relayMode {
-	case relaymode.Completions:
-		if textRequest.Prompt == "" {
-			return errors.New("field prompt is required")
-		}
 	case relaymode.ChatCompletions, relaymode.Messages:
 		if textRequest.Messages == nil || len(textRequest.Messages) == 0 {
 			return errors.New("field messages is required")

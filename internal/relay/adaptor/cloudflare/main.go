@@ -18,16 +18,6 @@ import (
 	"github.com/yeying-community/router/internal/relay/model"
 )
 
-func ConvertCompletionsRequest(textRequest model.GeneralOpenAIRequest) *Request {
-	p, _ := textRequest.Prompt.(string)
-	return &Request{
-		Prompt:      p,
-		MaxTokens:   textRequest.MaxTokens,
-		Stream:      textRequest.Stream,
-		Temperature: textRequest.Temperature,
-	}
-}
-
 func StreamHandler(c *gin.Context, resp *http.Response, promptTokens int, modelName string) (*model.ErrorWithStatusCode, *model.Usage) {
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Split(bufio.ScanLines)

@@ -67,8 +67,6 @@ func (a *Adaptor) ConvertRequest(c *gin.Context, relayMode int, request *model.G
 		return nil, errors.New("request is nil")
 	}
 	switch relayMode {
-	case relaymode.Completions:
-		return ConvertCompletionsRequest(*request), nil
 	case relaymode.ChatCompletions, relaymode.Embeddings:
 		return request, nil
 	default:

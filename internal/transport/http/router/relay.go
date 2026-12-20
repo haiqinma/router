@@ -33,7 +33,6 @@ func SetRelayRouter(engine *gin.Engine) {
 	modelRelayRouter := relayV1Router.Group("")
 	modelRelayRouter.Use(middleware.RelayAdmissionLimit(), middleware.Distribute())
 	{
-		relayV1Router.POST("/completions", controller.RelayNotImplemented)
 		modelRelayRouter.POST("/chat/completions", controller.Relay)
 		modelRelayRouter.POST("/messages", controller.Relay)
 		modelRelayRouter.POST("/responses", controller.Relay)

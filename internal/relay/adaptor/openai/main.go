@@ -71,15 +71,6 @@ func StreamHandler(c *gin.Context, resp *http.Response, relayMode int) (*model.E
 			if streamResponse.Usage != nil {
 				usage = streamResponse.Usage
 			}
-		case relaymode.Completions:
-			var streamResponse CompletionsStreamResponse
-			if err := json.Unmarshal([]byte(data), &streamResponse); err != nil {
-				logger.SysError("error unmarshalling stream response: " + err.Error())
-				return writeResponsesSSEEvent(c, lines, event, "")
-			}
-			for _, choice := range streamResponse.Choices {
-				responseText.WriteString(choice.Text)
-			}
 		}
 		return writeResponsesSSEEvent(c, lines, event, "")
 	}

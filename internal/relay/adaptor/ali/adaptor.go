@@ -49,8 +49,6 @@ func (a *Adaptor) GetRequestURL(meta *meta.Meta) (string, error) {
 		} else {
 			fullRequestURL = openaiadaptor.GetFullRequestURL(meta.BaseURL, meta.RequestURLPath, relaychannel.OpenAI)
 		}
-	case relaymode.Completions:
-		fullRequestURL = fmt.Sprintf("%s/compatible-mode/v1/completions", meta.BaseURL)
 	default:
 		fullRequestURL = fmt.Sprintf("%s/compatible-mode/v1/chat/completions", meta.BaseURL)
 	}
@@ -122,7 +120,7 @@ func (a *Adaptor) DoResponse(c *gin.Context, resp *http.Response, meta *meta.Met
 		}
 	case relaymode.Embeddings:
 		err, usage = relayCompatibleEmbeddingResponse(c, resp)
-	case relaymode.Responses, relaymode.ChatCompletions, relaymode.Completions:
+	case relaymode.Responses, relaymode.ChatCompletions:
 		compatibleAdaptor := openaiadaptor.Adaptor{}
 		return compatibleAdaptor.DoResponse(c, resp, meta)
 	default:

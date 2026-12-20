@@ -507,8 +507,6 @@ func relayModeLabel(mode int) string {
 		return "messages"
 	case relaymode.Responses:
 		return "responses"
-	case relaymode.Completions:
-		return "completions"
 	case relaymode.Embeddings:
 		return "embeddings"
 	case relaymode.Moderations:
