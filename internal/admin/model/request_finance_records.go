@@ -377,28 +377,6 @@ func RecordFinanceRecordsForLog(db *gorm.DB, row *Log) error {
 	return db.Clauses(clause.OnConflict{UpdateAll: true}).Create(&attribution).Error
 }
 
-func CheckFinanceRecordConsistency(db *gorm.DB, logID string) error {
-	if db == nil {
-		return fmt.Errorf("database handle is nil")
-	}
-	id := strings.TrimSpace(logID)
-	if id == "" {
-		return fmt.Errorf("log id is required")
-	}
-	var logRow Log
-	if err := db.First(&logRow, "id = ?", id).Error; err != nil {
-		return err
-	}
-	var settlement BillingSettlement
-	if err := db.First(&settlement, "request_log_id = ?", id).Error; err != nil {
-		return err
-	}
-	if settlement.PromptTokens != logRow.PromptTokens || settlement.CompletionTokens != logRow.CompletionTokens {
-		return fmt.Errorf("billing settlement mismatch for log %s", id)
-	}
-	return nil
-}
-
 func InspectFinanceConsistency(db *gorm.DB, startAt, endAt int64) (FinanceConsistencySummary, error) {
 	if db == nil {
 		return FinanceConsistencySummary{}, fmt.Errorf("database handle is nil")

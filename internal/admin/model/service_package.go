@@ -975,10 +975,6 @@ func ListEnabledServicePackagesForUser(userID string) ([]ServicePackage, error) 
 	return rows, nil
 }
 
-func ListEnabledServicePackages() ([]ServicePackage, error) {
-	return ListEnabledServicePackagesForUser("")
-}
-
 func GetServicePackageByID(id string) (ServicePackage, error) {
 	return getServicePackageByIDWithDB(DB, id)
 }

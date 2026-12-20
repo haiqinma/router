@@ -114,27 +114,3 @@ func TestDetermineBillingItemStatusExpiresPastPeriodicReset(t *testing.T) {
 		t.Fatalf("past reset status=%q, want expired", status)
 	}
 }
-
-func TestShouldRefreshChannelBillingInBatchIncludesAutoDisabledForReconciliation(t *testing.T) {
-	channel := &model.PlatformChannel{Id: "channel-1", Status: model.ChannelStatusAutoDisabled}
-
-	if !shouldRefreshChannelBillingInBatch(channel) {
-		t.Fatalf("auto-disabled channel should be included in billing reconciliation")
-	}
-}
-
-func TestShouldRefreshChannelBillingInBatchIncludesEnabled(t *testing.T) {
-	channel := &model.PlatformChannel{Id: "channel-1", Status: model.ChannelStatusEnabled}
-
-	if !shouldRefreshChannelBillingInBatch(channel) {
-		t.Fatalf("enabled channel should be refreshed")
-	}
-}
-
-func TestShouldRefreshChannelBillingInBatchSkipsManualDisabled(t *testing.T) {
-	channel := &model.PlatformChannel{Id: "channel-1", Status: model.ChannelStatusManuallyDisabled}
-
-	if shouldRefreshChannelBillingInBatch(channel) {
-		t.Fatalf("manually disabled channel should not be auto-refreshed")
-	}
-}

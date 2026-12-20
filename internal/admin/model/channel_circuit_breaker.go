@@ -64,20 +64,12 @@ func (ChannelCircuitBreakerEvent) TableName() string {
 	return "channel_circuit_breaker_events"
 }
 
-func RecordInsufficientBalanceChannelCircuitBreakerRecovered(channelID string) error {
-	return recordInsufficientBalanceChannelCircuitBreakerRecoveredWithDB(DB, channelID)
-}
-
 func RestoreInsufficientBalanceChannelIfAutoDisabled(channelID string) (bool, error) {
 	return restoreInsufficientBalanceChannelIfAutoDisabledWithDB(DB, channelID)
 }
 
 func RecordChannelCircuitBreakerCanceled(channelID string, reason string) error {
 	return updateChannelCircuitBreakerStateWithDB(DB, channelID, ChannelCircuitBreakerStateCanceled, reason)
-}
-
-func RecordInsufficientBalanceChannelCircuitBreaker(channelID string, modelName string, upstreamModel string, endpoint string, reason string) error {
-	return recordInsufficientBalanceChannelCircuitBreakerWithDB(DB, channelID, modelName, upstreamModel, endpoint, reason)
 }
 
 func DisableInsufficientBalanceChannel(channelID string, modelName string, upstreamModel string, endpoint string, reason string) (bool, error) {

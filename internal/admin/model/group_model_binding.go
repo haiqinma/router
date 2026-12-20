@@ -534,60 +534,6 @@ func buildGroupModelBindingItems(rows []GroupModelChannel, channelByID map[strin
 	return items
 }
 
-func listGroupChannelModelsWithDB(db *gorm.DB, groupID string) ([]GroupChannelModels, error) {
-	if db == nil {
-		return nil, fmt.Errorf("database handle is nil")
-	}
-	boundIDs, err := listGroupBoundChannelIDsWithDB(db, groupID)
-	if err != nil {
-		return nil, err
-	}
-	boundSet := make(map[string]struct{}, len(boundIDs))
-	for _, channelID := range boundIDs {
-		boundSet[channelID] = struct{}{}
-	}
-
-	channels := make([]PlatformChannel, 0)
-	if err := db.
-		Select("id", "name", "protocol", "status", "priority", "created_time").
-		Where("status = ?", ChannelStatusEnabled).
-		Order("created_time desc").
-		Find(&channels).Error; err != nil {
-		return nil, err
-	}
-	channelRefs := make([]*PlatformChannel, 0, len(channels))
-	for i := range channels {
-		channelRefs = append(channelRefs, &channels[i])
-	}
-	if err := HydrateChannelsWithModels(db, channelRefs); err != nil {
-		return nil, err
-	}
-	priorityByChannelID, err := listGroupChannelPriorityByChannelWithDB(db, groupID)
-	if err != nil {
-		return nil, err
-	}
-
-	items := make([]GroupChannelModels, 0, len(channels))
-	for _, channel := range channels {
-		channel.NormalizeIdentity()
-		channelID := strings.TrimSpace(channel.Id)
-		if channelID == "" {
-			continue
-		}
-		_, bound := boundSet[channelID]
-		items = append(items, GroupChannelModels{
-			Id:       channelID,
-			Name:     channel.DisplayName(),
-			Protocol: channel.GetProtocol(),
-			Status:   channel.Status,
-			Priority: resolveGroupChannelPriority(bound, priorityByChannelID[channelID], channel.Priority),
-			Bound:    bound,
-			Models:   buildGroupChannelModelOptions(&channel),
-		})
-	}
-	return items, nil
-}
-
 func replaceGroupModelsWithDB(db *gorm.DB, groupID string, channelIDs []string, items []GroupModelBindingItem, explicitChannels bool) error {
 	if db == nil {
 		return fmt.Errorf("database handle is nil")

@@ -1116,10 +1116,6 @@ func GetTopupOrderByIDForAdminWithDB(db *gorm.DB, orderID string) (TopupOrder, e
 	return row, nil
 }
 
-func ListTopupOrdersPageWithDB(db *gorm.DB, userID string, businessType string, page int, pageSize int) ([]TopupOrder, int64, error) {
-	return ListTopupOrdersPageFilteredWithDB(db, userID, businessType, "", page, pageSize)
-}
-
 func ListTopupOrdersPageFilteredWithDB(db *gorm.DB, userID string, businessType string, creditFilter string, page int, pageSize int) ([]TopupOrder, int64, error) {
 	if db == nil {
 		return nil, 0, fmt.Errorf("database handle is nil")

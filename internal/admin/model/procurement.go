@@ -479,16 +479,6 @@ func procurementBatchResetCycleFromSnapshotItem(item ChannelBillingSnapshotItem)
 	}
 }
 
-func procurementBatchExpireAtFromSnapshotItem(item ChannelBillingSnapshotItem) int64 {
-	if item.ExpiresAt > 0 {
-		return item.ExpiresAt
-	}
-	if item.ResetAt > 0 {
-		return item.ResetAt
-	}
-	return 0
-}
-
 func procurementBatchExpireAtFromSnapshot(snapshot ChannelBillingSnapshot, item ChannelBillingSnapshotItem) int64 {
 	if snapshot.ValidUntil > 0 && (item.ExpiresAt <= 0 || snapshot.ValidUntil < item.ExpiresAt) {
 		return snapshot.ValidUntil

@@ -469,26 +469,6 @@ func createPublisherOfferSettlementFromDelivery(delivery *PublisherSettlementDel
 // PreparePublisherSettlementDelivery must run before consumer balance is
 // consumed. If this durable handoff cannot be stored, Relay must not create a
 // charge that could lose its publisher payable after a process interruption.
-func PreparePublisherSettlementDelivery(input PublisherOfferSettlementInput) (*PublisherSettlementDelivery, error) {
-	input, err := normalizedPublisherOfferSettlementInput(input)
-	if err != nil {
-		return nil, err
-	}
-	existing := &PublisherSettlementDelivery{}
-	if err := DB.Where("request_log_id = ?", input.RequestLogID).First(existing).Error; err == nil {
-		if err := validateExistingPublisherSettlementDelivery(existing, input); err != nil {
-			return nil, err
-		}
-		return existing, nil
-	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, err
-	}
-	quote, err := QuotePublisherOfferSettlement(input)
-	if err != nil {
-		return nil, err
-	}
-	return PreparePublisherSettlementDeliveryFromQuote(quote)
-}
 
 // PreparePublisherSettlementDeliveryFromQuote stores exactly the commercial
 // facts used to charge the consumer. Relay must use this after it has quoted a

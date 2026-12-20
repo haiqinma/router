@@ -793,21 +793,6 @@ func DeleteEntitlementProductWithDB(db *gorm.DB, id string) error {
 	}
 }
 
-func ListEntitlementProductsWithDB(db *gorm.DB, kind string) ([]EntitlementProduct, error) {
-	if db == nil {
-		return nil, fmt.Errorf("database handle is nil")
-	}
-	rows := make([]EntitlementProduct, 0)
-	query := db.Model(&EntitlementProduct{})
-	if normalizedKind := normalizeEntitlementProductKind(kind); normalizedKind != "" {
-		query = query.Where("kind = ?", normalizedKind)
-	}
-	if err := query.Order("kind asc, sort_order asc, created_at asc, name asc").Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	return rows, nil
-}
-
 func ListEntitlementProductsPage(kind string, page int, pageSize int, keyword string) ([]EntitlementProduct, int64, error) {
 	return ListEntitlementProductsPageWithDB(DB, kind, page, pageSize, keyword)
 }

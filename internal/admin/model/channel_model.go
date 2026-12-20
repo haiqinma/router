@@ -110,10 +110,6 @@ func NormalizeChannelModelsPreserveOrder(rows []ChannelModel) []ChannelModel {
 	return result
 }
 
-func BuildDefaultChannelModels(modelIDs []string) []ChannelModel {
-	return BuildDefaultChannelModelsWithProtocol(modelIDs, 0)
-}
-
 func BuildDefaultChannelModelsWithProtocol(modelIDs []string, channelProtocol int) []ChannelModel {
 	normalized := NormalizeChannelModelIDsPreserveOrder(modelIDs)
 	rows := make([]ChannelModel, 0, len(normalized))
@@ -428,17 +424,6 @@ func HydrateChannelCandidatesWithModels(db *gorm.DB, candidates []*ChannelCandid
 	return HydrateChannelsWithModels(db, platformChannels)
 }
 
-func HydrateChannelCandidatesWithModelCapabilities(db *gorm.DB, candidates []*ChannelCandidate) error {
-	platformChannels := make([]*PlatformChannel, 0, len(candidates))
-	for _, candidate := range candidates {
-		if candidate == nil {
-			continue
-		}
-		platformChannels = append(platformChannels, &candidate.PlatformChannel)
-	}
-	return HydrateChannelsWithModelCapabilitiesWithDB(db, platformChannels)
-}
-
 // HydrateChannelWithModelCapabilitiesWithDB 是 HydrateChannelWithModels 的轻量版:
 // 仅加载能力所需的 channel_models 行(model/type/selected),跳过端点状态、测试支持、
 // 价格组件与发布状态解析。仅用于渠道列表(只展示 capabilities),避免为一页渠道额外
@@ -515,59 +500,6 @@ func ListSelectedChannelModelIDsByChannelIDWithDB(db *gorm.DB, channelID string)
 	return NormalizeChannelModelIDsPreserveOrder(modelIDs), nil
 }
 
-func ListAvailableChannelModelIDsByChannelIDWithDB(db *gorm.DB, channelID string) ([]string, error) {
-	rows, err := listChannelModelRowsByChannelIDWithDB(db, channelID)
-	if err != nil {
-		return nil, err
-	}
-	modelIDs := make([]string, 0, len(rows))
-	for _, row := range rows {
-		modelIDs = append(modelIDs, row.Model)
-	}
-	return NormalizeChannelModelIDsPreserveOrder(modelIDs), nil
-}
-
-func SyncFetchedChannelModelIDsWithDB(db *gorm.DB, channelID string, modelIDs []string) error {
-	if db == nil {
-		return fmt.Errorf("database handle is nil")
-	}
-	normalizedChannelID := strings.TrimSpace(channelID)
-	if normalizedChannelID == "" {
-		return nil
-	}
-	normalizedModelIDs := NormalizeChannelModelIDsPreserveOrder(modelIDs)
-	existingRows, err := listChannelModelRowsByChannelIDWithDB(db, normalizedChannelID)
-	if err != nil {
-		return err
-	}
-	channelProtocol, err := loadChannelProtocolByChannelIDWithDB(db, normalizedChannelID)
-	if err != nil {
-		return err
-	}
-	rows := BuildFetchedChannelModels(existingRows, BuildDefaultChannelModelsWithProtocol(normalizedModelIDs, channelProtocol), channelProtocol, true)
-	return ReplaceChannelModelsWithDB(db, normalizedChannelID, rows)
-}
-
-func SyncFetchedChannelModelsWithDB(db *gorm.DB, channelID string, fetchedRows []ChannelModel) error {
-	if db == nil {
-		return fmt.Errorf("database handle is nil")
-	}
-	normalizedChannelID := strings.TrimSpace(channelID)
-	if normalizedChannelID == "" {
-		return nil
-	}
-	existingRows, err := listChannelModelRowsByChannelIDWithDB(db, normalizedChannelID)
-	if err != nil {
-		return err
-	}
-	channelProtocol, err := loadChannelProtocolByChannelIDWithDB(db, normalizedChannelID)
-	if err != nil {
-		return err
-	}
-	rows := BuildFetchedChannelModels(existingRows, fetchedRows, channelProtocol, false)
-	return ReplaceChannelModelsWithDB(db, normalizedChannelID, rows)
-}
-
 func AppendMissingFetchedChannelModelsWithDB(db *gorm.DB, channelID string, fetchedRows []ChannelModel) error {
 	if db == nil {
 		return fmt.Errorf("database handle is nil")
@@ -631,22 +563,6 @@ func AppendMissingFetchedChannelModelsWithDB(db *gorm.DB, channelID string, fetc
 		}
 	}
 	return ReplaceChannelModelsWithDB(db, normalizedChannelID, nextRows)
-}
-
-func SyncFetchedChannelModelsFromBaseWithDB(db *gorm.DB, channelID string, baseRows []ChannelModel, fetchedRows []ChannelModel) error {
-	if db == nil {
-		return fmt.Errorf("database handle is nil")
-	}
-	normalizedChannelID := strings.TrimSpace(channelID)
-	if normalizedChannelID == "" {
-		return nil
-	}
-	channelProtocol, err := loadChannelProtocolByChannelIDWithDB(db, normalizedChannelID)
-	if err != nil {
-		return err
-	}
-	rows := BuildFetchedChannelModels(baseRows, fetchedRows, channelProtocol, false)
-	return ReplaceChannelModelsWithDB(db, normalizedChannelID, rows)
 }
 
 func ReplaceChannelSelectedModelsWithDB(db *gorm.DB, channelID string, selected []string) error {
@@ -927,10 +843,6 @@ func channelModelPublishBlockedMessage(status string) string {
 	default:
 		return "模型当前状态不能发布"
 	}
-}
-
-func DisableChannelModelCapability(channelID string, modelName string) (bool, error) {
-	return DisableChannelModelCapabilityWithReason(channelID, modelName, "", "")
 }
 
 func DisableChannelModelCapabilityWithReason(channelID string, modelName string, reason string, disabledBy string) (bool, error) {

@@ -67,26 +67,11 @@ func (Token) TableName() string {
 	return APITokensTableName
 }
 
-func GetAllUserTokens(userId string, startIdx int, num int, orderBy string, order string) ([]*Token, error) {
-	return mustTokenRepo().GetAllUserTokens(userId, startIdx, num, orderBy, order)
-}
-
 // GetFirstAvailableToken returns the earliest created enabled token of a user
 // that is not expired and still has quota (or unlimited).
-func GetFirstAvailableToken(userId string) (*Token, error) {
-	return mustTokenRepo().GetFirstAvailableToken(userId)
-}
-
-func SearchUserTokens(userId string, keyword string) ([]*Token, error) {
-	return mustTokenRepo().SearchUserTokens(userId, keyword)
-}
 
 func ValidateUserToken(key string) (*Token, error) {
 	return mustTokenRepo().ValidateUserToken(key)
-}
-
-func GetTokenByIds(id string, userId string) (*Token, error) {
-	return mustTokenRepo().GetTokenByIds(id, userId)
 }
 
 func GetTokenById(id string) (*Token, error) {
@@ -118,10 +103,6 @@ func (t *Token) GetModels() string {
 		return ""
 	}
 	return *t.Models
-}
-
-func DeleteTokenById(id string, userId string) error {
-	return mustTokenRepo().DeleteTokenById(id, userId)
 }
 
 func IncreaseTokenQuota(id string, quota int64) error {

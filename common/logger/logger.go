@@ -124,10 +124,6 @@ func SysLogf(format string, a ...any) {
 	logHelper(nil, loggerINFO, fmt.Sprintf(format, a...))
 }
 
-func SysWarn(s string) {
-	logHelper(nil, loggerWarn, s)
-}
-
 func SysWarnf(format string, a ...any) {
 	logHelper(nil, loggerWarn, fmt.Sprintf(format, a...))
 }
@@ -138,13 +134,6 @@ func SysError(s string) {
 
 func SysErrorf(format string, a ...any) {
 	logHelper(nil, loggerError, fmt.Sprintf(format, a...))
-}
-
-func Debug(ctx context.Context, msg string) {
-	if !config.DebugEnabled {
-		return
-	}
-	logHelper(ctx, loggerDEBUG, msg)
 }
 
 func Info(ctx context.Context, msg string) {
@@ -182,10 +171,6 @@ func FatalLog(s string) {
 	logHelper(nil, loggerFatal, s)
 }
 
-func FatalLogf(format string, a ...any) {
-	logHelper(nil, loggerFatal, fmt.Sprintf(format, a...))
-}
-
 // Loginf writes detailed login/auth related logs to router.log.
 func Loginf(ctx context.Context, format string, a ...any) {
 	logHelper(ctx, loggerINFO, "[login] "+fmt.Sprintf(format, a...))
@@ -193,11 +178,6 @@ func Loginf(ctx context.Context, format string, a ...any) {
 
 func LoginErrorf(ctx context.Context, format string, a ...any) {
 	logHelper(ctx, loggerError, "[login] "+fmt.Sprintf(format, a...))
-}
-
-// ApiLogf writes per-request api logs to api.log
-func ApiLogf(ctx context.Context, level loggerLevel, format string, a ...any) {
-	apiLogHelper(ctx, level, fmt.Sprintf(format, a...))
 }
 
 func RelayInfof(ctx context.Context, format string, a ...any) {
@@ -248,30 +228,6 @@ func logHelper(ctx context.Context, level loggerLevel, msg string) {
 	}
 	if level == loggerFatal {
 		os.Exit(1)
-	}
-}
-
-// apiLogHelper mirrors logHelper but targets api.log
-func apiLogHelper(ctx context.Context, level loggerLevel, msg string) {
-	SetupLogger()
-	writer := apiWriter
-	if writer == nil {
-		logHelper(ctx, level, "[api] "+msg)
-		return
-	}
-	var traceID string
-	if ctx != nil {
-		rawTraceID := helper.GetTraceID(ctx)
-		if rawTraceID != "" {
-			traceID = fmt.Sprintf(" %s", rawTraceID)
-		}
-	}
-	lineInfo, funcName := getLineInfo()
-	now := time.Now()
-	line := formatLogLine(now, level, traceID, lineInfo, funcName, "[api] "+msg)
-	_, _ = io.WriteString(writer, line)
-	if isErrorLogLevel(level) && errorWriter != nil {
-		_, _ = io.WriteString(errorWriter, line)
 	}
 }
 

@@ -125,28 +125,8 @@ func IsProtectedRootUser(user *User) bool {
 	return IsRootWalletAddress(*user.WalletAddress)
 }
 
-func GetMaxUserId() string {
-	return mustUserRepo().GetMaxUserId()
-}
-
-func GetAllUsers(startIdx int, num int, order string) ([]*User, error) {
-	return mustUserRepo().GetAllUsers(startIdx, num, order)
-}
-
-func SearchUsers(keyword string) ([]*User, error) {
-	return mustUserRepo().SearchUsers(keyword)
-}
-
 func GetUserById(id string, selectAll bool) (*User, error) {
 	return mustUserRepo().GetUserById(id, selectAll)
-}
-
-func GetUserIdByAffCode(affCode string) (string, error) {
-	return mustUserRepo().GetUserIdByAffCode(affCode)
-}
-
-func DeleteUserById(id string) error {
-	return mustUserRepo().DeleteUserById(id)
 }
 
 func (user *User) Insert(ctx context.Context, inviterId string) error {
@@ -190,6 +170,14 @@ func (user *User) FillUserByWeChatId() error {
 	return mustUserRepo().FillUserByWeChatId(user)
 }
 
+func IsWeChatIdAlreadyTaken(wechatId string) bool {
+	return mustUserRepo().IsWeChatIdAlreadyTaken(wechatId)
+}
+
+func IsOidcIdAlreadyTaken(oidcId string) bool {
+	return mustUserRepo().IsOidcIdAlreadyTaken(oidcId)
+}
+
 func (user *User) FillUserByUsername() error {
 	return mustUserRepo().FillUserByUsername(user)
 }
@@ -206,10 +194,6 @@ func IsEmailAlreadyTaken(email string) bool {
 	return mustUserRepo().IsEmailAlreadyTaken(email)
 }
 
-func IsWeChatIdAlreadyTaken(wechatId string) bool {
-	return mustUserRepo().IsWeChatIdAlreadyTaken(wechatId)
-}
-
 func IsGitHubIdAlreadyTaken(githubId string) bool {
 	return mustUserRepo().IsGitHubIdAlreadyTaken(githubId)
 }
@@ -218,16 +202,8 @@ func IsLarkIdAlreadyTaken(larkId string) bool {
 	return mustUserRepo().IsLarkIdAlreadyTaken(larkId)
 }
 
-func IsOidcIdAlreadyTaken(oidcId string) bool {
-	return mustUserRepo().IsOidcIdAlreadyTaken(oidcId)
-}
-
 func IsWalletAddressAlreadyTaken(address string) bool {
 	return mustUserRepo().IsWalletAddressAlreadyTaken(address)
-}
-
-func IsWalletIdentityDIDAlreadyTaken(did string) bool {
-	return mustUserRepo().IsWalletIdentityDIDAlreadyTaken(did)
 }
 
 func IsUsernameAlreadyTaken(username string) bool {
@@ -252,10 +228,6 @@ func ValidateAccessToken(token string) *User {
 
 func GetUserEmail(id string) (string, error) {
 	return mustUserRepo().GetUserEmail(id)
-}
-
-func GetUserGroup(id string) (string, error) {
-	return mustUserRepo().GetUserGroup(id)
 }
 
 func GetRootUserEmail() string {

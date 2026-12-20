@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yeying-community/router/common/helper"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -110,124 +109,6 @@ func resolveEffectiveGroupDailyQuotaPolicyWithDB(db *gorm.DB, groupID string, us
 	effective.PackageID = strings.TrimSpace(subscription.PackageID)
 	effective.PackageName = strings.TrimSpace(subscription.PackageName)
 	return effective, nil
-}
-
-func ReserveGroupDailyQuotaWithDB(db *gorm.DB, groupID string, userID string, quota int64) (GroupDailyQuotaReservation, bool, error) {
-	if db == nil {
-		return GroupDailyQuotaReservation{}, false, fmt.Errorf("database handle is nil")
-	}
-	normalizedGroupID := strings.TrimSpace(groupID)
-	normalizedUserID := strings.TrimSpace(userID)
-	normalizedQuota := normalizeGroupDailyQuotaLimit(quota)
-	if normalizedGroupID == "" || normalizedQuota <= 0 {
-		return GroupDailyQuotaReservation{}, true, nil
-	}
-	if normalizedUserID == "" {
-		return GroupDailyQuotaReservation{}, false, fmt.Errorf("用户 ID 不能为空")
-	}
-	effectivePolicy, err := resolveEffectiveGroupDailyQuotaPolicyWithDB(db, normalizedGroupID, normalizedUserID)
-	if err != nil {
-		return GroupDailyQuotaReservation{}, false, err
-	}
-	if effectivePolicy.Limit <= 0 {
-		return GroupDailyQuotaReservation{}, true, nil
-	}
-	now := time.Now()
-	bizDate := businessDateByTimezone(now, effectivePolicy.Timezone)
-	updatedAt := helper.GetTimestamp()
-	result := db.Exec(
-		`INSERT INTO group_quota_counters (group_id, user_id, counter_type, period_key, reserved_quota, consumed_quota, updated_at)
-		 VALUES (?, ?, ?, ?, ?, 0, ?)
-		 ON CONFLICT (group_id, user_id, counter_type, period_key)
-		 DO UPDATE
-		 SET reserved_quota = group_quota_counters.reserved_quota + EXCLUDED.reserved_quota,
-		     updated_at = EXCLUDED.updated_at
-		 WHERE (group_quota_counters.consumed_quota + group_quota_counters.reserved_quota + EXCLUDED.reserved_quota) <= ?`,
-		normalizedGroupID,
-		normalizedUserID,
-		GroupQuotaCounterTypeDaily,
-		bizDate,
-		normalizedQuota,
-		updatedAt,
-		effectivePolicy.Limit,
-	)
-	if result.Error != nil {
-		return GroupDailyQuotaReservation{}, false, result.Error
-	}
-	if result.RowsAffected == 0 {
-		return GroupDailyQuotaReservation{}, false, nil
-	}
-	return GroupDailyQuotaReservation{
-		GroupID:       normalizedGroupID,
-		UserID:        normalizedUserID,
-		BizDate:       bizDate,
-		ReservedQuota: normalizedQuota,
-	}, true, nil
-}
-
-func ReserveGroupDailyQuota(groupID string, userID string, quota int64) (GroupDailyQuotaReservation, bool, error) {
-	return ReserveGroupDailyQuotaWithDB(DB, groupID, userID, quota)
-}
-
-func ReleaseGroupDailyQuotaReservationWithDB(db *gorm.DB, reservation GroupDailyQuotaReservation) error {
-	if db == nil {
-		return fmt.Errorf("database handle is nil")
-	}
-	if !reservation.Active() {
-		return nil
-	}
-	result := db.Exec(
-		`UPDATE group_quota_counters
-		 SET reserved_quota = GREATEST(reserved_quota - ?, 0),
-		     updated_at = ?
-		 WHERE group_id = ? AND user_id = ? AND counter_type = ? AND period_key = ?`,
-		reservation.ReservedQuota,
-		helper.GetTimestamp(),
-		reservation.GroupID,
-		reservation.UserID,
-		GroupQuotaCounterTypeDaily,
-		reservation.BizDate,
-	)
-	return result.Error
-}
-
-func ReleaseGroupDailyQuotaReservation(reservation GroupDailyQuotaReservation) error {
-	return ReleaseGroupDailyQuotaReservationWithDB(DB, reservation)
-}
-
-func SettleGroupDailyQuotaReservationWithDB(db *gorm.DB, reservation GroupDailyQuotaReservation, consumedQuota int64) error {
-	if db == nil {
-		return fmt.Errorf("database handle is nil")
-	}
-	if !reservation.Active() {
-		return nil
-	}
-	consumed := consumedQuota
-	if consumed < 0 {
-		consumed = 0
-	}
-	now := helper.GetTimestamp()
-	result := db.Exec(
-		`INSERT INTO group_quota_counters (group_id, user_id, counter_type, period_key, reserved_quota, consumed_quota, updated_at)
-		 VALUES (?, ?, ?, ?, 0, ?, ?)
-		 ON CONFLICT (group_id, user_id, counter_type, period_key)
-		 DO UPDATE
-		 SET reserved_quota = GREATEST(group_quota_counters.reserved_quota - ?, 0),
-		     consumed_quota = group_quota_counters.consumed_quota + EXCLUDED.consumed_quota,
-		     updated_at = EXCLUDED.updated_at`,
-		reservation.GroupID,
-		reservation.UserID,
-		GroupQuotaCounterTypeDaily,
-		reservation.BizDate,
-		consumed,
-		now,
-		reservation.ReservedQuota,
-	)
-	return result.Error
-}
-
-func SettleGroupDailyQuotaReservation(reservation GroupDailyQuotaReservation, consumedQuota int64) error {
-	return SettleGroupDailyQuotaReservationWithDB(DB, reservation, consumedQuota)
 }
 
 type GroupDailyQuotaSnapshot struct {

@@ -442,63 +442,6 @@ func resolveGroupChannelUpdatedAt(bound bool, bindingUpdatedAt int64, fallback i
 	return fallback
 }
 
-func loadEnabledChannelsByIDWithDB(db *gorm.DB, channelIDs []string) (map[string]*ChannelCandidate, error) {
-	if db == nil {
-		return nil, fmt.Errorf("database handle is nil")
-	}
-	normalizedChannelIDs := normalizeChannelIDList(channelIDs)
-	if len(normalizedChannelIDs) == 0 {
-		return map[string]*ChannelCandidate{}, nil
-	}
-
-	channels := make([]ChannelCandidate, 0, len(normalizedChannelIDs))
-	if err := db.
-		Select("id", "name", "protocol", "status", "priority", "created_time").
-		Where("id IN ?", normalizedChannelIDs).
-		Find(&channels).Error; err != nil {
-		return nil, err
-	}
-
-	channelsByID := make(map[string]*ChannelCandidate, len(channels))
-	disabled := make([]string, 0)
-	for i := range channels {
-		channel := &channels[i]
-		channel.NormalizeIdentity()
-		channelID := strings.TrimSpace(channel.Id)
-		if channelID == "" {
-			continue
-		}
-		channelsByID[channelID] = channel
-		if channel.Status != ChannelStatusEnabled {
-			disabled = append(disabled, channelID)
-		}
-	}
-
-	if len(channelsByID) != len(normalizedChannelIDs) {
-		missing := make([]string, 0)
-		for _, channelID := range normalizedChannelIDs {
-			if _, ok := channelsByID[channelID]; !ok {
-				missing = append(missing, channelID)
-			}
-		}
-		sort.Strings(missing)
-		return nil, fmt.Errorf("渠道不存在: %s", strings.Join(missing, ", "))
-	}
-	if len(disabled) > 0 {
-		sort.Strings(disabled)
-		return nil, fmt.Errorf("渠道未启用，不能绑定到分组: %s", strings.Join(disabled, ", "))
-	}
-
-	channelRefs := make([]*ChannelCandidate, 0, len(channels))
-	for i := range channels {
-		channelRefs = append(channelRefs, &channels[i])
-	}
-	if err := HydrateChannelCandidatesWithModels(db, channelRefs); err != nil {
-		return nil, err
-	}
-	return channelsByID, nil
-}
-
 func normalizeChannelIDList(ids []string) []string {
 	if len(ids) == 0 {
 		return []string{}
@@ -506,27 +449,6 @@ func normalizeChannelIDList(ids []string) []string {
 	seen := make(map[string]struct{}, len(ids))
 	result := make([]string, 0, len(ids))
 	for _, item := range ids {
-		normalized := strings.TrimSpace(item)
-		if normalized == "" {
-			continue
-		}
-		if _, ok := seen[normalized]; ok {
-			continue
-		}
-		seen[normalized] = struct{}{}
-		result = append(result, normalized)
-	}
-	sort.Strings(result)
-	return result
-}
-
-func normalizeModelNames(models []string) []string {
-	if len(models) == 0 {
-		return []string{}
-	}
-	seen := make(map[string]struct{}, len(models))
-	result := make([]string, 0, len(models))
-	for _, item := range models {
 		normalized := strings.TrimSpace(item)
 		if normalized == "" {
 			continue
