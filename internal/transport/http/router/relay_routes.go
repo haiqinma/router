@@ -1,0 +1,71 @@
+package router
+
+import "github.com/gin-gonic/gin"
+
+// registerModelRelayRoutes keeps the public and standard API route sets in
+// sync. The groups carry their own prefix and middleware, while handlers are
+// supplied by the corresponding controller package.
+func registerModelRelayRoutes(
+	relayRouter *gin.RouterGroup,
+	modelRelayRouter *gin.RouterGroup,
+	relay gin.HandlerFunc,
+	notImplemented gin.HandlerFunc,
+) {
+	modelRelayRouter.POST("/chat/completions", relay)
+	modelRelayRouter.POST("/messages", relay)
+	modelRelayRouter.POST("/responses", relay)
+	modelRelayRouter.POST("/edits", relay)
+	modelRelayRouter.POST("/images/generations", relay)
+	modelRelayRouter.POST("/images/edits", relay)
+	relayRouter.POST("/images/variations", notImplemented)
+	modelRelayRouter.POST("/embeddings", relay)
+	modelRelayRouter.POST("/engines/:model/embeddings", relay)
+	modelRelayRouter.POST("/audio/transcriptions", relay)
+	modelRelayRouter.POST("/audio/translations", relay)
+	modelRelayRouter.POST("/audio/speech", relay)
+	modelRelayRouter.GET("/realtime", relay)
+	modelRelayRouter.POST("/realtime/client_secrets", relay)
+	modelRelayRouter.POST("/realtime/sessions", relay)
+	modelRelayRouter.POST("/realtime/transcription_sessions", relay)
+	modelRelayRouter.POST("/realtime/calls", relay)
+	modelRelayRouter.POST("/videos", relay)
+	modelRelayRouter.GET("/videos/:id", relay)
+	relayRouter.GET("/files", notImplemented)
+	relayRouter.POST("/files", notImplemented)
+	relayRouter.DELETE("/files/:id", notImplemented)
+	relayRouter.GET("/files/:id", notImplemented)
+	relayRouter.GET("/files/:id/content", notImplemented)
+	relayRouter.POST("/fine_tuning/jobs", notImplemented)
+	relayRouter.GET("/fine_tuning/jobs", notImplemented)
+	relayRouter.GET("/fine_tuning/jobs/:id", notImplemented)
+	relayRouter.POST("/fine_tuning/jobs/:id/cancel", notImplemented)
+	relayRouter.GET("/fine_tuning/jobs/:id/events", notImplemented)
+	relayRouter.DELETE("/models/:model", notImplemented)
+	modelRelayRouter.POST("/moderations", relay)
+	relayRouter.POST("/assistants", notImplemented)
+	relayRouter.GET("/assistants/:id", notImplemented)
+	relayRouter.POST("/assistants/:id", notImplemented)
+	relayRouter.DELETE("/assistants/:id", notImplemented)
+	relayRouter.GET("/assistants", notImplemented)
+	relayRouter.POST("/assistants/:id/files", notImplemented)
+	relayRouter.GET("/assistants/:id/files/:fileId", notImplemented)
+	relayRouter.DELETE("/assistants/:id/files/:fileId", notImplemented)
+	relayRouter.GET("/assistants/:id/files", notImplemented)
+	relayRouter.POST("/threads", notImplemented)
+	relayRouter.GET("/threads/:id", notImplemented)
+	relayRouter.POST("/threads/:id", notImplemented)
+	relayRouter.DELETE("/threads/:id", notImplemented)
+	relayRouter.POST("/threads/:id/messages", notImplemented)
+	relayRouter.GET("/threads/:id/messages/:messageId", notImplemented)
+	relayRouter.POST("/threads/:id/messages/:messageId", notImplemented)
+	relayRouter.GET("/threads/:id/messages/:messageId/files/:filesId", notImplemented)
+	relayRouter.GET("/threads/:id/messages/:messageId/files", notImplemented)
+	relayRouter.POST("/threads/:id/runs", notImplemented)
+	relayRouter.GET("/threads/:id/runs/:runsId", notImplemented)
+	relayRouter.POST("/threads/:id/runs/:runsId", notImplemented)
+	relayRouter.GET("/threads/:id/runs", notImplemented)
+	relayRouter.POST("/threads/:id/runs/:runsId/submit_tool_outputs", notImplemented)
+	relayRouter.POST("/threads/:id/runs/:runsId/cancel", notImplemented)
+	relayRouter.GET("/threads/:id/runs/:runsId/steps/:stepId", notImplemented)
+	relayRouter.GET("/threads/:id/runs/:runsId/steps", notImplemented)
+}

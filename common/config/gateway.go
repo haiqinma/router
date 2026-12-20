@@ -16,10 +16,6 @@ const (
 	DefaultGatewayGeminiUpstream    = "https://generativelanguage.googleapis.com"
 )
 
-// DefaultGatewayUpstream is the legacy Anthropic upstream default.
-// Deprecated: use DefaultGatewayAnthropicUpstream.
-const DefaultGatewayUpstream = DefaultGatewayAnthropicUpstream
-
 type GatewayProvider string
 
 const (
