@@ -344,10 +344,6 @@ func defaultAppConfig() AppConfig {
 	}
 }
 
-func LoadAppConfig(path string) (*AppConfig, error) {
-	return loadAppConfig(path, config.RuntimeModeCluster)
-}
-
 func loadAppConfig(path string, mode config.RuntimeMode) (*AppConfig, error) {
 	configPath := strings.TrimSpace(path)
 	if configPath == "" {

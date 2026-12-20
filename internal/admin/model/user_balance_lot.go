@@ -183,10 +183,6 @@ func normalizeUserBalanceLotRow(row *UserBalanceLot) {
 	row.Status = normalizeUserBalanceLotStatus(row.Status)
 }
 
-func ListRecentUserBalanceLotsWithDB(db *gorm.DB, userID string, activeOnly bool, limit int) ([]UserBalanceLot, int64, error) {
-	return ListRecentUserBalanceLotsByQuotaKindWithDB(db, userID, activeOnly, "", limit)
-}
-
 func ListRecentUserBalanceLotsByQuotaKindWithDB(db *gorm.DB, userID string, activeOnly bool, kind string, limit int) ([]UserBalanceLot, int64, error) {
 	if db == nil {
 		return nil, 0, fmt.Errorf("database handle is nil")
@@ -603,14 +599,6 @@ func ConsumeUserBalanceLotsWithDB(db *gorm.DB, userID string, quota int64, now i
 
 func ConsumeUserBalanceLotsForGroupDetailed(userID string, groupID string, quota int64) (UserBalanceLotConsumeResult, error) {
 	return ConsumeUserBalanceLotsForGroupDetailedWithDB(DB, userID, groupID, quota, helper.GetTimestamp())
-}
-
-func ConsumeUserBalanceLotsForGroup(userID string, groupID string, quota int64) (int64, error) {
-	return ConsumeUserBalanceLotsForGroupWithDB(DB, userID, groupID, quota, helper.GetTimestamp())
-}
-
-func ConsumeUserBalanceLots(userID string, quota int64) (int64, error) {
-	return ConsumeUserBalanceLotsWithDB(DB, userID, quota, helper.GetTimestamp())
 }
 
 func ListUserBalanceLotsPageWithDB(db *gorm.DB, userID string, sourceType string, status string, page int, pageSize int, positiveOnly bool) ([]UserBalanceLot, int64, error) {

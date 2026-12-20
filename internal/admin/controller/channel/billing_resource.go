@@ -897,17 +897,6 @@ func filterBillingCredentialsByFields(credentials map[string]string, billingSour
 	return result
 }
 
-func maskBillingSecret(value string) string {
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return ""
-	}
-	if len(trimmed) <= 6 {
-		return "***"
-	}
-	return trimmed[:3] + "***" + trimmed[len(trimmed)-3:]
-}
-
 func nearlyEqualFloat(left float64, right float64) bool {
 	if left > right {
 		return left-right < 0.0000001

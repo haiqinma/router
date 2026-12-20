@@ -349,56 +349,6 @@ func ReplaceChannelModelEndpointsWithDB(db *gorm.DB, channelID string, rows []Ch
 	return nil
 }
 
-func SetChannelModelEndpointCapabilityWithDB(db *gorm.DB, channelID string, modelName string, endpoint string, enabled bool) error {
-	normalizedChannelID := strings.TrimSpace(channelID)
-	normalizedModelName := strings.TrimSpace(modelName)
-	normalizedEndpoint := NormalizeRequestedChannelModelEndpoint(endpoint)
-	if db == nil {
-		return fmt.Errorf("database handle is nil")
-	}
-	if normalizedChannelID == "" || normalizedModelName == "" || normalizedEndpoint == "" {
-		return nil
-	}
-	rows, err := listChannelModelEndpointRowsByChannelIDWithDB(db, normalizedChannelID)
-	if err != nil {
-		return err
-	}
-	nextRows := make([]ChannelModelEndpoint, 0, len(rows)+1)
-	replaced := false
-	for _, row := range rows {
-		normalized := ChannelModelEndpoint{
-			ChannelId:      strings.TrimSpace(row.ChannelId),
-			Model:          strings.TrimSpace(row.Model),
-			Endpoint:       NormalizeRequestedChannelModelEndpoint(row.Endpoint),
-			BaseURL:        normalizeConfiguredBaseURL(row.BaseURL),
-			Enabled:        row.Enabled,
-			UpdatedAt:      row.UpdatedAt,
-			DisabledReason: strings.TrimSpace(row.DisabledReason),
-			DisabledAt:     row.DisabledAt,
-			DisabledBy:     strings.TrimSpace(row.DisabledBy),
-		}
-		if normalized.ChannelId == "" || normalized.Model == "" || normalized.Endpoint == "" {
-			continue
-		}
-		if normalized.ChannelId == normalizedChannelID &&
-			normalized.Model == normalizedModelName &&
-			normalized.Endpoint == normalizedEndpoint {
-			normalized.Enabled = enabled
-			replaced = true
-		}
-		nextRows = append(nextRows, normalized)
-	}
-	if !replaced {
-		nextRows = append(nextRows, ChannelModelEndpoint{
-			ChannelId: normalizedChannelID,
-			Model:     normalizedModelName,
-			Endpoint:  normalizedEndpoint,
-			Enabled:   enabled,
-		})
-	}
-	return replaceChannelModelEndpointRowsWithDB(db, normalizedChannelID, nextRows)
-}
-
 func buildProviderModelEndpointKey(provider string, modelName string) string {
 	normalizedProvider := NormalizeGroupModelProviderValue(provider)
 	normalizedModel := strings.TrimSpace(modelName)
@@ -456,10 +406,6 @@ func loadProviderEndpointCandidatesForChannelModelsWithDB(db *gorm.DB, rows []Ch
 		}
 	}
 	return result, nil
-}
-
-func DisableChannelModelRequestEndpointCapability(channelID string, modelName string, requestPath string) (bool, error) {
-	return DisableChannelModelRequestEndpointCapabilityWithReason(channelID, modelName, requestPath, "", "")
 }
 
 func DisableChannelModelRequestEndpointCapabilityWithReason(channelID string, modelName string, requestPath string, reason string, disabledBy string) (bool, error) {
@@ -659,22 +605,6 @@ func replaceChannelModelEndpointRowsWithDB(db *gorm.DB, channelID string, rows [
 		}
 		return tx.Table(ChannelModelEndpointsTableName).Create(&payloads).Error
 	})
-}
-
-func ResolveSelectedChannelModelConfig(rows []ChannelModel, modelName string) (ChannelModel, bool) {
-	normalizedModelName := strings.TrimSpace(modelName)
-	if normalizedModelName == "" {
-		return ChannelModel{}, false
-	}
-	for _, row := range NormalizeChannelModelsPreserveOrder(rows) {
-		if !row.Selected {
-			continue
-		}
-		if normalizedModelName == strings.TrimSpace(row.Model) || normalizedModelName == strings.TrimSpace(row.UpstreamModel) {
-			return row, true
-		}
-	}
-	return ChannelModel{}, false
 }
 
 func IsChannelModelRequestEndpointSupportedByEndpointMap(endpointMap map[string]bool, requestPath string) (supported bool, explicit bool) {

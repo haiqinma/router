@@ -446,10 +446,6 @@ func NormalizeProviderModelSupportedEndpointsForModel(modelType string, modelNam
 	return result
 }
 
-func IsChannelModelEndpointAllowedForType(modelType string, endpoint string) bool {
-	return IsChannelModelEndpointAllowedForModel(modelType, "", endpoint)
-}
-
 func IsChannelModelEndpointAllowedForModel(modelType string, modelName string, endpoint string) bool {
 	normalizedEndpoint := NormalizeRequestedChannelModelEndpoint(endpoint)
 	if normalizedEndpoint == "" {

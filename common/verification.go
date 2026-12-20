@@ -13,8 +13,7 @@ type verificationValue struct {
 }
 
 const (
-	EmailVerificationPurpose = "v"
-	PasswordResetPurpose     = "r"
+	PasswordResetPurpose = "r"
 )
 
 var verificationMutex sync.Mutex

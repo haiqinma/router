@@ -177,39 +177,6 @@ func HydrateChannelsWithTests(db *gorm.DB, channels []*PlatformChannel) error {
 	return nil
 }
 
-func ReplaceChannelTestsWithDB(db *gorm.DB, channelID string, rows []ChannelTest) error {
-	if db == nil {
-		return fmt.Errorf("database handle is nil")
-	}
-	normalizedChannelID := strings.TrimSpace(channelID)
-	if normalizedChannelID == "" {
-		return nil
-	}
-	normalizedRows := NormalizeChannelTestRows(rows)
-	now := helper.GetTimestamp()
-	roundByModel := make(map[string]int64, len(normalizedRows))
-	for i := range normalizedRows {
-		normalizedRows[i].ChannelId = normalizedChannelID
-		normalizedRows[i].SortOrder = int64(i + 1)
-		if normalizedRows[i].TestedAt == 0 {
-			normalizedRows[i].TestedAt = now
-		}
-		if normalizedRows[i].Round <= 0 {
-			roundByModel[normalizedRows[i].Model]++
-			normalizedRows[i].Round = roundByModel[normalizedRows[i].Model]
-		}
-	}
-	return db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("channel_id = ?", normalizedChannelID).Delete(&ChannelTest{}).Error; err != nil {
-			return err
-		}
-		if len(normalizedRows) == 0 {
-			return nil
-		}
-		return tx.Create(&normalizedRows).Error
-	})
-}
-
 func AppendChannelTestsForModelsWithDB(db *gorm.DB, channelID string, modelIDs []string, rows []ChannelTest) ([]ChannelTest, error) {
 	if db == nil {
 		return nil, fmt.Errorf("database handle is nil")
@@ -336,61 +303,6 @@ func ListRecentFailedChannelTestsWithDB(db *gorm.DB, limit int) ([]ChannelTest, 
 // channel + model + endpoint.
 // The returned map shape is:
 // channel_id -> model -> endpoint -> supported
-func ListLatestChannelTestSupportByChannelIDsWithDB(db *gorm.DB, channelIDs []string, modelNames []string) (map[string]map[string]map[string]bool, error) {
-	if db == nil {
-		return nil, fmt.Errorf("database handle is nil")
-	}
-	result := make(map[string]map[string]map[string]bool)
-	normalizedChannelIDs := normalizeTrimmedValuesPreserveOrder(channelIDs)
-	if len(normalizedChannelIDs) == 0 {
-		return result, nil
-	}
-
-	modelFilterSet := make(map[string]struct{})
-	for _, modelName := range NormalizeChannelModelIDsPreserveOrder(modelNames) {
-		normalizedModelName := strings.TrimSpace(modelName)
-		if normalizedModelName == "" {
-			continue
-		}
-		modelFilterSet[normalizedModelName] = struct{}{}
-	}
-
-	rowsByChannelID, err := loadChannelTestRowsByChannelIDs(db, normalizedChannelIDs)
-	if err != nil {
-		return nil, err
-	}
-	for channelID, rows := range rowsByChannelID {
-		normalizedChannelID := strings.TrimSpace(channelID)
-		if normalizedChannelID == "" {
-			continue
-		}
-		for _, row := range NormalizeChannelTestRows(rows) {
-			modelName := strings.TrimSpace(row.Model)
-			if modelName == "" {
-				continue
-			}
-			if len(modelFilterSet) > 0 {
-				if _, ok := modelFilterSet[modelName]; !ok {
-					continue
-				}
-			}
-			endpoint := NormalizeRequestedChannelModelEndpoint(row.Endpoint)
-			if endpoint == "" {
-				continue
-			}
-			if _, ok := result[normalizedChannelID]; !ok {
-				result[normalizedChannelID] = make(map[string]map[string]bool)
-			}
-			if _, ok := result[normalizedChannelID][modelName]; !ok {
-				result[normalizedChannelID][modelName] = make(map[string]bool)
-			}
-			result[normalizedChannelID][modelName][endpoint] =
-				NormalizeChannelTestStatus(row.Status) == ChannelTestStatusSupported && row.Supported
-		}
-	}
-
-	return result, nil
-}
 
 func GetLatestChannelTestByModelEndpointWithDB(db *gorm.DB, channelID string, modelID string, endpoint string) (ChannelTest, error) {
 	return GetChannelTestByModelEndpointRoundWithDB(db, channelID, modelID, endpoint, 0)

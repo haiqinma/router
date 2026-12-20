@@ -37,10 +37,6 @@ func (GroupModelChannel) TableName() string {
 	return GroupModelChannelsTableName
 }
 
-func GetRandomSatisfiedChannel(group string, model string, ignoreFirstPriority bool) (*ChannelCandidate, error) {
-	return mustGroupModelChannelRepo().GetRandomSatisfiedChannel(group, model, ignoreFirstPriority)
-}
-
 func ListSatisfiedChannels(group string, model string) ([]*ChannelCandidate, error) {
 	return mustGroupModelChannelRepo().ListSatisfiedChannels(group, model)
 }

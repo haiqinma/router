@@ -526,14 +526,6 @@ func UpdateChannelUsedQuota(id string, quota int64) {
 	mustChannelRepo().UpdateChannelUsedQuota(id, quota)
 }
 
-func DeleteChannelByStatus(status int64) (int64, error) {
-	return mustChannelRepo().DeleteChannelByStatus(status)
-}
-
-func DeleteDisabledChannel() (int64, error) {
-	return mustChannelRepo().DeleteDisabledChannel()
-}
-
 func (channel *PlatformChannel) selectedChannelModels() []ChannelModel {
 	configs := channel.GetChannelModels()
 	if len(configs) == 0 {

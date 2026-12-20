@@ -20,12 +20,6 @@ func normalizeGroupBillingRatio(value float64) float64 {
 	return value
 }
 
-func setGroupChannelBillingRatioRuntime(ratios map[string]map[string]float64) {
-	groupBillingRatioLock.Lock()
-	groupChannelBillingRatioMap = ratios
-	groupBillingRatioLock.Unlock()
-}
-
 func setGroupBillingRatiosRuntime(channelRatios map[string]map[string]float64, modelChannelRatios map[string]map[string]map[string]float64) {
 	groupBillingRatioLock.Lock()
 	groupChannelBillingRatioMap = channelRatios

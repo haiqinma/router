@@ -56,8 +56,34 @@ func (item *GroupCatalog) Identifier() string {
 	return strings.TrimSpace(item.Name)
 }
 
+func listGroupCatalogWithDB(db *gorm.DB) ([]GroupCatalog, error) {
+	rows := make([]GroupCatalog, 0)
+	if db == nil {
+		return nil, errors.New("database handle is nil")
+	}
+	if err := db.Order("sort_order asc, name asc").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	if err := hydrateGroupCatalogChannelsWithDB(db, rows); err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
 func ListGroupCatalog() ([]GroupCatalog, error) {
 	return listGroupCatalogWithDB(DB)
+}
+
+func CreateGroupCatalog(item GroupCatalog) (GroupCatalog, error) {
+	row, err := createGroupCatalogWithDB(DB, item)
+	if err != nil {
+		return GroupCatalog{}, err
+	}
+	if err := syncGroupRuntimeCachesWithDB(DB); err != nil {
+		return GroupCatalog{}, err
+	}
+	refreshGroupCatalogCaches(row.Id)
+	return row, nil
 }
 
 func ListGroupCatalogPage(page int, pageSize int, keyword string) ([]GroupCatalog, int64, error) {
@@ -74,18 +100,6 @@ func ResolveGroupCatalogByReference(groupRef string) (GroupCatalog, error) {
 
 func ResolveUserCreateGroupAssignment(groupRef string) (string, error) {
 	return resolveUserCreateGroupAssignmentWithDB(DB, groupRef)
-}
-
-func CreateGroupCatalog(item GroupCatalog) (GroupCatalog, error) {
-	row, err := createGroupCatalogWithDB(DB, item)
-	if err != nil {
-		return GroupCatalog{}, err
-	}
-	if err := syncGroupRuntimeCachesWithDB(DB); err != nil {
-		return GroupCatalog{}, err
-	}
-	refreshGroupCatalogCaches(row.Id)
-	return row, nil
 }
 
 func CreateGroupCatalogWithChannels(item GroupCatalog, channelIDs []string) (GroupCatalog, error) {
@@ -205,17 +219,6 @@ func UpdateGroupCatalogWithModels(item GroupCatalog, channelIDs []string, models
 	}
 	refreshGroupCatalogCaches(row.Id)
 	return row, nil
-}
-
-func listGroupCatalogWithDB(db *gorm.DB) ([]GroupCatalog, error) {
-	rows := make([]GroupCatalog, 0)
-	if err := db.Order("sort_order asc, name asc").Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	if err := hydrateGroupCatalogChannelsWithDB(db, rows); err != nil {
-		return nil, err
-	}
-	return rows, nil
 }
 
 func listGroupCatalogPageWithDB(db *gorm.DB, page int, pageSize int, keyword string) ([]GroupCatalog, int64, error) {

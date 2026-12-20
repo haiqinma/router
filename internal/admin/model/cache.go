@@ -740,49 +740,6 @@ func SyncChannelCache(frequency int) {
 	}
 }
 
-func CacheGetRandomSatisfiedChannel(group string, model string, ignoreFirstPriority bool) (*ChannelCandidate, error) {
-	return CacheGetRandomSatisfiedChannelExcluding(group, model, ignoreFirstPriority, nil)
-}
-
-func CacheGetRandomSatisfiedChannelForRequest(group string, model string, requestPath string, ignoreFirstPriority bool) (*ChannelCandidate, error) {
-	return CacheGetRandomSatisfiedChannelForRequestExcluding(group, model, requestPath, ignoreFirstPriority, nil)
-}
-
-func CacheGetRandomSatisfiedChannelExcluding(group string, model string, ignoreFirstPriority bool, excludedChannelIDs map[string]struct{}) (*ChannelCandidate, error) {
-	channel, _, err := CacheSelectRandomSatisfiedChannelExcluding(group, model, ignoreFirstPriority, excludedChannelIDs)
-	return channel, err
-}
-
-func CacheGetRandomSatisfiedChannelForRequestExcluding(group string, model string, requestPath string, ignoreFirstPriority bool, excludedChannelIDs map[string]struct{}) (*ChannelCandidate, error) {
-	channel, _, err := CacheSelectRandomSatisfiedChannelForRequestExcluding(group, model, requestPath, ignoreFirstPriority, excludedChannelIDs)
-	return channel, err
-}
-
-func CacheSelectRandomSatisfiedChannelExcluding(group string, model string, ignoreFirstPriority bool, excludedChannelIDs map[string]struct{}) (*ChannelCandidate, SatisfiedChannelSelectionStats, error) {
-	if !config.MemoryCacheEnabled {
-		channels, err := ListSatisfiedChannels(group, model)
-		if err != nil {
-			return nil, SatisfiedChannelSelectionStats{}, err
-		}
-		channel, stats := SelectRandomSatisfiedChannelWithStats(channels, ignoreFirstPriority, excludedChannelIDs)
-		if channel == nil {
-			return nil, stats, ErrNoChannelCandidate
-		}
-		return channel, stats, nil
-	}
-	channelSyncLock.RLock()
-	defer channelSyncLock.RUnlock()
-	channels := group2model2channels[group][model]
-	if len(channels) == 0 {
-		return nil, SatisfiedChannelSelectionStats{}, ErrNoChannelCandidate
-	}
-	channel, stats := SelectRandomSatisfiedChannelWithStats(channels, ignoreFirstPriority, excludedChannelIDs)
-	if channel == nil {
-		return nil, stats, ErrNoChannelCandidate
-	}
-	return channel, stats, nil
-}
-
 func CacheSelectRandomSatisfiedChannelForRequestExcluding(group string, model string, requestPath string, ignoreFirstPriority bool, excludedChannelIDs map[string]struct{}) (*ChannelCandidate, SatisfiedChannelSelectionStats, error) {
 	channels, err := CacheListSatisfiedChannelsForRequest(group, model, requestPath)
 	if err != nil {

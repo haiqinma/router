@@ -10,13 +10,8 @@ import (
 	"time"
 )
 
-// JCS canonicalization (RFC 8785) — produces a deterministic JSON serialization
+// JCS canonicalization (RFC 8785) produces a deterministic JSON serialization
 // for Ed25519 signature verification of wallet identity presentations and documents.
-
-func jcsCanonicalize(value any) (string, error) {
-	return jcsCanonical(value)
-}
-
 func jcsCanonical(value any) (string, error) {
 	switch v := value.(type) {
 	case nil:

@@ -434,10 +434,6 @@ func ListTopupPlans() ([]TopupPlan, error) {
 	return listTopupPlansWithDB(DB, false, "")
 }
 
-func ListPublicTopupPlans() ([]TopupPlan, error) {
-	return listTopupPlansWithDB(DB, true, "")
-}
-
 func ListPublicTopupPlansForUser(userID string) ([]TopupPlan, error) {
 	return listTopupPlansWithDB(DB, true, userID)
 }
@@ -709,10 +705,6 @@ func seedDefaultTopupPlansWithDB(db *gorm.DB) error {
 
 func ResolveTopupPlan(planID string) (ResolvedTopupPlan, error) {
 	return resolveTopupPlanForUserWithDB(DB, planID, "", false)
-}
-
-func ResolveTopupPlanForUser(planID string, userID string) (ResolvedTopupPlan, error) {
-	return resolveTopupPlanForUserWithDB(DB, planID, userID, true)
 }
 
 func resolveTopupPlanForUserWithDB(db *gorm.DB, planID string, userID string, enforceVisibility bool) (ResolvedTopupPlan, error) {

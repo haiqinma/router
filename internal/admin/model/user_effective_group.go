@@ -74,7 +74,3 @@ func getUserEffectiveGroupWithDB(db *gorm.DB, userID string) (string, error) {
 	}
 	return "", nil
 }
-
-func GetUserEffectiveGroup(userID string) (string, error) {
-	return getUserEffectiveGroupWithDB(DB, userID)
-}

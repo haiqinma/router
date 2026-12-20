@@ -551,14 +551,6 @@ func ListActiveUserPackageSubscriptionsByUserIDs(userIDs []string) ([]UserPackag
 	return items, nil
 }
 
-func RenewServicePackageForUser(packageID string, userID string, now int64) (UserPackageSubscription, error) {
-	return RenewServicePackageForUserWithDB(DB, packageID, userID, now)
-}
-
-func UpgradeServicePackageForUser(packageID string, userID string, now int64) (UserPackageSubscription, error) {
-	return UpgradeServicePackageForUserWithDB(DB, packageID, userID, now)
-}
-
 func AssignServicePackageToUser(packageID string, userID string, startAt int64) (UserPackageSubscription, error) {
 	return AssignServicePackageToUserWithDB(DB, packageID, userID, startAt)
 }

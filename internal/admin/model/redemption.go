@@ -102,17 +102,6 @@ type RedemptionResult struct {
 	CreditExpiresAt     int64  `json:"credit_expires_at,omitempty"`
 }
 
-func normalizeRedemptionValidityDays(value int) int {
-	switch {
-	case value < 0:
-		return 0
-	case value > UserBalanceLotMaxValidityDay:
-		return UserBalanceLotMaxValidityDay
-	default:
-		return value
-	}
-}
-
 func ResolveEnabledCreditGroupWithDB(db *gorm.DB, groupRef string) (GroupCatalog, error) {
 	if db == nil {
 		return GroupCatalog{}, fmt.Errorf("database handle is nil")
@@ -135,10 +124,6 @@ func ResolveEnabledCreditGroupWithDB(db *gorm.DB, groupRef string) (GroupCatalog
 
 func backfillRedemptionGroupWithDefaultGroupWithDB(db *gorm.DB) error {
 	return nil
-}
-
-func GetAllRedemptions(startIdx int, num int) ([]*Redemption, error) {
-	return mustRedemptionRepo().GetAllRedemptions(startIdx, num)
 }
 
 func GetAllRedemptionsFiltered(startIdx int, num int, statusFilter int) ([]*Redemption, error) {

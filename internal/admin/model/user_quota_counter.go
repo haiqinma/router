@@ -228,10 +228,6 @@ func GetUserDailyQuotaSnapshotWithDB(db *gorm.DB, userID string, bizDate string)
 	}, nil
 }
 
-func GetUserDailyQuotaSnapshot(userID string, bizDate string) (UserDailyQuotaSnapshot, error) {
-	return GetUserDailyQuotaSnapshotWithDB(DB, userID, bizDate)
-}
-
 func GetUserPackageEmergencyQuotaSnapshotWithDB(db *gorm.DB, userID string, bizMonth string) (UserPackageEmergencyQuotaSnapshot, error) {
 	if db == nil {
 		return UserPackageEmergencyQuotaSnapshot{}, fmt.Errorf("database handle is nil")

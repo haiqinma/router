@@ -190,10 +190,6 @@ func ListChannelProviderUsageRecordsWithDB(db *gorm.DB, channelID, adapter, mode
 	return listChannelProviderUsageRecordsWithDB(db, channelID, adapter, modelName, 0, 0, 0, limit, offset)
 }
 
-func ListChannelProviderUsageRecordsForWindowWithDB(db *gorm.DB, channelID, adapter, modelName string, startAt, endAt int64, limit int) ([]ChannelProviderUsageRecord, error) {
-	return ListChannelProviderUsageRecordsForWindowAndStatusWithDB(db, channelID, adapter, modelName, startAt, endAt, 0, limit)
-}
-
 func ListChannelProviderUsageRecordsForWindowAndStatusWithDB(db *gorm.DB, channelID, adapter, modelName string, startAt, endAt int64, statusCode, limit int) ([]ChannelProviderUsageRecord, error) {
 	return listChannelProviderUsageRecordsWithDB(db, channelID, adapter, modelName, startAt, endAt, statusCode, limit, 0)
 }
@@ -495,14 +491,6 @@ func parseJSONObjectString(raw string) map[string]any {
 		return map[string]any{}
 	}
 	return result
-}
-
-func stringFromJSONObject(values map[string]any, key string) string {
-	value, ok := values[key]
-	if !ok || value == nil {
-		return ""
-	}
-	return strings.TrimSpace(fmt.Sprintf("%v", value))
 }
 
 func stringMapFromJSONObject(values map[string]any, key string) map[string]string {

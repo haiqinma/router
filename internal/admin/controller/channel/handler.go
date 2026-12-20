@@ -240,19 +240,6 @@ func listChannelsPage(page int, pageSize int, keyword string, status string) (ch
 	}, nil
 }
 
-func isModelInChannelModels(testModel string, models string) bool {
-	normalized := strings.TrimSpace(testModel)
-	if normalized == "" {
-		return true
-	}
-	for _, item := range model.ParseChannelModelCSV(models) {
-		if item == normalized {
-			return true
-		}
-	}
-	return false
-}
-
 func GetChannels(c *gin.Context) {
 	page, pageSize, keyword, status := parseChannelListPageParams(c)
 	data, err := listChannelsPage(page, pageSize, keyword, status)

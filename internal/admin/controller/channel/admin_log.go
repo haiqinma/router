@@ -54,14 +54,6 @@ func stringField(key string, value string) string {
 	return fmt.Sprintf("%s=%s", key, normalized)
 }
 
-func quotedField(key string, value string) string {
-	normalized := strings.TrimSpace(value)
-	if normalized == "" {
-		return ""
-	}
-	return fmt.Sprintf("%s=%q", key, normalized)
-}
-
 func structuredPayloadField(key string, value string) string {
 	normalized := strings.TrimSpace(value)
 	if normalized == "" {
@@ -83,8 +75,4 @@ func intField(key string, value int) string {
 
 func int64Field(key string, value int64) string {
 	return fmt.Sprintf("%s=%d", key, value)
-}
-
-func floatField(key string, value float64) string {
-	return fmt.Sprintf("%s=%.6f", key, value)
 }

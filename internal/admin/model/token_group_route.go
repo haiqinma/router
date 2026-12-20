@@ -79,7 +79,3 @@ func ReplaceTokenGroupRouteOrderWithDB(db *gorm.DB, tokenID string, groupIDs []s
 		return tx.Create(&rows).Error
 	})
 }
-
-func ReplaceTokenGroupRouteOrder(tokenID string, groupIDs []string) error {
-	return ReplaceTokenGroupRouteOrderWithDB(DB, tokenID, groupIDs, helper.GetTimestamp())
-}

@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"regexp"
 	"strings"
-
-	"gorm.io/gorm"
 )
 
 var (
@@ -91,31 +89,4 @@ func SanitizeChannelBillingAlertPayload(raw string) string {
 		return payload
 	}
 	return string(body)
-}
-
-func SanitizeHistoricalChannelBillingAlertsWithDB(db *gorm.DB) error {
-	if db == nil {
-		return gorm.ErrInvalidDB
-	}
-	rows := make([]ChannelBillingAlertEvent, 0)
-	if err := db.Find(&rows).Error; err != nil {
-		return err
-	}
-	for _, row := range rows {
-		nextContent := SanitizeChannelBillingAlertContent(row.Content)
-		nextPayload := SanitizeChannelBillingAlertPayload(row.Payload)
-		if nextContent == row.Content && nextPayload == row.Payload {
-			continue
-		}
-		if err := db.Model(&ChannelBillingAlertEvent{}).
-			Where("id = ?", row.Id).
-			Updates(map[string]any{
-				"content":    nextContent,
-				"payload":    nextPayload,
-				"updated_at": row.UpdatedAt,
-			}).Error; err != nil {
-			return err
-		}
-	}
-	return nil
 }

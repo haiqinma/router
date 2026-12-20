@@ -108,23 +108,6 @@ func UpsertChannelModelEndpointTestResultsWithDB(db *gorm.DB, channelID string, 
 	})
 }
 
-func HasSuccessfulExactChannelEndpointTestResultWithDB(db *gorm.DB, channelID string, modelName string, endpoint string) (bool, error) {
-	if db == nil {
-		return false, fmt.Errorf("database handle is nil")
-	}
-	normalizedChannelID := strings.TrimSpace(channelID)
-	normalizedModel := strings.TrimSpace(modelName)
-	normalizedEndpoint := NormalizeRequestedChannelModelEndpoint(endpoint)
-	if normalizedChannelID == "" || normalizedModel == "" || normalizedEndpoint == "" {
-		return false, nil
-	}
-	count := int64(0)
-	err := db.Model(&ChannelModelEndpointTestResult{}).
-		Where("channel_id = ? AND model = ? AND endpoint = ? AND last_supported = ? AND last_test_status = ?", normalizedChannelID, normalizedModel, normalizedEndpoint, true, ChannelModelEndpointTestStatusSuccess).
-		Count(&count).Error
-	return count > 0, err
-}
-
 func HasSuccessfulChannelModelTestResultWithDB(db *gorm.DB, channelID string, modelName string) (bool, error) {
 	if db == nil {
 		return false, fmt.Errorf("database handle is nil")
