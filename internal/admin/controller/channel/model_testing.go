@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -465,14 +464,6 @@ func buildChannelModelTestResult(row model.ChannelModel, execution channelModelT
 	return result
 }
 
-func runSingleChannelModelTest(channel *model.PlatformChannel, row model.ChannelModel) (model.ChannelTest, channelModelTestExecution) {
-	return runSingleChannelModelTestWithContextAndStream(context.Background(), channel, row, nil, "", imageEditTestInput{}, "")
-}
-
-func runSingleChannelModelTestWithContext(ctx context.Context, channel *model.PlatformChannel, row model.ChannelModel) (model.ChannelTest, channelModelTestExecution) {
-	return runSingleChannelModelTestWithContextAndStream(ctx, channel, row, nil, "", imageEditTestInput{}, "")
-}
-
 func resolveChannelModelTestRequestURL(baseURL string, path string, adaptor relayadaptor.Adaptor, relayMeta *meta.Meta) string {
 	requestURL := resolveChannelEndpointURL(baseURL, path)
 	if adaptor == nil || relayMeta == nil {
@@ -736,57 +727,6 @@ func runSingleChannelModelTestWithContextAndStream(ctx context.Context, channel 
 			Endpoint:      endpoint,
 		}, execution), execution
 	}
-}
-
-func logChannelModelTestExecution(c *gin.Context, channelID string, result model.ChannelTest, execution channelModelTestExecution) {
-	if c == nil {
-		return
-	}
-	fields := []string{
-		stringField("channel_id", channelID),
-		stringField("model", result.Model),
-		stringField("upstream_model", result.UpstreamModel),
-		stringField("type", result.Type),
-		stringField("endpoint", result.Endpoint),
-		stringField("is_stream", strconv.FormatBool(result.IsStream)),
-		stringField("status", result.Status),
-		int64Field("latency_ms", result.LatencyMs),
-		stringField("message", result.Message),
-		structuredPayloadField("request_payload", execution.InputPayload),
-		structuredPayloadField("response_payload", execution.OutputPayload),
-	}
-	if result.Supported {
-		logChannelAdminInfo(c, "test_model_result", fields...)
-		return
-	}
-	logChannelAdminWarn(c, "test_model_result", fields...)
-}
-
-func runChannelModelTests(c *gin.Context, channel *model.PlatformChannel, mode string, requestedModel string, requestedModels []string) ([]model.ChannelTest, error) {
-	targetRows := resolveChannelTestTargetModels(channel, mode, requestedModel, requestedModels)
-	if len(targetRows) == 0 {
-		return nil, fmt.Errorf("未找到可用于测试的模型")
-	}
-	channelID := ""
-	if channel != nil {
-		channelID = strings.TrimSpace(channel.Id)
-	}
-	results := make([]model.ChannelTest, 0, len(targetRows))
-	for _, row := range targetRows {
-		testResult, execution := runSingleChannelModelTest(channel, row)
-		if strings.TrimSpace(testResult.ChannelId) == "" {
-			testResult.ChannelId = channelID
-		}
-		persistChannelTestArtifactForExecution(
-			context.Background(),
-			fmt.Sprintf("manual-%s-%s", sanitizeArtifactFilenamePart(channelID), sanitizeArtifactFilenamePart(testResult.Model)),
-			&testResult,
-			&execution,
-		)
-		logChannelModelTestExecution(c, channelID, testResult, execution)
-		results = append(results, testResult)
-	}
-	return model.NormalizeChannelTestRows(results), nil
 }
 
 func resolveChannelUpstreamModelName(channel *model.PlatformChannel, requestedModel string) string {

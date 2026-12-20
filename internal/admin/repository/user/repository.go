@@ -33,16 +33,12 @@ func init() {
 		FillUserByEmail:                    FillByEmail,
 		FillUserByGitHubId:                 FillByGitHubID,
 		FillUserByLarkId:                   FillByLarkID,
-		FillUserByOidcId:                   FillByOidcID,
-		FillUserByWeChatId:                 FillByWeChatID,
 		FillUserByUsername:                 FillByUsername,
 		FillUserByWalletAddress:            FillByWalletAddress,
 		FillUserByWalletIdentityDID:        FillByWalletIdentityDID,
 		IsEmailAlreadyTaken:                IsEmailAlreadyTaken,
-		IsWeChatIdAlreadyTaken:             IsWeChatIdAlreadyTaken,
 		IsGitHubIdAlreadyTaken:             IsGitHubIdAlreadyTaken,
 		IsLarkIdAlreadyTaken:               IsLarkIdAlreadyTaken,
-		IsOidcIdAlreadyTaken:               IsOidcIdAlreadyTaken,
 		IsWalletAddressAlreadyTaken:        IsWalletAddressAlreadyTaken,
 		IsWalletIdentityDIDAlreadyTaken:    IsWalletIdentityDIDAlreadyTaken,
 		IsUsernameAlreadyTaken:             IsUsernameAlreadyTaken,
@@ -423,22 +419,6 @@ func FillByLarkID(user *model.User) error {
 	return nil
 }
 
-func FillByOidcID(user *model.User) error {
-	if user.OidcId == "" {
-		return errors.New("oidc id 为空！")
-	}
-	model.DB.Where(model.User{OidcId: user.OidcId}).First(user)
-	return nil
-}
-
-func FillByWeChatID(user *model.User) error {
-	if user.WeChatId == "" {
-		return errors.New("WeChat id 为空！")
-	}
-	model.DB.Where(model.User{WeChatId: user.WeChatId}).First(user)
-	return nil
-}
-
 func FillByUsername(user *model.User) error {
 	if user.Username == "" {
 		return errors.New("username 为空！")
@@ -473,20 +453,12 @@ func IsEmailAlreadyTaken(email string) bool {
 	return model.DB.Where("email = ?", email).Find(&model.User{}).RowsAffected == 1
 }
 
-func IsWeChatIdAlreadyTaken(wechatId string) bool {
-	return model.DB.Where("wechat_id = ?", wechatId).Find(&model.User{}).RowsAffected == 1
-}
-
 func IsGitHubIdAlreadyTaken(githubId string) bool {
 	return model.DB.Where("github_id = ?", githubId).Find(&model.User{}).RowsAffected == 1
 }
 
 func IsLarkIdAlreadyTaken(larkId string) bool {
 	return model.DB.Where("lark_id = ?", larkId).Find(&model.User{}).RowsAffected == 1
-}
-
-func IsOidcIdAlreadyTaken(oidcId string) bool {
-	return model.DB.Where("oidc_id = ?", oidcId).Find(&model.User{}).RowsAffected == 1
 }
 
 func IsWalletAddressAlreadyTaken(address string) bool {
