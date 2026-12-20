@@ -96,8 +96,6 @@ Token 编辑页可以为单枚 Token 设置 `rpm_limit`、`concurrency_limit` �
 
 首期按客户端收到的协议结构判断支持范围，不按上游供应商名称判断。纳入 OpenAI Chat Completions、OpenAI Responses 和 Anthropic Messages 的文本流，以及已转换为这些响应结构的供应商适配器。按增量中的可见文本、推理文本和工具参数估算输出 Token。Responses 的增量事件参与速度计量，`response.output_text.done`、`response.output_item.done` 和 `response.completed` 等最终状态事件保留完整快照并按上游顺序发送，避免拆坏协议事件或对同一段文本重复计量。符合 SSE 规范的多行 `data` 字段会先按事件规则合并，再作为一个 JSON 增量解析。大型增量拆分为多个事件时，Router 会连续调整 `sequence_number`，并同步修正后续 Responses 事件的序号。最终状态事件在对应增量之后处理，因此客户端仍需等待受 TPS 控制的增量完成后才会收到快照。其他协议须有对应的结构解析与 E2E 覆盖后才能纳入，避免解析不到文本时限速被静默绕过。
 
-旧 `/v1/completions` 目前没有对应的供应商、渠道和模型端点能力配置，不能因为渠道支持 Chat 就推断它支持旧 Completions。旧入口通过 Token 鉴权后返回 HTTP 501 和 `api_not_implemented`，不占用模型准入额度，不访问上游，也不触发渠道故障处理。限速解析器保留对 `choices[].text` 的单元覆盖，这不代表旧入口已经具备端到端支持。此前将 OpenAI Completions 并列为已支持协议的描述超出了当前端点方案，现予以订正。完整开放旧入口需要另行评审并补齐能力声明、渠道验证和同端点路由。
-
 以下请求首期不纳入输出 TPS 控制：
 
 - 非流式请求。响应一次性返回完整 JSON，逐字节延迟会增加等待时间，却不会形成客户端可见的逐 Token 输出。

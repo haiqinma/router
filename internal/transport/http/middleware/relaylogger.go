@@ -80,8 +80,6 @@ func relayModeName(path string) string {
 		return "chat_completions"
 	case relaymode.Messages:
 		return "messages"
-	case relaymode.Completions:
-		return "completions"
 	case relaymode.Embeddings:
 		return "embeddings"
 	case relaymode.Moderations:

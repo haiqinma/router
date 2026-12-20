@@ -472,9 +472,6 @@ func normalizeSessionUserID(id interface{}) string {
 
 func shouldCheckModel(c *gin.Context) bool {
 	path := normalizeRelayPath(c.Request.URL.Path)
-	if strings.HasPrefix(path, "/v1/completions") {
-		return true
-	}
 	if strings.HasPrefix(path, "/v1/chat/completions") {
 		return true
 	}

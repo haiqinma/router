@@ -205,7 +205,7 @@ func providerForRoute(r *http.Request) (config.GatewayProvider, bool) {
 	switch {
 	case path == "/v1/messages" || path == "/v1/messages/count_tokens":
 		return config.GatewayProviderAnthropic, method == http.MethodPost
-	case path == "/v1/chat/completions" || path == "/v1/responses" || path == "/v1/completions" ||
+	case path == "/v1/chat/completions" || path == "/v1/responses" ||
 		path == "/v1/embeddings" || path == "/v1/moderations" || path == "/v1/images/generations" ||
 		path == "/v1/images/edits" || path == "/v1/audio/transcriptions" ||
 		path == "/v1/audio/translations" || path == "/v1/audio/speech":

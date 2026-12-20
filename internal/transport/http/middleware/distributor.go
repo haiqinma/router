@@ -318,7 +318,7 @@ func routeSourcesForModel(c *gin.Context, sources []model.UserEntitlementSource)
 
 func personalCandidateSupportsRequest(channel *model.ChannelCandidate, name, path string) bool {
 	switch relaymode.GetByPath(path) {
-	case relaymode.Completions, relaymode.Moderations:
+	case relaymode.Moderations:
 		path = model.ChannelModelEndpointChat
 	}
 	endpoint := model.NormalizeRequestedChannelModelEndpoint(path)
@@ -590,7 +590,7 @@ func Distribute() func(c *gin.Context) {
 		}
 		mode := relaymode.GetByPath(c.Request.URL.Path)
 		switch mode {
-		case relaymode.ChatCompletions, relaymode.Completions, relaymode.Messages, relaymode.Embeddings, relaymode.Moderations, relaymode.Edits, relaymode.ImagesGenerations, relaymode.ImagesEdits, relaymode.AudioSpeech, relaymode.AudioTranscription, relaymode.AudioTranslation, relaymode.Responses:
+		case relaymode.ChatCompletions, relaymode.Messages, relaymode.Embeddings, relaymode.Moderations, relaymode.Edits, relaymode.ImagesGenerations, relaymode.ImagesEdits, relaymode.AudioSpeech, relaymode.AudioTranscription, relaymode.AudioTranslation, relaymode.Responses:
 			c.Set(ctxkey.OrderedGroupRouting, !c.GetBool(ctxkey.ResponsesStatefulRequest))
 		}
 		userId := c.GetString(ctxkey.Id)

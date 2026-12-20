@@ -31,6 +31,13 @@ func SetRouter(engine *gin.Engine) {
 
 	frontendBaseURL = strings.TrimSuffix(frontendBaseURL, "/")
 	engine.NoRoute(func(c *gin.Context) {
+		// Unknown API paths must remain API errors. Redirecting them to the
+		// frontend makes removed or mistyped endpoints appear to be available
+		// and can turn a JSON request into an HTML response.
+		if strings.HasPrefix(c.Request.URL.Path, "/v1/") || strings.HasPrefix(c.Request.URL.Path, "/api/v1/") {
+			c.Status(http.StatusNotFound)
+			return
+		}
 		c.Redirect(http.StatusMovedPermanently, fmt.Sprintf("%s%s", frontendBaseURL, c.Request.RequestURI))
 	})
 }
