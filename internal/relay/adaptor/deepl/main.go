@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/yeying-community/router/common"
 	"github.com/yeying-community/router/common/helper"
+	"github.com/yeying-community/router/common/render"
 	"github.com/yeying-community/router/internal/relay/adaptor/openai"
 	"github.com/yeying-community/router/internal/relay/constant"
 	"github.com/yeying-community/router/internal/relay/constant/finishreason"
@@ -87,12 +88,15 @@ func StreamHandler(c *gin.Context, resp *http.Response, modelName string) *model
 	}
 	common.SetEventStreamHeaders(c)
 	c.Stream(func(w io.Writer) bool {
+		if c.IsAborted() || c.Request.Context().Err() != nil {
+			return false
+		}
 		if jsonData != nil {
-			c.Render(-1, common.CustomEvent{Data: "data: " + string(jsonData)})
+			render.StringData(c, string(jsonData))
 			jsonData = nil
 			return true
 		}
-		c.Render(-1, common.CustomEvent{Data: "data: [DONE]"})
+		render.Done(c)
 		return false
 	})
 	_ = resp.Body.Close()

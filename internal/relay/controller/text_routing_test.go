@@ -2,6 +2,7 @@ package controller
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	adminmodel "github.com/yeying-community/router/internal/admin/model"
@@ -11,6 +12,33 @@ import (
 	relaymodel "github.com/yeying-community/router/internal/relay/model"
 	"github.com/yeying-community/router/internal/relay/relaymode"
 )
+
+func TestResolveLegacyCompletionsDoesNotFallBackToChat(t *testing.T) {
+	request := &meta.Meta{
+		Mode: relaymode.Completions, RequestURLPath: "/v1/completions",
+		PersonalChannelID: "legacy-endpoint-guard",
+		ChannelModelConfigs: []adminmodel.ChannelModel{{
+			Model: "gpt-4.1", Type: adminmodel.ProviderModelTypeText,
+			Selected: true, Endpoint: adminmodel.ChannelModelEndpointChat,
+		}},
+	}
+	if mode, endpoint, err := resolveChannelTextUpstream(request, "gpt-4.1", "gpt-4.1"); err == nil || !strings.Contains(err.Error(), "/v1/completions") {
+		t.Fatalf("legacy request resolved as mode=%d endpoint=%q err=%v, want explicit legacy endpoint rejection", mode, endpoint, err)
+	}
+}
+
+func TestConvertTextRequestForUpstreamRejectsLegacyCompletionsConversion(t *testing.T) {
+	for _, modes := range [][2]int{
+		{relaymode.Completions, relaymode.ChatCompletions},
+		{relaymode.ChatCompletions, relaymode.Completions},
+		{relaymode.Completions, relaymode.Responses},
+		{relaymode.Messages, relaymode.Completions},
+	} {
+		if _, err := convertTextRequestForUpstream(&relaymodel.GeneralOpenAIRequest{Model: "legacy"}, modes[0], modes[1]); err == nil {
+			t.Errorf("text conversion from mode %d to %d was allowed", modes[0], modes[1])
+		}
+	}
+}
 
 func TestResolveChannelTextUpstreamOpenAIResponsesModelDownstreamChatRejected(t *testing.T) {
 	meta := &meta.Meta{

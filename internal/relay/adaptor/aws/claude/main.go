@@ -18,6 +18,7 @@ import (
 	"github.com/yeying-community/router/common/ctxkey"
 	"github.com/yeying-community/router/common/helper"
 	"github.com/yeying-community/router/common/logger"
+	"github.com/yeying-community/router/common/render"
 	"github.com/yeying-community/router/internal/relay/adaptor/anthropic"
 	"github.com/yeying-community/router/internal/relay/adaptor/aws/utils"
 	"github.com/yeying-community/router/internal/relay/adaptor/openai"
@@ -131,15 +132,24 @@ func StreamHandler(c *gin.Context, awsCli *bedrockruntime.Client) (*relaymodel.E
 	stream := awsResp.GetStream()
 	defer stream.Close()
 
-	c.Writer.Header().Set("Content-Type", "text/event-stream")
+	common.SetEventStreamHeaders(c)
 	var claudeUsage anthropic.Usage
 	var id string
 	var lastToolCallChoice openai.ChatCompletionsStreamResponseChoice
 
 	c.Stream(func(w io.Writer) bool {
-		event, ok := <-stream.Events()
+		if c.IsAborted() || c.Request.Context().Err() != nil {
+			return false
+		}
+		var event types.ResponseStream
+		var ok bool
+		select {
+		case <-c.Request.Context().Done():
+			return false
+		case event, ok = <-stream.Events():
+		}
 		if !ok {
-			c.Render(-1, common.CustomEvent{Data: "data: [DONE]"})
+			render.Done(c)
 			return false
 		}
 
@@ -189,7 +199,7 @@ func StreamHandler(c *gin.Context, awsCli *bedrockruntime.Client) (*relaymodel.E
 				logger.SysError("error marshalling stream response: " + err.Error())
 				return true
 			}
-			c.Render(-1, common.CustomEvent{Data: "data: " + string(jsonStr)})
+			render.StringData(c, string(jsonStr))
 			return true
 		case *types.UnknownUnionMember:
 			fmt.Println("unknown tag:", v.Tag)

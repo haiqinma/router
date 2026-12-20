@@ -21,9 +21,7 @@ import (
 )
 
 const (
-	dataPrefix                = "data: "
 	done                      = "[DONE]"
-	dataPrefixLength          = len(dataPrefix)
 	openaiScannerMaxTokenSize = 8 * 1024 * 1024
 )
 
@@ -35,58 +33,74 @@ func newOpenAIStreamScanner(body io.Reader) *bufio.Scanner {
 }
 
 func StreamHandler(c *gin.Context, resp *http.Response, relayMode int) (*model.ErrorWithStatusCode, string, *model.Usage) {
-	responseText := ""
-	scanner := newOpenAIStreamScanner(resp.Body)
+	defer resp.Body.Close()
+	var responseText strings.Builder
 	var usage *model.Usage
-
 	common.SetEventStreamHeaders(c)
-
 	doneRendered := false
-	for scanner.Scan() {
-		data := scanner.Text()
-		if len(data) < dataPrefixLength { // ignore blank line or wrong format
-			continue
+	eventLines := make([]string, 0, 4)
+	flushEvent := func() error {
+		if len(eventLines) == 0 {
+			return nil
 		}
-		if data[:dataPrefixLength] != dataPrefix && data[:dataPrefixLength] != done {
-			continue
-		}
-		if strings.HasPrefix(data[dataPrefixLength:], done) {
-			render.StringData(c, data)
+		lines := append([]string(nil), eventLines...)
+		eventLines = eventLines[:0]
+		event, data := common.ParseSSEEvent(lines)
+		data = strings.TrimSpace(data)
+		if data == done {
 			doneRendered = true
-			continue
+			return writeResponsesSSEEvent(c, lines, event, "")
 		}
 		switch relayMode {
 		case relaymode.ChatCompletions:
 			var streamResponse ChatCompletionsStreamResponse
-			err := json.Unmarshal([]byte(data[dataPrefixLength:]), &streamResponse)
-			if err != nil {
+			if err := json.Unmarshal([]byte(data), &streamResponse); err != nil {
+				if data == "" {
+					return writeResponsesSSEEvent(c, lines, event, "")
+				}
 				logger.SysError("error unmarshalling stream response: " + err.Error())
-				render.StringData(c, data) // if error happened, pass the data to client
-				continue                   // just ignore the error
+				return writeResponsesSSEEvent(c, lines, event, "")
 			}
 			if len(streamResponse.Choices) == 0 && streamResponse.Usage == nil {
-				// but for empty choice and no usage, we should not pass it to client, this is for azure
-				continue // just ignore empty choice
+				// Azure can send an empty data event before any choices.
+				return nil
 			}
-			render.StringData(c, data)
 			for _, choice := range streamResponse.Choices {
-				responseText += conv.AsString(choice.Delta.Content)
+				responseText.WriteString(conv.AsString(choice.Delta.Content))
 			}
 			if streamResponse.Usage != nil {
 				usage = streamResponse.Usage
 			}
 		case relaymode.Completions:
 			var streamResponse CompletionsStreamResponse
-			err := json.Unmarshal([]byte(data[dataPrefixLength:]), &streamResponse)
-			if err != nil {
+			if err := json.Unmarshal([]byte(data), &streamResponse); err != nil {
 				logger.SysError("error unmarshalling stream response: " + err.Error())
-				render.StringData(c, data)
-				continue
+				return writeResponsesSSEEvent(c, lines, event, "")
 			}
-			render.StringData(c, data)
 			for _, choice := range streamResponse.Choices {
-				responseText += choice.Text
+				responseText.WriteString(choice.Text)
 			}
+		}
+		return writeResponsesSSEEvent(c, lines, event, "")
+	}
+
+	scanner := newOpenAIStreamScanner(resp.Body)
+	for !c.IsAborted() && (c.Request == nil || c.Request.Context().Err() == nil) && scanner.Scan() {
+		line := scanner.Text()
+		if line == "" {
+			if err := flushEvent(); err != nil {
+				return ErrorWrapper(err, "write_response_failed", http.StatusInternalServerError), responseText.String(), usage
+			}
+			if doneRendered {
+				break
+			}
+			continue
+		}
+		eventLines = append(eventLines, line)
+	}
+	if !c.IsAborted() && (c.Request == nil || c.Request.Context().Err() == nil) {
+		if err := flushEvent(); err != nil {
+			return ErrorWrapper(err, "write_response_failed", http.StatusInternalServerError), responseText.String(), usage
 		}
 	}
 
@@ -94,7 +108,7 @@ func StreamHandler(c *gin.Context, resp *http.Response, relayMode int) (*model.E
 		logOpenAIStreamReadError("chat", err)
 	}
 
-	if !doneRendered {
+	if !doneRendered && !c.IsAborted() && (c.Request == nil || c.Request.Context().Err() == nil) {
 		render.Done(c)
 	}
 
@@ -104,10 +118,11 @@ func StreamHandler(c *gin.Context, resp *http.Response, relayMode int) (*model.E
 	}
 
 	usage.NormalizeCacheDetails()
-	return nil, responseText, usage
+	return nil, responseText.String(), usage
 }
 
 type responsesStreamEnvelope struct {
+	Type     string          `json:"type"`
 	Usage    *responsesUsage `json:"usage"`
 	Response struct {
 		Usage *responsesUsage `json:"usage"`
@@ -121,10 +136,9 @@ type responsesStreamTextPayload struct {
 }
 
 func StreamResponsesHandler(c *gin.Context, resp *http.Response, modelName string, promptTokens int) (*model.ErrorWithStatusCode, *model.Usage) {
-	responseText := ""
-	scanner := newOpenAIStreamScanner(resp.Body)
+	defer resp.Body.Close()
+	var responseText strings.Builder
 	var usage *model.Usage
-	currentEvent := ""
 	doneRendered := false
 	eventLines := make([]string, 0, 4)
 	flushEvent := func() error {
@@ -133,120 +147,82 @@ func StreamResponsesHandler(c *gin.Context, resp *http.Response, modelName strin
 		}
 		lines := append([]string(nil), eventLines...)
 		eventLines = eventLines[:0]
-		return writeResponsesSSEEvent(c, lines, currentEvent, modelName)
+		event, data := common.ParseSSEEvent(lines)
+		data = strings.TrimSpace(data)
+		if data == done {
+			doneRendered = true
+			return writeResponsesSSEEvent(c, lines, event, modelName)
+		}
+		if data == "" {
+			return writeResponsesSSEEvent(c, lines, event, modelName)
+		}
+		rememberResponsesRoutes(c, []byte(data))
+		var envelope responsesStreamEnvelope
+		if err := json.Unmarshal([]byte(data), &envelope); err == nil {
+			if event == "" || event == "message" {
+				event = envelope.Type
+			}
+			currentUsage := envelope.Usage
+			if currentUsage == nil {
+				currentUsage = envelope.Response.Usage
+			}
+			if currentUsage != nil {
+				usage = &model.Usage{
+					PromptTokens:        currentUsage.InputTokens,
+					CompletionTokens:    currentUsage.OutputTokens,
+					TotalTokens:         currentUsage.TotalTokens,
+					PromptTokensDetails: promptTokensDetailToUsage(currentUsage.InputTokensDetails),
+				}
+			}
+		}
+		var textPayload responsesStreamTextPayload
+		if err := json.Unmarshal([]byte(data), &textPayload); err == nil {
+			switch {
+			case event == "response.output_text.delta" && textPayload.Delta != "":
+				responseText.WriteString(textPayload.Delta)
+			case textPayload.Text != "":
+				responseText.WriteString(textPayload.Text)
+			case textPayload.OutputText != "":
+				responseText.WriteString(textPayload.OutputText)
+			case event != "response.output_text":
+				responseText.WriteString(textPayload.Delta)
+			}
+		}
+		return writeResponsesSSEEvent(c, lines, event, modelName)
 	}
 
 	common.SetEventStreamHeaders(c)
-
-	for scanner.Scan() {
-		rawLine := scanner.Text()
-		line := strings.TrimSuffix(rawLine, "\r")
-
+	scanner := newOpenAIStreamScanner(resp.Body)
+	for !c.IsAborted() && (c.Request == nil || c.Request.Context().Err() == nil) && scanner.Scan() {
+		line := scanner.Text()
 		if line == "" {
 			if err := flushEvent(); err != nil {
-				_ = resp.Body.Close()
 				return ErrorWrapper(err, "write_response_failed", http.StatusInternalServerError), nil
 			}
-			currentEvent = ""
+			if doneRendered {
+				break
+			}
 			continue
 		}
 		eventLines = append(eventLines, line)
-		if strings.HasPrefix(line, "event:") {
-			currentEvent = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
-			continue
-		}
-		if !strings.HasPrefix(line, dataPrefix) {
-			continue
-		}
-
-		data := strings.TrimSpace(strings.TrimPrefix(line, dataPrefix))
-		if data == done {
-			doneRendered = true
-			continue
-		}
-		if data == "" {
-			continue
-		}
-
-		rememberResponsesRoutes(c, []byte(data))
-
-		var envelope responsesStreamEnvelope
-		if err := json.Unmarshal([]byte(data), &envelope); err == nil {
-			if envelope.Usage != nil {
-				usage = &model.Usage{
-					PromptTokens:        envelope.Usage.InputTokens,
-					CompletionTokens:    envelope.Usage.OutputTokens,
-					TotalTokens:         envelope.Usage.TotalTokens,
-					PromptTokensDetails: promptTokensDetailToUsage(envelope.Usage.InputTokensDetails),
-				}
-			} else if envelope.Response.Usage != nil {
-				usage = &model.Usage{
-					PromptTokens:        envelope.Response.Usage.InputTokens,
-					CompletionTokens:    envelope.Response.Usage.OutputTokens,
-					TotalTokens:         envelope.Response.Usage.TotalTokens,
-					PromptTokensDetails: promptTokensDetailToUsage(envelope.Response.Usage.InputTokensDetails),
-				}
-			}
-		}
-
-		var textPayload responsesStreamTextPayload
-		if err := json.Unmarshal([]byte(data), &textPayload); err != nil {
-			continue
-		}
-		switch currentEvent {
-		case "response.output_text.delta":
-			if textPayload.Delta != "" {
-				responseText += textPayload.Delta
-			} else if textPayload.Text != "" {
-				responseText += textPayload.Text
-			} else if textPayload.OutputText != "" {
-				responseText += textPayload.OutputText
-			}
-		case "response.output_text":
-			if textPayload.Text != "" {
-				responseText += textPayload.Text
-			} else if textPayload.OutputText != "" {
-				responseText += textPayload.OutputText
-			}
-		case "response.completed":
-			if textPayload.Text != "" {
-				responseText += textPayload.Text
-			} else if textPayload.OutputText != "" {
-				responseText += textPayload.OutputText
-			} else if textPayload.Delta != "" {
-				responseText += textPayload.Delta
-			}
-		default:
-			if textPayload.Text != "" {
-				responseText += textPayload.Text
-			} else if textPayload.OutputText != "" {
-				responseText += textPayload.OutputText
-			} else if textPayload.Delta != "" {
-				responseText += textPayload.Delta
-			}
+	}
+	if !c.IsAborted() && (c.Request == nil || c.Request.Context().Err() == nil) {
+		if err := flushEvent(); err != nil {
+			return ErrorWrapper(err, "write_response_failed", http.StatusInternalServerError), nil
 		}
 	}
-	if err := flushEvent(); err != nil {
-		_ = resp.Body.Close()
-		return ErrorWrapper(err, "write_response_failed", http.StatusInternalServerError), nil
-	}
-
 	if err := scanner.Err(); err != nil {
 		logOpenAIStreamReadError("responses", err)
 	}
-
-	if !doneRendered {
+	if !doneRendered && !c.IsAborted() && (c.Request == nil || c.Request.Context().Err() == nil) {
 		render.Done(c)
 	}
-
 	if err := resp.Body.Close(); err != nil {
 		return ErrorWrapper(err, "close_response_body_failed", http.StatusInternalServerError), nil
 	}
-
 	if usage == nil || usage.TotalTokens == 0 {
-		usage = ResponseText2Usage(responseText, modelName, promptTokens)
+		usage = ResponseText2Usage(responseText.String(), modelName, promptTokens)
 	}
-
 	return nil, usage
 }
 

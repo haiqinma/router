@@ -3,7 +3,6 @@ package outputlimit
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"math"
 	"strings"
 	"sync"
@@ -83,6 +82,7 @@ func RenderSSEData(c *gin.Context, rawData string) bool {
 		payload, tokens, ok, err := iterator.Next()
 		if err != nil {
 			logger.RelayErrorf(c.Request.Context(), "OUTPUT_TPS payload iteration failed model=%s err=%q", limiter.modelName, err.Error())
+			c.Abort()
 			return true
 		}
 		if !ok {
@@ -90,9 +90,13 @@ func RenderSSEData(c *gin.Context, rawData string) bool {
 		}
 		if err := limiter.Wait(c.Request.Context(), tokens); err != nil {
 			logger.RelayWarnf(c.Request.Context(), "OUTPUT_TPS stream delivery stopped model=%s err=%q", limiter.modelName, err.Error())
+			c.Abort()
 			return true
 		}
 		c.Render(-1, common.CustomEvent{Data: "data: " + string(payload)})
+		if c.IsAborted() {
+			return true
+		}
 		c.Writer.Flush()
 	}
 }
@@ -205,9 +209,21 @@ func (l *Limiter) Wait(ctx context.Context, tokens int) error {
 	if l == nil || !l.Enabled() || tokens <= 0 {
 		return nil
 	}
-	if int64(tokens) > int64(l.MaxChunkTokens()) {
-		return fmt.Errorf("output TPS chunk size %d exceeds burst capacity %d", tokens, l.MaxChunkTokens())
+	// One UTF-8 code point can require several estimated tokens. Reserve its
+	// entire cost in capacity-sized batches before the caller emits it, while
+	// retaining the same shared user and Token buckets for every reservation.
+	capacity := l.MaxChunkTokens()
+	for remaining := tokens; remaining > 0; {
+		cost := min(remaining, capacity)
+		if err := l.waitForCapacity(ctx, cost); err != nil {
+			return err
+		}
+		remaining -= cost
 	}
+	return nil
+}
+
+func (l *Limiter) waitForCapacity(ctx context.Context, tokens int) error {
 	for {
 		if err := ctx.Err(); err != nil {
 			return err

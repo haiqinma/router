@@ -208,7 +208,8 @@ func CacheIsUserEnabled(userId string) (bool, error) {
 	if err != nil {
 		logger.SysError("Redis set user enabled error: " + err.Error())
 	}
-	return userEnabled, err
+	// The database result remains authoritative when the cache cannot be filled.
+	return userEnabled, nil
 }
 
 func CacheGetGroupModels(ctx context.Context, group string) ([]string, error) {

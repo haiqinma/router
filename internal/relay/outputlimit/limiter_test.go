@@ -2,6 +2,7 @@ package outputlimit
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -10,6 +11,37 @@ import (
 	"github.com/go-redis/redis/v8"
 	"github.com/yeying-community/router/common"
 )
+
+func TestLimiterReservesIndivisibleOutputLargerThanBurstCapacity(t *testing.T) {
+	for _, local := range []bool{false, true} {
+		t.Run(fmt.Sprintf("local=%t", local), func(t *testing.T) {
+			setupOutputLimiterTest(t)
+			limiter := New(fmt.Sprintf("large-user-%t", local), fmt.Sprintf("large-token-%t", local), 2, 3)
+			if local {
+				limiter.DegradeToLocal(context.Background(), "test")
+			}
+			started := time.Now()
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			if err := limiter.Wait(ctx, 3); err != nil {
+				t.Fatalf("reserve complete indivisible output cost: %v", err)
+			}
+			if elapsed := time.Since(started); elapsed < 450*time.Millisecond {
+				t.Fatalf("indivisible output cost was undercounted, elapsed %v", elapsed)
+			}
+		})
+	}
+}
+
+func TestLimiterCancelsWhileReservingIndivisibleOutput(t *testing.T) {
+	setupOutputLimiterTest(t)
+	limiter := New("large-cancel-user", "large-cancel-token", 1, 0)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	if err := limiter.Wait(ctx, 5); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Wait error=%v, want context deadline exceeded", err)
+	}
+}
 
 func setupOutputLimiterTest(t *testing.T) (*miniredis.Miniredis, *redis.Client) {
 	t.Helper()
