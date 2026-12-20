@@ -14,6 +14,7 @@ import (
 	"github.com/yeying-community/router/common/ctxkey"
 	"github.com/yeying-community/router/common/logger"
 	"github.com/yeying-community/router/common/random"
+	"github.com/yeying-community/router/internal/relay/outputlimit"
 )
 
 const relayAdmissionRPMWindow = time.Minute
@@ -81,7 +82,9 @@ func RelayAdmissionLimit() gin.HandlerFunc {
 		tokenRPM := relayAdmissionContextLimit(c, ctxkey.TokenRPMLimit)
 		userConcurrency := int64(config.ModelAPIUserConcurrency)
 		tokenConcurrency := relayAdmissionContextLimit(c, ctxkey.TokenConcurrencyLimit)
-		if userRPM <= 0 && tokenRPM <= 0 && userConcurrency <= 0 && tokenConcurrency <= 0 {
+		userOutputTPS := int64(config.ModelAPIUserOutputTPS)
+		tokenOutputTPS := relayAdmissionContextLimit(c, ctxkey.TokenOutputTPSLimit)
+		if userRPM <= 0 && tokenRPM <= 0 && userConcurrency <= 0 && tokenConcurrency <= 0 && userOutputTPS <= 0 && tokenOutputTPS <= 0 {
 			c.Next()
 			return
 		}
@@ -89,9 +92,20 @@ func RelayAdmissionLimit() gin.HandlerFunc {
 			abortRelayAdmission(c, http.StatusUnauthorized, "invalid_request_error", "invalid_api_token", "有效的 API Token 身份不可用")
 			return
 		}
-		if common.RDB == nil {
-			abortRelayAdmissionUnavailable(c)
+		limiter := outputlimit.New(userID, tokenID, userOutputTPS, tokenOutputTPS, c.GetString(ctxkey.RequestModel))
+		c.Set(outputlimit.ContextKey, limiter)
+		releaseLocalConcurrency, locallyAllowed := outputlimit.ReserveLocalConcurrency(userID, tokenID, userConcurrency, tokenConcurrency)
+		if !locallyAllowed {
+			c.Header("Retry-After", "1")
+			abortRelayAdmissionLimited(c, "模型调用并发数已达上限，请稍后重试")
 			return
+		}
+		defer releaseLocalConcurrency()
+		if common.RDB == nil {
+			if userRPM > 0 || tokenRPM > 0 || userConcurrency > 0 || tokenConcurrency > 0 {
+				abortRelayAdmissionUnavailable(c)
+				return
+			}
 		}
 
 		requestID := random.GetUUID()
@@ -193,7 +207,7 @@ func RelayAdmissionLimit() gin.HandlerFunc {
 			go func() {
 				defer close(renewalDone)
 				maintainRelayConcurrencyLeases(
-					renewalContext, stopRenewal, cancelRequest, leaseReservations, leaseDuration,
+					renewalContext, stopRenewal, limiter, leaseReservations, leaseDuration,
 				)
 			}()
 		} else {
@@ -234,7 +248,7 @@ func relayAdmissionContextLimit(c *gin.Context, key string) int64 {
 func maintainRelayConcurrencyLeases(
 	requestContext context.Context,
 	stop <-chan struct{},
-	cancelRequest context.CancelFunc,
+	limiter *outputlimit.Limiter,
 	reservations []relayAdmissionReservation,
 	lease time.Duration,
 ) {
@@ -261,7 +275,7 @@ func maintainRelayConcurrencyLeases(
 				).Int()
 				if err != nil || renewed != 1 {
 					logger.Errorf(requestContext, "relay concurrency lease renewal failed scope_key=%s renewed=%d err=%v", reservation.key, renewed, err)
-					cancelRequest()
+					limiter.DegradeToLocal(requestContext, "concurrency_lease_renewal_failed")
 					return
 				}
 			}

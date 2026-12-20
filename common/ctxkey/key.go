@@ -21,6 +21,7 @@ const (
 	TokenId                     = "token_id"
 	TokenRPMLimit               = "token_rpm_limit"
 	TokenConcurrencyLimit       = "token_concurrency_limit"
+	TokenOutputTPSLimit         = "token_output_tps_limit"
 	TokenName                   = "token_name"
 	TokenRemainQuota            = "token_remain_quota"
 	TokenUnlimitedQuota         = "token_unlimited_quota"

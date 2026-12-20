@@ -40,6 +40,7 @@ type Token struct {
 	UsedRequestCount      int64   `json:"used_request_count" gorm:"bigint;default:0"`
 	RPMLimit              *int64  `json:"rpm_limit" gorm:"column:rpm_limit;type:bigint;not null;default:0"`
 	ConcurrencyLimit      *int64  `json:"concurrency_limit" gorm:"column:concurrency_limit;type:bigint;not null;default:0"`
+	OutputTPSLimit        *int64  `json:"output_tps_limit" gorm:"column:output_tps_limit;type:bigint;not null;default:0"`
 	Models                *string `json:"models" gorm:"type:text"`
 	// The creation API explicitly defaults to group_order. Keep the legacy schema
 	// default for historical migrations that add this column to existing tokens.

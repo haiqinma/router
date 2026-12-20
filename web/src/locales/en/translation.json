@@ -2127,6 +2127,8 @@
       "rpm_limit_notice": "Set to 0 to inherit the server Token limit, or leave it unlimited when the server sets no ceiling. A positive value sets this Token's limit and cannot exceed the server ceiling.",
       "concurrency_limit": "Concurrent requests",
       "concurrency_limit_notice": "Set to 0 to inherit the server Token limit, or leave it unlimited when the server sets no ceiling. A positive value sets this Token's limit and cannot exceed the server ceiling.",
+      "output_tps_limit": "Streaming output TPS",
+      "output_tps_limit_notice": "Limits this Token's estimated streaming text rate. 0 inherits the server Token ceiling. Supported text streams only. Upstream speed and cost are unchanged.",
       "buttons": {
         "never_expire": "Never Expire",
         "expire_1_month": "Expire in 1 Month",
@@ -2149,7 +2151,7 @@
         "expire_time_invalid": "Invalid expiry time format!",
         "quota_invalid": "Enter a valid spending limit.",
         "request_count_invalid": "Remaining requests must be greater than 0.",
-        "admission_limit_invalid": "Request rate and concurrency limits must be non-negative integers.",
+        "admission_limit_invalid": "Request rate, concurrency, and streaming output limits must be non-negative integers.",
         "models_unavailable": "No models are available. Select a personal group with an available channel or obtain platform access.",
         "models_required": "Please select at least one model."
       }

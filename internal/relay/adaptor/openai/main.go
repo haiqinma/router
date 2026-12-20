@@ -76,13 +76,14 @@ func StreamHandler(c *gin.Context, resp *http.Response, relayMode int) (*model.E
 				usage = streamResponse.Usage
 			}
 		case relaymode.Completions:
-			render.StringData(c, data)
 			var streamResponse CompletionsStreamResponse
 			err := json.Unmarshal([]byte(data[dataPrefixLength:]), &streamResponse)
 			if err != nil {
 				logger.SysError("error unmarshalling stream response: " + err.Error())
+				render.StringData(c, data)
 				continue
 			}
+			render.StringData(c, data)
 			for _, choice := range streamResponse.Choices {
 				responseText += choice.Text
 			}
@@ -125,6 +126,15 @@ func StreamResponsesHandler(c *gin.Context, resp *http.Response, modelName strin
 	var usage *model.Usage
 	currentEvent := ""
 	doneRendered := false
+	eventLines := make([]string, 0, 4)
+	flushEvent := func() error {
+		if len(eventLines) == 0 {
+			return nil
+		}
+		lines := append([]string(nil), eventLines...)
+		eventLines = eventLines[:0]
+		return writeResponsesSSEEvent(c, lines, currentEvent, modelName)
+	}
 
 	common.SetEventStreamHeaders(c)
 
@@ -132,13 +142,15 @@ func StreamResponsesHandler(c *gin.Context, resp *http.Response, modelName strin
 		rawLine := scanner.Text()
 		line := strings.TrimSuffix(rawLine, "\r")
 
-		_, _ = c.Writer.Write([]byte(rawLine + "\n"))
-		c.Writer.Flush()
-
 		if line == "" {
+			if err := flushEvent(); err != nil {
+				_ = resp.Body.Close()
+				return ErrorWrapper(err, "write_response_failed", http.StatusInternalServerError), nil
+			}
 			currentEvent = ""
 			continue
 		}
+		eventLines = append(eventLines, line)
 		if strings.HasPrefix(line, "event:") {
 			currentEvent = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
 			continue
@@ -213,6 +225,10 @@ func StreamResponsesHandler(c *gin.Context, resp *http.Response, modelName strin
 				responseText += textPayload.Delta
 			}
 		}
+	}
+	if err := flushEvent(); err != nil {
+		_ = resp.Body.Close()
+		return ErrorWrapper(err, "write_response_failed", http.StatusInternalServerError), nil
 	}
 
 	if err := scanner.Err(); err != nil {

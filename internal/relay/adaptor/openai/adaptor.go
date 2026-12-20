@@ -346,11 +346,32 @@ func relayMessagesStreamResponse(c *gin.Context, resp *http.Response, promptToke
 		PromptTokens: promptTokens,
 	}
 	var completionText strings.Builder
+	currentEvent := ""
+	eventLines := make([]string, 0, 4)
+	flushEvent := func() error {
+		if len(eventLines) == 0 {
+			return nil
+		}
+		lines := append([]string(nil), eventLines...)
+		eventLines = eventLines[:0]
+		return WriteThrottledSSEEvent(c, lines, currentEvent, modelName)
+	}
 	for scanner.Scan() {
 		rawLine := scanner.Text()
 		line := strings.TrimSuffix(rawLine, "\r")
-		_, _ = c.Writer.Write([]byte(rawLine + "\n"))
-		c.Writer.Flush()
+		if line == "" {
+			if err := flushEvent(); err != nil {
+				_ = resp.Body.Close()
+				return nil, ErrorWrapper(err, "write_response_failed", http.StatusInternalServerError)
+			}
+			currentEvent = ""
+			continue
+		}
+		eventLines = append(eventLines, line)
+		if strings.HasPrefix(line, "event:") {
+			currentEvent = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
+			continue
+		}
 
 		if !strings.HasPrefix(line, "data:") {
 			continue
@@ -384,6 +405,10 @@ func relayMessagesStreamResponse(c *gin.Context, resp *http.Response, promptToke
 				}
 			}
 		}
+	}
+	if err := flushEvent(); err != nil {
+		_ = resp.Body.Close()
+		return nil, ErrorWrapper(err, "write_response_failed", http.StatusInternalServerError)
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, ErrorWrapper(err, "read_response_body_failed", http.StatusInternalServerError)

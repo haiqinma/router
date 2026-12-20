@@ -33,34 +33,43 @@ func TestApplyAppConfigModelAPILimits(t *testing.T) {
 	original := []int{
 		config.ModelAPIUserRPM,
 		config.ModelAPIUserConcurrency,
+		config.ModelAPIUserOutputTPS,
 		config.ModelAPITokenRPM,
 		config.ModelAPITokenConcurrency,
+		config.ModelAPITokenOutputTPS,
 		config.ModelAPIConcurrencyLeaseSeconds,
 	}
 	t.Cleanup(func() {
 		config.ModelAPIUserRPM = original[0]
 		config.ModelAPIUserConcurrency = original[1]
-		config.ModelAPITokenRPM = original[2]
-		config.ModelAPITokenConcurrency = original[3]
-		config.ModelAPIConcurrencyLeaseSeconds = original[4]
+		config.ModelAPIUserOutputTPS = original[2]
+		config.ModelAPITokenRPM = original[3]
+		config.ModelAPITokenConcurrency = original[4]
+		config.ModelAPITokenOutputTPS = original[5]
+		config.ModelAPIConcurrencyLeaseSeconds = original[6]
 	})
 
 	cfg := defaultAppConfig()
 	cfg.Redis.ConnString = "redis://127.0.0.1:6379/0"
 	cfg.RateLimit.ModelAPIUserRPM = 30
 	cfg.RateLimit.ModelAPIUserConcurrency = 8
+	cfg.RateLimit.ModelAPIUserOutputTPS = 120
 	cfg.RateLimit.ModelAPITokenRPM = 12
 	cfg.RateLimit.ModelAPITokenConcurrency = 3
+	cfg.RateLimit.ModelAPITokenOutputTPS = 60
 	cfg.RateLimit.ModelAPIConcurrencyLeaseSeconds = 45
 	if err := ApplyAppConfig(&cfg, false, false); err != nil {
 		t.Fatalf("ApplyAppConfig returned error: %v", err)
 	}
 	if config.ModelAPIUserRPM != 30 || config.ModelAPIUserConcurrency != 8 ||
+		config.ModelAPIUserOutputTPS != 120 ||
 		config.ModelAPITokenRPM != 12 || config.ModelAPITokenConcurrency != 3 ||
+		config.ModelAPITokenOutputTPS != 60 ||
 		config.ModelAPIConcurrencyLeaseSeconds != 45 {
-		t.Fatalf("model API limits were not applied: user=%d/%d token=%d/%d lease=%d",
-			config.ModelAPIUserRPM, config.ModelAPIUserConcurrency, config.ModelAPITokenRPM,
-			config.ModelAPITokenConcurrency, config.ModelAPIConcurrencyLeaseSeconds)
+		t.Fatalf("model API limits were not applied: user=%d/%d/%d token=%d/%d/%d lease=%d",
+			config.ModelAPIUserRPM, config.ModelAPIUserConcurrency, config.ModelAPIUserOutputTPS,
+			config.ModelAPITokenRPM, config.ModelAPITokenConcurrency, config.ModelAPITokenOutputTPS,
+			config.ModelAPIConcurrencyLeaseSeconds)
 	}
 
 	invalidConfigs := []struct {
@@ -68,7 +77,9 @@ func TestApplyAppConfigModelAPILimits(t *testing.T) {
 		edit func(*AppConfig)
 	}{
 		{"negative user RPM", func(cfg *AppConfig) { cfg.RateLimit.ModelAPIUserRPM = -1 }},
+		{"negative user output TPS", func(cfg *AppConfig) { cfg.RateLimit.ModelAPIUserOutputTPS = -1 }},
 		{"negative token concurrency", func(cfg *AppConfig) { cfg.RateLimit.ModelAPITokenConcurrency = -1 }},
+		{"negative token output TPS", func(cfg *AppConfig) { cfg.RateLimit.ModelAPITokenOutputTPS = -1 }},
 		{"short lease", func(cfg *AppConfig) { cfg.RateLimit.ModelAPIConcurrencyLeaseSeconds = 4 }},
 		{"long lease", func(cfg *AppConfig) { cfg.RateLimit.ModelAPIConcurrencyLeaseSeconds = 3601 }},
 	}

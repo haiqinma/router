@@ -2127,6 +2127,8 @@
       "rpm_limit_notice": "设为 0 时继承服务端 Token 限制；服务端未设上限时表示不限。正数设置本 Token 的上限，受服务端上限约束。",
       "concurrency_limit": "并发请求数",
       "concurrency_limit_notice": "设为 0 时继承服务端 Token 限制；服务端未设上限时表示不限。正数设置本 Token 的上限，受服务端上限约束。",
+      "output_tps_limit": "流式输出 TPS",
+      "output_tps_limit_notice": "限制此 Token 的流式文本输出速度，按估算 Token/秒计。0 表示继承服务端 Token 上限。仅适用于支持的流式文本接口，不改变上游生成速度或费用。",
       "buttons": {
         "never_expire": "永不过期",
         "expire_1_month": "一个月后过期",
@@ -2149,7 +2151,7 @@
         "expire_time_invalid": "过期时间格式错误！",
         "quota_invalid": "请输入有效的消费限额。",
         "request_count_invalid": "剩余请求次数必须大于 0。",
-        "admission_limit_invalid": "请求频率和并发限制必须是非负整数。",
+        "admission_limit_invalid": "请求频率、并发和流式输出速度限制必须是非负整数。",
         "models_unavailable": "当前分组没有可用模型。请选择有可用渠道的个人分组或获取平台权益。",
         "models_required": "请至少选择一个模型。"
       }

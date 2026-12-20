@@ -197,6 +197,9 @@ func UpdateAdminToken(c *gin.Context) {
 		if token.ConcurrencyLimit != nil {
 			cleanToken.ConcurrencyLimit = tokenAdmissionLimitOrZero(token.ConcurrencyLimit)
 		}
+		if token.OutputTPSLimit != nil {
+			cleanToken.OutputTPSLimit = tokenAdmissionLimitOrZero(token.OutputTPSLimit)
+		}
 		cleanToken.Models = token.Models
 		cleanToken.RoutePolicy = model.NormalizePersonalRoutePolicy(token.RoutePolicy)
 		cleanToken.Subnet = token.Subnet

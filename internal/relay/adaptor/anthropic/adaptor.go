@@ -109,7 +109,7 @@ func (a *Adaptor) DoResponse(c *gin.Context, resp *http.Response, meta *meta.Met
 			meta.IsStream,
 		)
 		if meta.IsStream {
-			return relayMessagesStreamResponse(c, resp)
+			return relayMessagesStreamResponse(c, resp, meta.ActualModelName)
 		}
 		return relayMessagesResponse(c, resp)
 	}

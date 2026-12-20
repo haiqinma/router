@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -231,5 +232,62 @@ func TestRelayAdmissionFailsClosedWhenRedisIsUnavailable(t *testing.T) {
 	response := relayAdmissionTestRequest(engine, "token-a", nil)
 	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("Redis outage status=%d, want 503", response.Code)
+	}
+}
+
+func TestRelayAdmissionKeepsInFlightRequestWhenLeaseRenewalFails(t *testing.T) {
+	server, _ := setupRelayAdmissionTest(t)
+	config.ModelAPIUserConcurrency = 1
+	config.ModelAPIConcurrencyLeaseSeconds = 6
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseRequest := func() { releaseOnce.Do(func() { close(release) }) }
+	defer releaseRequest()
+	handlerExited := make(chan error, 1)
+	engine := newRelayAdmissionTestEngine(func(c *gin.Context) {
+		requestContext := c.Request.Context()
+		started <- struct{}{}
+		select {
+		case <-release:
+		case <-requestContext.Done():
+		}
+		handlerExited <- requestContext.Err()
+		c.Status(http.StatusOK)
+	})
+	result := make(chan *httptest.ResponseRecorder, 1)
+	go func() { result <- relayAdmissionTestRequest(engine, "lease-fallback-token", nil) }()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("request did not enter the handler")
+	}
+
+	server.Close()
+	// The six-second lease is renewed every two seconds. Allow that renewal to
+	// fail, then verify the admitted request remains alive until explicitly released.
+	time.Sleep(2300 * time.Millisecond)
+	select {
+	case err := <-handlerExited:
+		t.Fatalf("in-flight request ended during a Redis lease renewal failure, context error=%v", err)
+	default:
+	}
+
+	releaseRequest()
+	select {
+	case handlerErr := <-handlerExited:
+		if handlerErr != nil {
+			t.Fatalf("request context was canceled during Redis fallback: %v", handlerErr)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("handler did not finish after releasing the upstream response")
+	}
+	select {
+	case response := <-result:
+		if response.Code != http.StatusOK {
+			t.Fatalf("in-flight request status=%d, want 200", response.Code)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("admitted request did not return after the upstream response was released")
 	}
 }

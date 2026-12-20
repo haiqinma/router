@@ -94,6 +94,7 @@ const EditToken = ({ admin = false } = {}) => {
     used_request_count: 0,
     rpm_limit: 0,
     concurrency_limit: 0,
+    output_tps_limit: 0,
     models: [],
     route_policy: 'group_order',
     auto_failover: true,
@@ -372,6 +373,7 @@ const EditToken = ({ admin = false } = {}) => {
     ) || 0;
     normalizedData.rpm_limit = Number(normalizedData.rpm_limit || 0);
     normalizedData.concurrency_limit = Number(normalizedData.concurrency_limit || 0);
+    normalizedData.output_tps_limit = Number(normalizedData.output_tps_limit || 0);
     normalizedData.unlimited_request_count =
       normalizedData.unlimited_request_count !== false;
     if (normalizedData.expired_time !== -1) {
@@ -435,6 +437,23 @@ const EditToken = ({ admin = false } = {}) => {
           placeholder='0'
           onChange={handleInputChange}
           value={inputs.concurrency_limit}
+          min={0}
+          step={1}
+          precision={0}
+          fluid
+          disabled={readOnly}
+        />
+      </AppField>
+      <AppField
+        label={t('token.edit.output_tps_limit')}
+        labelHelp={<InfoHint label={t('token.edit.output_tps_limit')}>{t('token.edit.output_tps_limit_notice')}</InfoHint>}
+      >
+        <AppInputNumber
+          className='router-section-input'
+          name='output_tps_limit'
+          placeholder='0'
+          onChange={handleInputChange}
+          value={inputs.output_tps_limit}
           min={0}
           step={1}
           precision={0}
@@ -788,7 +807,7 @@ const EditToken = ({ admin = false } = {}) => {
     } else {
       localInputs.remain_request_count = 0;
     }
-    for (const field of ['rpm_limit', 'concurrency_limit']) {
+    for (const field of ['rpm_limit', 'concurrency_limit', 'output_tps_limit']) {
       const limit = Number(localInputs[field] || 0);
       if (!Number.isFinite(limit) || limit < 0 || !Number.isInteger(limit)) {
         showError(t('token.edit.messages.admission_limit_invalid'));

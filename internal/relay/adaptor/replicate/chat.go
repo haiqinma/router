@@ -17,6 +17,8 @@ import (
 	"github.com/yeying-community/router/internal/relay/model"
 )
 
+const replicateScannerMaxTokenSize = 8 * 1024 * 1024
+
 func ChatHandler(c *gin.Context, resp *http.Response) (
 	srvErr *model.ErrorWithStatusCode, usage *model.Usage) {
 	if resp.StatusCode != http.StatusCreated {
@@ -137,6 +139,7 @@ func chatStreamHandler(c *gin.Context, streamUrl string) (responseText string, e
 
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Split(bufio.ScanLines)
+	scanner.Buffer(make([]byte, 0, 64*1024), replicateScannerMaxTokenSize)
 
 	common.SetEventStreamHeaders(c)
 	doneRendered := false

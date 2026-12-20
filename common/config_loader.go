@@ -189,8 +189,10 @@ type RateLimitConfig struct {
 	GlobalWebRateLimitDurationSeconds int `yaml:"global_web_rate_limit_duration_seconds"`
 	ModelAPIUserRPM                   int `yaml:"model_api_user_rpm"`
 	ModelAPIUserConcurrency           int `yaml:"model_api_user_concurrency"`
+	ModelAPIUserOutputTPS             int `yaml:"model_api_user_output_tps"`
 	ModelAPITokenRPM                  int `yaml:"model_api_token_rpm"`
 	ModelAPITokenConcurrency          int `yaml:"model_api_token_concurrency"`
+	ModelAPITokenOutputTPS            int `yaml:"model_api_token_output_tps"`
 	ModelAPIConcurrencyLeaseSeconds   int `yaml:"model_api_concurrency_lease_seconds"`
 }
 
@@ -616,13 +618,16 @@ func applyAppConfig(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool, mode c
 		config.GlobalWebRateLimitDuration = 3 * 60
 	}
 	if cfg.RateLimit.ModelAPIUserRPM < 0 || cfg.RateLimit.ModelAPIUserConcurrency < 0 ||
-		cfg.RateLimit.ModelAPITokenRPM < 0 || cfg.RateLimit.ModelAPITokenConcurrency < 0 {
+		cfg.RateLimit.ModelAPIUserOutputTPS < 0 || cfg.RateLimit.ModelAPITokenRPM < 0 ||
+		cfg.RateLimit.ModelAPITokenConcurrency < 0 || cfg.RateLimit.ModelAPITokenOutputTPS < 0 {
 		return fmt.Errorf("model API rate limits must be greater than or equal to zero")
 	}
 	config.ModelAPIUserRPM = cfg.RateLimit.ModelAPIUserRPM
 	config.ModelAPIUserConcurrency = cfg.RateLimit.ModelAPIUserConcurrency
+	config.ModelAPIUserOutputTPS = cfg.RateLimit.ModelAPIUserOutputTPS
 	config.ModelAPITokenRPM = cfg.RateLimit.ModelAPITokenRPM
 	config.ModelAPITokenConcurrency = cfg.RateLimit.ModelAPITokenConcurrency
+	config.ModelAPITokenOutputTPS = cfg.RateLimit.ModelAPITokenOutputTPS
 	if cfg.RateLimit.ModelAPIConcurrencyLeaseSeconds < 0 ||
 		(cfg.RateLimit.ModelAPIConcurrencyLeaseSeconds > 0 && cfg.RateLimit.ModelAPIConcurrencyLeaseSeconds < 5) ||
 		cfg.RateLimit.ModelAPIConcurrencyLeaseSeconds > 3600 {

@@ -292,6 +292,9 @@ func validateToken(c *gin.Context, token model.Token) error {
 	if token.ConcurrencyLimit != nil && *token.ConcurrencyLimit < 0 {
 		return fmt.Errorf("Token 并发上限不能为负数")
 	}
+	if token.OutputTPSLimit != nil && *token.OutputTPSLimit < 0 {
+		return fmt.Errorf("Token 输出 TPS 不能为负数")
+	}
 	if policy := strings.TrimSpace(token.RoutePolicy); policy != "" && policy != model.RoutePolicyGroupOrder && !model.IsPersonalRoutePolicy(policy) {
 		return fmt.Errorf("路由策略无效")
 	}
@@ -428,6 +431,7 @@ func AddToken(c *gin.Context) {
 		UnlimitedRequestCount: token.UnlimitedRequestCount,
 		RPMLimit:              tokenAdmissionLimitOrZero(token.RPMLimit),
 		ConcurrencyLimit:      tokenAdmissionLimitOrZero(token.ConcurrencyLimit),
+		OutputTPSLimit:        tokenAdmissionLimitOrZero(token.OutputTPSLimit),
 		Models:                token.Models,
 		AutoFailover:          token.AutoFailover,
 		RoutePolicy:           model.NormalizePersonalRoutePolicy(token.RoutePolicy),
@@ -591,6 +595,9 @@ func UpdateToken(c *gin.Context) {
 		}
 		if token.ConcurrencyLimit != nil {
 			cleanToken.ConcurrencyLimit = tokenAdmissionLimitOrZero(token.ConcurrencyLimit)
+		}
+		if token.OutputTPSLimit != nil {
+			cleanToken.OutputTPSLimit = tokenAdmissionLimitOrZero(token.OutputTPSLimit)
 		}
 		cleanToken.Models = token.Models
 		if token.AutoFailover != nil {
