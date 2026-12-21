@@ -8,7 +8,6 @@ import (
 	"github.com/yeying-community/router/internal/relay/adaptor/geminiv2"
 	"github.com/yeying-community/router/internal/relay/adaptor/groq"
 	"github.com/yeying-community/router/internal/relay/adaptor/lingyiwanwu"
-	"github.com/yeying-community/router/internal/relay/adaptor/minimax"
 	"github.com/yeying-community/router/internal/relay/adaptor/mistral"
 	"github.com/yeying-community/router/internal/relay/adaptor/moonshot"
 	"github.com/yeying-community/router/internal/relay/adaptor/novita"
@@ -26,7 +25,6 @@ var CompatibleChannels = []int{
 	relaychannel.AI360,
 	relaychannel.Moonshot,
 	relaychannel.Baichuan,
-	relaychannel.Minimax,
 	relaychannel.VolcEngine,
 	relaychannel.Mistral,
 	relaychannel.Groq,
@@ -51,8 +49,6 @@ func GetCompatibleChannelMeta(channelProtocol int) (string, []string) {
 		return "moonshot", moonshot.ModelList
 	case relaychannel.Baichuan:
 		return "baichuan", baichuan.ModelList
-	case relaychannel.Minimax:
-		return "minimax", minimax.ModelList
 	case relaychannel.Mistral:
 		return "mistralai", mistral.ModelList
 	case relaychannel.Groq:

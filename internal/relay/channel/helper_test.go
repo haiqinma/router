@@ -26,3 +26,11 @@ func TestToAPITypeForRequestUsesVolcengineRealtimeAdaptor(t *testing.T) {
 		t.Fatalf("ToAPITypeForRequest(volcengine, /v1/responses) = %d, want %d", got, apitype.OpenAI)
 	}
 }
+
+func TestMiniMaxUsesIndependentAdaptorForEveryTextEndpoint(t *testing.T) {
+	for _, path := range []string{"/v1/chat/completions", "/v1/messages", "/v1/responses"} {
+		if got := ToAPITypeForRequest(Minimax, path); got != apitype.MiniMax {
+			t.Fatalf("MiniMax %s adaptor type = %d", path, got)
+		}
+	}
+}

@@ -105,7 +105,7 @@ func IsPersonalRoutePolicy(value string) bool {
 // text protocols exposed by the user workspace, not every internal adapter.
 func IsPersonalProviderProtocol(value string) bool {
 	switch strings.TrimSpace(strings.ToLower(value)) {
-	case "openai", "anthropic", "gemini", "ali", "deepseek":
+	case "openai", "anthropic", "gemini", "ali", "deepseek", "minimax":
 		return true
 	default:
 		return false
@@ -706,6 +706,9 @@ func personalChannelCandidate(connection *PersonalChannel) (*ChannelCandidate, e
 	}
 	rows := BuildDefaultChannelModelsWithProtocol(connection.Models, channel.GetChannelProtocol())
 	for i := range rows {
+		if connection.Protocol == "minimax" {
+			rows[i].Endpoints = DefaultProviderModelSupportedEndpoints("minimax", rows[i].Type, rows[i].Model)
+		}
 		rows[i].ChannelId = channel.Id
 		rows[i].PublishEnabled = true
 		rows[i].PublishStatus = ChannelModelPublishStatusPublished

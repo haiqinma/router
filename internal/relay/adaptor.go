@@ -12,6 +12,7 @@ import (
 	"github.com/yeying-community/router/internal/relay/adaptor/coze"
 	"github.com/yeying-community/router/internal/relay/adaptor/deepl"
 	"github.com/yeying-community/router/internal/relay/adaptor/gemini"
+	"github.com/yeying-community/router/internal/relay/adaptor/minimax"
 	"github.com/yeying-community/router/internal/relay/adaptor/ollama"
 	"github.com/yeying-community/router/internal/relay/adaptor/openai"
 	"github.com/yeying-community/router/internal/relay/adaptor/palm"
@@ -39,6 +40,8 @@ func GetAdaptor(apiType int) adaptor.Adaptor {
 		return &baidu.Adaptor{}
 	case apitype.Gemini:
 		return &gemini.Adaptor{}
+	case apitype.MiniMax:
+		return &minimax.Adaptor{}
 	case apitype.OpenAI:
 		return &openai.Adaptor{}
 	case apitype.PaLM:

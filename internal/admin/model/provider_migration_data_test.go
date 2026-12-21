@@ -925,8 +925,14 @@ func TestBuildProviderMigrationSeeds_ZhipuVisionChatModelsAreTextModels(t *testi
 	t.Fatalf("expected zhipu provider to exist")
 }
 
-func TestBuildProviderMigrationSeeds_MiniMaxTextModelsDoNotInventVision(t *testing.T) {
+func TestBuildProviderMigrationSeeds_MiniMaxVisionTagsMatchOfficialModels(t *testing.T) {
 	seeds := mustLoadProviderMigrationSeeds(t)
+	visionModels := map[string]bool{
+		"MiniMax-M4":           true,
+		"MiniMax-M4-Highspeed": true,
+		"MiniMax-M3.1-Flash":   true,
+		"MiniMax-M3":           true,
+	}
 	for _, seed := range seeds {
 		if seed.Provider != "minimax" {
 			continue
@@ -935,11 +941,8 @@ func TestBuildProviderMigrationSeeds_MiniMaxTextModelsDoNotInventVision(t *testi
 			if detail.Type != ProviderModelTypeText {
 				continue
 			}
-			if providerModelTagsContain(detail.Tags, ProviderModelTagVision) {
-				t.Fatalf("%s/%s tags=%#v should not include vision without official support", seed.Provider, detail.Model, detail.Tags)
-			}
-			if detail.Specification != nil {
-				t.Fatalf("%s/%s specification=%#v should remain nil without official vision support", seed.Provider, detail.Model, detail.Specification)
+			if got := providerModelTagsContain(detail.Tags, ProviderModelTagVision); got != visionModels[detail.Model] {
+				t.Fatalf("%s/%s vision tag=%t, expected %t", seed.Provider, detail.Model, got, visionModels[detail.Model])
 			}
 		}
 	}

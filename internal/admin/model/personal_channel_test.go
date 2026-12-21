@@ -256,7 +256,7 @@ func TestNormalizePersonalRoutePolicy(t *testing.T) {
 }
 
 func TestPersonalProviderProtocolAndRoutePolicyValidation(t *testing.T) {
-	for _, protocol := range []string{"openai", "anthropic", "gemini", "ali", "deepseek"} {
+	for _, protocol := range []string{"openai", "anthropic", "gemini", "ali", "deepseek", "minimax"} {
 		if !IsPersonalProviderProtocol(protocol) {
 			t.Fatalf("protocol %q should be supported", protocol)
 		}
@@ -492,5 +492,25 @@ func TestPersonalDefaultGroupMigrationAndProbeEligibility(t *testing.T) {
 	probes, err = ListPersonalChannelsForProbes()
 	if err != nil || len(probes) != 0 {
 		t.Fatalf("disabled owner still probed: %v %v", probes, err)
+	}
+}
+
+func TestMiniMaxPersonalChannelVerification(t *testing.T) {
+	previousRequest := doPersonalProviderVerificationRequest
+	t.Cleanup(func() { doPersonalProviderVerificationRequest = previousRequest })
+	doPersonalProviderVerificationRequest = func(req *http.Request) (*http.Response, error) {
+		if req.URL.String() != "https://api.minimax.io/v1/models" || req.Header.Get("Authorization") != "Bearer minimax-test-key" {
+			t.Fatalf("verification request = %s headers=%v", req.URL, req.Header)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"data":[{"id":"MiniMax-M4"}]}`))}, nil
+	}
+	if err := verifyPersonalProviderCredential(&PersonalChannel{Protocol: "minimax"}, "minimax-test-key"); err != nil {
+		t.Fatal(err)
+	}
+	for _, base := range []string{"https://api.minimax.io", "https://api.minimax.io/v1", "https://api.minimax.io/anthropic/v1"} {
+		got, err := publisherServiceVerificationEndpoint(&PublisherService{Protocol: "minimax", BaseURL: base})
+		if err != nil || got != "https://api.minimax.io/v1/models" {
+			t.Fatalf("publisher verification URL=%s err=%v", got, err)
+		}
 	}
 }

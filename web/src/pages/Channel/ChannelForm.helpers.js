@@ -161,12 +161,16 @@ const resolveDefaultModelListURL = (baseURL, protocol) => {
       gemini: 'https://generativelanguage.googleapis.com',
       ali: 'https://dashscope.aliyuncs.com',
       deepseek: 'https://api.deepseek.com',
+      minimax: 'https://api.minimax.io',
       zhipu: 'https://open.bigmodel.cn',
       volcengine: 'https://ark.cn-beijing.volces.com',
     }[name] || '';
   }
   if (!base) return '';
   const lower = base.toLowerCase();
+  if (name === 'minimax') {
+    return `${base.replace(/\/(anthropic\/v1|anthropic|v1)$/, '')}/v1/models`;
+  }
   if (name === 'ali') {
     return lower.endsWith('/compatible-mode/v1')
       ? `${base}/models`

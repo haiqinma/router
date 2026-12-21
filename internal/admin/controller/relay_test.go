@@ -159,6 +159,64 @@ func TestShouldRetrySkipsAfterResponseHasStarted(t *testing.T) {
 	}
 }
 
+func TestWriteFinalRelayErrorSkipsStartedResponse(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	_, _ = c.Writer.Write([]byte("event: error\ndata: {\"message\":\"upstream failed\"}\n\n"))
+
+	err := &relaymodel.ErrorWithStatusCode{
+		StatusCode: http.StatusBadGateway,
+		Error: relaymodel.Error{
+			Message: "upstream failed",
+			Type:    "upstream_error",
+			Code:    "upstream_failed",
+		},
+	}
+	writeFinalRelayError(c, err, "trace-stream")
+
+	if got := recorder.Body.String(); got != "event: error\ndata: {\"message\":\"upstream failed\"}\n\n" {
+		t.Fatalf("started response was modified: got %q", got)
+	}
+	if got := err.Error.Message; got != "upstream failed" {
+		t.Fatalf("writeFinalRelayError mutated the original error: got %q", got)
+	}
+}
+
+func TestWriteFinalRelayErrorWritesTraceOnFreshResponse(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+
+	err := &relaymodel.ErrorWithStatusCode{
+		StatusCode: http.StatusBadGateway,
+		Error: relaymodel.Error{
+			Message: "upstream failed",
+			Type:    "upstream_error",
+			Code:    "upstream_failed",
+		},
+	}
+	writeFinalRelayError(c, err, "trace-fresh")
+
+	if recorder.Code != http.StatusBadGateway {
+		t.Fatalf("unexpected status code: got %d want %d", recorder.Code, http.StatusBadGateway)
+	}
+	var body struct {
+		Error relaymodel.Error `json:"error"`
+	}
+	if decodeErr := json.Unmarshal(recorder.Body.Bytes(), &body); decodeErr != nil {
+		t.Fatalf("decode error response: %v", decodeErr)
+	}
+	if body.Error.Message != "upstream failed (trace id: trace-fresh)" {
+		t.Fatalf("unexpected error message: got %q", body.Error.Message)
+	}
+	if got := err.Error.Message; got != "upstream failed" {
+		t.Fatalf("writeFinalRelayError mutated the original error: got %q", got)
+	}
+}
+
 func TestShouldRetrySkipsLocalUserBalance(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	recorder := httptest.NewRecorder()

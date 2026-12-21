@@ -216,6 +216,12 @@ func DefaultProviderModelSupportedEndpoints(provider string, modelType string, m
 		return []string{ChannelModelEndpointEmbeddings}
 	}
 	switch normalizedProvider {
+	case "minimax":
+		switch normalizedModelName {
+		case "minimax-m4", "minimax-m4-highspeed", "minimax-m3.1-flash", "minimax-m3":
+			return []string{ChannelModelEndpointChat, ChannelModelEndpointResponses, ChannelModelEndpointMessages}
+		}
+		return []string{ChannelModelEndpointChat}
 	case "anthropic":
 		return []string{ChannelModelEndpointMessages}
 	case "openai":

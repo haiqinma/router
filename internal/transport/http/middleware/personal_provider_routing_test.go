@@ -311,3 +311,26 @@ func TestMixedGroupFallbackUsesServingOwnerAndEntitlement(t *testing.T) {
 		}
 	}
 }
+
+func TestMiniMaxPersonalChannelRoutesEveryDeclaredTextEndpoint(t *testing.T) {
+	newPersonalProviderRoutingTestDB(t)
+	connection := &model.PersonalChannel{UserId: "user-a", Name: "MiniMax personal", Protocol: "minimax", Models: []string{"MiniMax-M4"}}
+	if err := model.CreatePersonalChannel(connection, "minimax-test-key"); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/v1/chat/completions", "/v1/messages", "/v1/responses"} {
+		c, recorder := newPersonalProviderRelayContext(t, "MiniMax-M4", model.RoutePolicyGroupOrder)
+		c.Request.URL.Path = path
+		c.Set(ctxkey.TokenGroupOrder, []string{model.PersonalDefaultGroupID})
+		channel, _, err := listRouteCandidates(c, model.PersonalDefaultGroupID, "MiniMax-M4")
+		if err != nil || len(channel) != 1 {
+			t.Fatalf("path=%s candidates=%d error=%v body=%s", path, len(channel), err, recorder.Body.String())
+		}
+		if !personalCandidateSupportsRequest(channel[0], "MiniMax-M4", path) {
+			t.Fatalf("MiniMax endpoint %s rejected", path)
+		}
+		if personalCandidateSupportsRequest(channel[0], "MiniMax-M4", "/v1/embeddings") {
+			t.Fatal("MiniMax embeddings incorrectly allowed")
+		}
+	}
+}

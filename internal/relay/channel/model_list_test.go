@@ -51,3 +51,15 @@ func TestValidateModelListURLOverride(t *testing.T) {
 		})
 	}
 }
+
+func TestMiniMaxModelListURLUsesSupplierRoot(t *testing.T) {
+	for _, suffix := range []string{"", "/v1", "/v1/", "/anthropic", "/anthropic/v1"} {
+		base := "https://proxy.example/minimax" + suffix
+		if got := ResolveModelListURL(base, "minimax"); got != "https://proxy.example/minimax/v1/models" {
+			t.Errorf("models URL for %s = %s", base, got)
+		}
+	}
+	if got := ResolveModelListURL("", "minimax"); got != "https://api.minimax.io/v1/models" {
+		t.Errorf("default models URL = %s", got)
+	}
+}

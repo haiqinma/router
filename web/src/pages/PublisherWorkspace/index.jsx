@@ -27,6 +27,7 @@ const PROTOCOL_OPTIONS = [
   { value: 'gemini', label: 'Gemini' },
   { value: 'ali', label: 'Qwen' },
   { value: 'deepseek', label: 'DeepSeek' },
+  { value: 'minimax', label: 'MiniMax' },
 ];
 const ENDPOINT_OPTIONS = [
   { value: '/v1/chat/completions', label: '对话' },

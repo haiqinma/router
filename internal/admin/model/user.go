@@ -162,22 +162,6 @@ func (user *User) FillUserByLarkId() error {
 	return mustUserRepo().FillUserByLarkId(user)
 }
 
-func (user *User) FillUserByOidcId() error {
-	return mustUserRepo().FillUserByOidcId(user)
-}
-
-func (user *User) FillUserByWeChatId() error {
-	return mustUserRepo().FillUserByWeChatId(user)
-}
-
-func IsWeChatIdAlreadyTaken(wechatId string) bool {
-	return mustUserRepo().IsWeChatIdAlreadyTaken(wechatId)
-}
-
-func IsOidcIdAlreadyTaken(oidcId string) bool {
-	return mustUserRepo().IsOidcIdAlreadyTaken(oidcId)
-}
-
 func (user *User) FillUserByUsername() error {
 	return mustUserRepo().FillUserByUsername(user)
 }

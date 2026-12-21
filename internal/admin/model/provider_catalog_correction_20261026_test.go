@@ -11,14 +11,15 @@ func TestProviderCatalogCorrection20261026IncludesMiniMaxAndZhipuPricing(t *test
 		input          float64
 		output         float64
 		currency       string
+		unit           string
 		componentCount int
 		cacheRead      float64
 	}{
-		{"minimax", "MiniMax-M3.1-Flash", 0.00015, 0.0006, "USD", 1, 0.000015},
-		{"minimax", "MiniMax-M3", 0.0003, 0.0012, "USD", 4, 0},
-		{"zhipu", "glm-5.3", 0.008, 0.028, "CNY", 1, 0.002},
-		{"zhipu", "glm-5.3-flash", 0.0008, 0.0028, "CNY", 1, 0.00023},
-		{"zhipu", "glm-5.3-flashx", 0.002, 0.007, "CNY", 1, 0.00057},
+		{"minimax", "MiniMax-M3.1-Flash", 0.15, 0.6, "USD", ProviderPriceUnitPer1MTokens, 1, 0.015},
+		{"minimax", "MiniMax-M3", 0.3, 1.2, "USD", ProviderPriceUnitPer1MTokens, 4, 0},
+		{"zhipu", "glm-5.3", 0.008, 0.028, "CNY", ProviderPriceUnitPer1KTokens, 1, 0.002},
+		{"zhipu", "glm-5.3-flash", 0.0008, 0.0028, "CNY", ProviderPriceUnitPer1KTokens, 1, 0.00023},
+		{"zhipu", "glm-5.3-flashx", 0.002, 0.007, "CNY", ProviderPriceUnitPer1KTokens, 1, 0.00057},
 	}
 
 	for _, tt := range tests {
@@ -26,7 +27,7 @@ func TestProviderCatalogCorrection20261026IncludesMiniMaxAndZhipuPricing(t *test
 		if !ok {
 			t.Fatalf("%s/%s missing from merged catalog", tt.provider, tt.model)
 		}
-		if got.Type != ProviderModelTypeText || got.InputPrice != tt.input || got.OutputPrice != tt.output || got.PriceUnit != ProviderPriceUnitPer1KTokens || got.Currency != tt.currency {
+		if got.Type != ProviderModelTypeText || got.InputPrice != tt.input || got.OutputPrice != tt.output || got.PriceUnit != tt.unit || got.Currency != tt.currency {
 			t.Fatalf("%s/%s type/pricing=%q/%v/%v/%q/%q", tt.provider, tt.model, got.Type, got.InputPrice, got.OutputPrice, got.PriceUnit, got.Currency)
 		}
 		if len(got.PriceComponents) != tt.componentCount {
@@ -34,7 +35,7 @@ func TestProviderCatalogCorrection20261026IncludesMiniMaxAndZhipuPricing(t *test
 		}
 		if tt.cacheRead > 0 {
 			component := got.PriceComponents[0]
-			if component.Component != ProviderModelPriceComponentTextCacheRead || component.InputPrice != tt.cacheRead || component.PriceUnit != ProviderPriceUnitPer1KTokens || component.Currency != tt.currency {
+			if component.Component != ProviderModelPriceComponentTextCacheRead || component.InputPrice != tt.cacheRead || component.PriceUnit != tt.unit || component.Currency != tt.currency {
 				t.Fatalf("%s/%s cache pricing=%#v", tt.provider, tt.model, component)
 			}
 		}
@@ -48,10 +49,10 @@ func TestProviderCatalogCorrection20261026MiniMaxM3TokenTiers(t *testing.T) {
 		input     float64
 		output    float64
 	}{
-		"prompt_tokens_lte=512000": {ProviderModelPriceComponentText, 0.0003, 0.0012},
-		"prompt_tokens_gt=512000":  {ProviderModelPriceComponentText, 0.0006, 0.0024},
-		"cache_lte":                {ProviderModelPriceComponentTextCacheRead, 0.00006, 0},
-		"cache_gt":                 {ProviderModelPriceComponentTextCacheRead, 0.00012, 0},
+		"prompt_tokens_lte=512000": {ProviderModelPriceComponentText, 0.3, 1.2},
+		"prompt_tokens_gt=512000":  {ProviderModelPriceComponentText, 0.6, 2.4},
+		"cache_lte":                {ProviderModelPriceComponentTextCacheRead, 0.06, 0},
+		"cache_gt":                 {ProviderModelPriceComponentTextCacheRead, 0.12, 0},
 	}
 	for _, component := range detail.PriceComponents {
 		key := component.Condition
@@ -83,10 +84,10 @@ func TestProviderCatalogCorrection20261026MiniMaxM3TokenTiers(t *testing.T) {
 	}
 	low := ResolveTextUsagePricing(base, "/v1/chat/completions", 512000, 1)
 	high := ResolveTextUsagePricing(base, "/v1/chat/completions", 512001, 1)
-	if low.InputPrice != 0.0003 || low.OutputPrice != 0.0012 || low.MatchedCondition != "prompt_tokens_lte=512000" {
+	if low.InputPrice != 0.3 || low.OutputPrice != 1.2 || low.MatchedCondition != "prompt_tokens_lte=512000" {
 		t.Fatalf("low tier pricing=%#v", low)
 	}
-	if high.InputPrice != 0.0006 || high.OutputPrice != 0.0024 || high.MatchedCondition != "prompt_tokens_gt=512000" {
+	if high.InputPrice != 0.6 || high.OutputPrice != 2.4 || high.MatchedCondition != "prompt_tokens_gt=512000" {
 		t.Fatalf("high tier pricing=%#v", high)
 	}
 }

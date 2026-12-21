@@ -17,12 +17,12 @@ func normalizeMessagesRequestBody(raw []byte, modelName string) ([]byte, error) 
 	if len(raw) == 0 {
 		return raw, nil
 	}
-	payload := map[string]any{}
+	payload := map[string]json.RawMessage{}
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(modelName) != "" {
-		payload["model"] = strings.TrimSpace(modelName)
+		payload["model"], _ = json.Marshal(strings.TrimSpace(modelName))
 	}
 	return json.Marshal(payload)
 }
@@ -31,12 +31,12 @@ func normalizeTextModelRequestBody(raw []byte, modelName string) ([]byte, error)
 	if len(raw) == 0 {
 		return raw, nil
 	}
-	payload := map[string]any{}
+	payload := map[string]json.RawMessage{}
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(modelName) != "" {
-		payload["model"] = strings.TrimSpace(modelName)
+		payload["model"], _ = json.Marshal(strings.TrimSpace(modelName))
 	}
 	return json.Marshal(payload)
 }
@@ -123,7 +123,8 @@ func supportsMessagesUpstream(meta *meta.Meta) bool {
 	if meta == nil {
 		return false
 	}
-	return meta.APIType == apitype.Anthropic ||
+	return meta.APIType == apitype.MiniMax ||
+		meta.APIType == apitype.Anthropic ||
 		meta.APIType == apitype.Zhipu ||
 		meta.APIType == apitype.AwsClaude ||
 		meta.ChannelProtocol == relaychannel.DeepSeek ||
@@ -155,9 +156,22 @@ func resolveSelectedModelDirectTextEndpointSupport(meta *meta.Meta, row adminmod
 	if meta == nil {
 		return supportsChat, supportsResponses, supportsMessages
 	}
-	// Personal connections and community offers carry their endpoint
-	// declarations on the transient candidate.
-	if strings.TrimSpace(meta.CommunityOfferID) != "" || strings.TrimSpace(meta.PersonalChannelID) != "" {
+	// Personal channels declare their supported endpoints on the transient row.
+	if strings.TrimSpace(meta.PersonalChannelID) != "" {
+		for _, endpoint := range adminmodel.NormalizeChannelModelDirectEndpoints(row.Type, row.Endpoints, row.Endpoint) {
+			switch endpoint {
+			case adminmodel.ChannelModelEndpointChat:
+				supportsChat = true
+			case adminmodel.ChannelModelEndpointResponses:
+				supportsResponses = true
+			case adminmodel.ChannelModelEndpointMessages:
+				supportsMessages = supportsMessagesUpstream(meta)
+			}
+		}
+		return supportsChat, supportsResponses, supportsMessages
+	}
+	// Published offers retain their single approved endpoint.
+	if strings.TrimSpace(meta.CommunityOfferID) != "" {
 		switch adminmodel.NormalizeRequestedChannelModelEndpoint(row.Endpoint) {
 		case adminmodel.ChannelModelEndpointChat:
 			return true, false, false

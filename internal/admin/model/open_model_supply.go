@@ -1518,6 +1518,8 @@ func publisherServiceVerificationEndpoint(service *PublisherService) (string, er
 	}
 	path := strings.TrimRight(parsed.Path, "/")
 	switch service.Protocol {
+	case "minimax":
+		return relaychannel.ResolveModelListURL(service.BaseURL, service.Protocol), nil
 	case "openai", "anthropic":
 		if !strings.HasSuffix(path, "/v1") {
 			path += "/v1"

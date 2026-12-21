@@ -346,7 +346,8 @@ func prepareTextBillingRequestBody(c *gin.Context, meta *meta.Meta, rawRequestBo
 			return nil, err
 		}
 		return applyEndpointRequestPolicy(c, meta, normalizedBody)
-	case meta.Mode == relaymode.Responses && upstreamMode == relaymode.Responses:
+	case (meta.Mode == relaymode.Responses && upstreamMode == relaymode.Responses) ||
+		(meta.APIType == apitype.MiniMax && meta.Mode == relaymode.ChatCompletions && upstreamMode == relaymode.ChatCompletions):
 		normalizedBody, err := normalizeTextModelRequestBody(rawBody, meta.ActualModelName)
 		if err != nil {
 			return nil, err
@@ -418,7 +419,8 @@ func getRequestBody(c *gin.Context, meta *meta.Meta, textRequest *model.GeneralO
 		}
 		return bytes.NewBuffer(jsonData), nil
 	}
-	if meta.Mode == relaymode.Responses && upstreamMode == relaymode.Responses {
+	if (meta.Mode == relaymode.Responses && upstreamMode == relaymode.Responses) ||
+		(meta.APIType == apitype.MiniMax && meta.Mode == relaymode.ChatCompletions && upstreamMode == relaymode.ChatCompletions) {
 		rawBody, err := common.GetRequestBody(c)
 		if err != nil {
 			return nil, err
@@ -435,7 +437,7 @@ func getRequestBody(c *gin.Context, meta *meta.Meta, textRequest *model.GeneralO
 		if config.DebugEnabled {
 			logger.Debugf(
 				c.Request.Context(),
-				"[responses_body] len=%d model=%s stream=%t",
+				"[text_body] len=%d model=%s stream=%t",
 				len(rawBody),
 				strings.TrimSpace(meta.ActualModelName),
 				meta.IsStream,

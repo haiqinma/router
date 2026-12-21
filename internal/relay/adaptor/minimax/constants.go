@@ -1,11 +1,8 @@
 package minimax
 
 var ModelList = []string{
-	"abab6.5-chat",
-	"abab6.5s-chat",
-	"abab6-chat",
-	"abab5.5-chat",
-	"abab5.5s-chat",
-	"MiniMax-VL-01",
-	"MiniMax-Text-01",
+	"MiniMax-M4",
+	"MiniMax-M4-Highspeed",
+	"MiniMax-M3.1-Flash",
+	"MiniMax-M3",
 }

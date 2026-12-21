@@ -42,9 +42,9 @@ func TestRelayResponsesResponseSkipsUpstreamCORSHeaders(t *testing.T) {
 		}`)),
 	}
 
-	usage, relayErr := relayResponsesResponse(ctx, resp)
+	usage, relayErr := RelayResponsesResponse(ctx, resp)
 	if relayErr != nil {
-		t.Fatalf("relayResponsesResponse returned error: %+v", relayErr)
+		t.Fatalf("RelayResponsesResponse returned error: %+v", relayErr)
 	}
 	if usage == nil || usage.TotalTokens != 15 {
 		t.Fatalf("unexpected usage: %#v", usage)
@@ -102,9 +102,9 @@ func TestRelayResponsesResponseCapturesImageGenerationCalls(t *testing.T) {
 		}`)),
 	}
 
-	usage, relayErr := relayResponsesResponse(ctx, resp)
+	usage, relayErr := RelayResponsesResponse(ctx, resp)
 	if relayErr != nil {
-		t.Fatalf("relayResponsesResponse returned error: %+v", relayErr)
+		t.Fatalf("RelayResponsesResponse returned error: %+v", relayErr)
 	}
 	if usage == nil || usage.ImageGenerationCalls != 1 {
 		t.Fatalf("unexpected image generation calls: %#v", usage)
@@ -129,9 +129,9 @@ func TestRelayResponsesResponseCapturesPromptTokenDetails(t *testing.T) {
 		}`)),
 	}
 
-	usage, relayErr := relayResponsesResponse(ctx, resp)
+	usage, relayErr := RelayResponsesResponse(ctx, resp)
 	if relayErr != nil {
-		t.Fatalf("relayResponsesResponse returned error: %+v", relayErr)
+		t.Fatalf("RelayResponsesResponse returned error: %+v", relayErr)
 	}
 	if usage == nil || usage.PromptTokensDetails == nil {
 		t.Fatalf("usage prompt details missing: %#v", usage)
@@ -155,9 +155,9 @@ func TestRelayResponsesResponseCapturesProviderCompatibleCacheFields(t *testing.
 			}
 		}`)),
 	}
-	usage, relayErr := relayResponsesResponse(ctx, resp)
+	usage, relayErr := RelayResponsesResponse(ctx, resp)
 	if relayErr != nil {
-		t.Fatalf("relayResponsesResponse returned error: %+v", relayErr)
+		t.Fatalf("RelayResponsesResponse returned error: %+v", relayErr)
 	}
 	if usage == nil || usage.PromptTokensDetails == nil || usage.PromptTokensDetails.CachedTokens != 30 {
 		t.Fatalf("unexpected compatible cache usage: %#v", usage)

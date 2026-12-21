@@ -356,13 +356,24 @@ func Relay(c *gin.Context) {
 		c.Set(ctxkey.ChannelId, lastFailedChannelId)
 		c.Set(ctxkey.ChannelName, channelName)
 		recordRelayFailureLog(c, bizErr, retryCount)
-
-		// BUG: bizErr is in race condition
-		bizErr.Error.Message = helper.MessageWithTraceID(bizErr.Error.Message, traceID)
-		c.JSON(bizErr.StatusCode, gin.H{
-			"error": bizErr.Error,
-		})
+		writeFinalRelayError(c, bizErr, traceID)
 	}
+}
+
+// writeFinalRelayError renders a relay failure only when the response has not
+// started. Streaming adaptors may have already forwarded an SSE error event
+// before returning the failure. Appending a JSON error after that event would
+// corrupt the response format and confuse clients.
+func writeFinalRelayError(c *gin.Context, bizErr *model.ErrorWithStatusCode, traceID string) {
+	if c == nil || bizErr == nil || c.Writer == nil || c.Writer.Written() {
+		return
+	}
+
+	errorBody := bizErr.Error
+	errorBody.Message = helper.MessageWithTraceID(errorBody.Message, traceID)
+	c.JSON(bizErr.StatusCode, gin.H{
+		"error": errorBody,
+	})
 }
 
 func isPersonalProviderTextRelay(c *gin.Context) bool {

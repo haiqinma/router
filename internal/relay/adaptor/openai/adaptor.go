@@ -16,7 +16,6 @@ import (
 	"github.com/yeying-community/router/internal/relay/adaptor/deepseek"
 	"github.com/yeying-community/router/internal/relay/adaptor/doubao"
 	"github.com/yeying-community/router/internal/relay/adaptor/geminiv2"
-	"github.com/yeying-community/router/internal/relay/adaptor/minimax"
 	"github.com/yeying-community/router/internal/relay/adaptor/novita"
 	relaychannel "github.com/yeying-community/router/internal/relay/channel"
 	"github.com/yeying-community/router/internal/relay/meta"
@@ -59,8 +58,6 @@ func (a *Adaptor) GetRequestURL(meta *meta.Meta) (string, error) {
 		// {your endpoint}/openai/deployments/{your azure_model}/chat/completions?api-version={api_version}
 		requestURL = fmt.Sprintf("/openai/deployments/%s/%s", model_, task)
 		return GetFullRequestURL(meta.BaseURL, requestURL, meta.ChannelProtocol), nil
-	case relaychannel.Minimax:
-		return minimax.GetRequestURL(meta)
 	case relaychannel.VolcEngine:
 		return doubao.GetRequestURL(meta)
 	case relaychannel.Novita:
@@ -159,7 +156,7 @@ func (a *Adaptor) DoResponse(c *gin.Context, resp *http.Response, meta *meta.Met
 			}
 			return usage, nil
 		}
-		usage, respErr := relayResponsesResponse(c, resp)
+		usage, respErr := RelayResponsesResponse(c, resp)
 		if respErr != nil {
 			return nil, respErr
 		}
@@ -505,7 +502,9 @@ func parseIntFromAny(value any) (int, bool) {
 	}
 }
 
-func relayResponsesResponse(c *gin.Context, resp *http.Response) (*model.Usage, *model.ErrorWithStatusCode) {
+// RelayResponsesResponse forwards a Responses payload and extracts its usage.
+// Provider adaptors can reuse the endpoint parser with their own transport.
+func RelayResponsesResponse(c *gin.Context, resp *http.Response) (*model.Usage, *model.ErrorWithStatusCode) {
 	responseBody, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, ErrorWrapper(err, "read_response_body_failed", http.StatusInternalServerError)
