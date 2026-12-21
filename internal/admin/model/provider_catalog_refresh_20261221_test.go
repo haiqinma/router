@@ -3,6 +3,8 @@ package model
 import (
 	"slices"
 	"testing"
+
+	relaychannel "github.com/yeying-community/router/internal/relay/channel"
 )
 
 func TestProviderCatalogRefresh20261221MiniMaxModels(t *testing.T) {
@@ -22,7 +24,7 @@ func TestProviderCatalogRefresh20261221MiniMaxModels(t *testing.T) {
 		if got.Status != ProviderModelStatusActive || got.IsDeleted || got.Type != ProviderModelTypeText {
 			t.Errorf("%s lifecycle/type = %q/%t/%q", name, got.Status, got.IsDeleted, got.Type)
 		}
-		if !slices.Equal(got.SupportedEndpoints, []string{ChannelModelEndpointChat}) {
+		if !slices.Equal(got.SupportedEndpoints, []string{ChannelModelEndpointChat, ChannelModelEndpointResponses, ChannelModelEndpointMessages}) {
 			t.Errorf("%s endpoints = %#v", name, got.SupportedEndpoints)
 		}
 		if got.InputPrice != want.input || got.OutputPrice != want.output ||
@@ -125,5 +127,52 @@ func TestProviderCatalogRefresh20261221MiniMaxMigrationIsIdempotent(t *testing.T
 	}
 	if db.Migrator().HasTable(&ChannelModel{}) {
 		t.Fatal("catalog migration must not create or enable channel models")
+	}
+}
+
+func TestMiniMaxTextEndpointMigrationUpgradesExistingCatalog(t *testing.T) {
+	db := newProviderMigrationTestDB(t)
+	var migrations []versionedMigration
+	for _, migration := range mainVersionedMigrations() {
+		if migration.Version == "202612211200_refresh_minimax_m4_catalog" || migration.Version == "202612211600_enable_minimax_text_endpoints" {
+			migrations = append(migrations, migration)
+		}
+	}
+	if len(migrations) != 2 {
+		t.Fatal("MiniMax migrations missing")
+	}
+	if err := runVersionedMigrations(db, migrationScopeMain, migrations[:1]); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&ProviderModel{}).Where("provider = ? AND model IN ?", "minimax", []string{"MiniMax-M4", "MiniMax-M4-Highspeed", "MiniMax-M3.1-Flash", "MiniMax-M3"}).Update("supported_endpoints", `["/v1/chat/completions"]`).Error; err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := runVersionedMigrations(db, migrationScopeMain, migrations); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := migrations[1].Up(db); err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := LoadProviderModelDetailsMapForProviders(db, []string{"minimax"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range catalog["minimax"] {
+		if row.Model != "MiniMax-M4" && row.Model != "MiniMax-M4-Highspeed" && row.Model != "MiniMax-M3.1-Flash" && row.Model != "MiniMax-M3" {
+			continue
+		}
+		if !slices.Equal(row.SupportedEndpoints, []string{ChannelModelEndpointChat, ChannelModelEndpointResponses, ChannelModelEndpointMessages}) {
+			t.Errorf("%s endpoints = %v", row.Model, row.SupportedEndpoints)
+		}
+		for _, endpoint := range row.SupportedEndpoints {
+			if !IsChannelModelEndpointRouteSupported(relaychannel.Minimax, row.Type, endpoint) {
+				t.Errorf("MiniMax %s route unsupported", endpoint)
+			}
+		}
+	}
+	if db.Migrator().HasTable(&ChannelModelEndpoint{}) || db.Migrator().HasTable(&ChannelModel{}) {
+		t.Fatal("catalog migration must not change channel endpoint configuration")
 	}
 }

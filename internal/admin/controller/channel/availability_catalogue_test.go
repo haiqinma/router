@@ -44,3 +44,15 @@ func TestAvailabilityCatalogueRequiresCompletePages(t *testing.T) {
 		})
 	}
 }
+
+func TestMiniMaxAvailabilityUsesLiveModelList(t *testing.T) {
+	rows, err := fetchChannelModelsForAvailability("minimax", "minimax-test-key", "https://api.minimax.io", func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() != "https://api.minimax.io/v1/models" || r.Header.Get("Authorization") != "Bearer minimax-test-key" {
+			t.Fatalf("catalogue request = %s headers=%v", r.URL, r.Header)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"data":[{"id":"MiniMax-M4"},{"id":"MiniMax-M3.1-Flash"}]}`))}, nil
+	})
+	if err != nil || len(rows) != 2 || rows[0].Model != "MiniMax-M4" {
+		t.Fatalf("catalogue=%v err=%v", rows, err)
+	}
+}

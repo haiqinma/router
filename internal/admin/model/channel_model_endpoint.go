@@ -99,7 +99,7 @@ func IsChannelModelEndpointRouteSupported(channelProtocol int, modelType string,
 
 func isMessagesEndpointRouteSupported(channelProtocol int) bool {
 	switch channelProtocol {
-	case relaychannel.Anthropic, relaychannel.AwsClaude, relaychannel.DeepSeek, relaychannel.Zhipu:
+	case relaychannel.Anthropic, relaychannel.AwsClaude, relaychannel.DeepSeek, relaychannel.Zhipu, relaychannel.Minimax:
 		return true
 	default:
 		return false

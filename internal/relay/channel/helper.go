@@ -9,6 +9,8 @@ import (
 func ToAPIType(channelProtocol int) int {
 	apiType := apitype.OpenAI
 	switch channelProtocol {
+	case Minimax:
+		apiType = apitype.MiniMax
 	case Anthropic:
 		apiType = apitype.Anthropic
 	case Baidu:

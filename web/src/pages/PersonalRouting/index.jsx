@@ -41,6 +41,7 @@ const PROTOCOL_OPTIONS = [
   { value: 'gemini', label: 'Gemini' },
   { value: 'ali', label: 'Qwen' },
   { value: 'deepseek', label: 'DeepSeek' },
+  { value: 'minimax', label: 'MiniMax' },
 ];
 
 const emptyConnection = {

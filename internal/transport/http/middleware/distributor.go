@@ -323,8 +323,13 @@ func personalCandidateSupportsRequest(channel *model.ChannelCandidate, name, pat
 	}
 	endpoint := model.NormalizeRequestedChannelModelEndpoint(path)
 	for _, row := range channel.ChannelModels {
-		if name == row.Model && row.Endpoint == endpoint && model.IsChannelModelEndpointRouteSupported(channel.GetChannelProtocol(), row.Type, endpoint) {
-			return true
+		if name != row.Model || !model.IsChannelModelEndpointRouteSupported(channel.GetChannelProtocol(), row.Type, endpoint) {
+			continue
+		}
+		for _, declared := range model.NormalizeChannelModelDirectEndpoints(row.Type, row.Endpoints, row.Endpoint) {
+			if declared == endpoint {
+				return true
+			}
 		}
 	}
 	return false

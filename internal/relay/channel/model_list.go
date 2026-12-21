@@ -15,6 +15,14 @@ func ResolveModelListURL(baseURL string, protocol string) string {
 	}
 	lower := strings.ToLower(base)
 	switch NormalizeProtocolName(protocol) {
+	case "minimax":
+		for _, suffix := range []string{"/anthropic/v1", "/anthropic", "/v1"} {
+			if strings.HasSuffix(base, suffix) {
+				base = strings.TrimSuffix(base, suffix)
+				break
+			}
+		}
+		return base + "/v1/models"
 	case "ali":
 		if strings.HasSuffix(lower, "/compatible-mode/v1") {
 			return base + "/models"

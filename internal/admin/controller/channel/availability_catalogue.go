@@ -18,7 +18,7 @@ import (
 func fetchChannelModelsForAvailability(protocol, key, baseURL string, doRequest func(*http.Request) (*http.Response, error)) ([]model.ChannelModel, error) {
 	protocol = relaychannel.NormalizeProtocolName(protocol)
 	switch protocol {
-	case "openai", "anthropic", "gemini", "ali", "deepseek":
+	case "openai", "anthropic", "gemini", "ali", "deepseek", "minimax":
 	default:
 		return nil, fmt.Errorf("unknown catalogue coverage for %s", protocol)
 	}

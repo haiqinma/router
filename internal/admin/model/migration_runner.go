@@ -2549,6 +2549,13 @@ func mainVersionedMigrations() []versionedMigration {
 				return upsertProviderMigrationProvidersWithDB(tx, "minimax")
 			},
 		},
+		{
+			Version:     "202612211600_enable_minimax_text_endpoints",
+			Description: "register MiniMax Chat Completions, Messages, and Responses endpoints",
+			Up: func(tx *gorm.DB) error {
+				return upsertProviderMigrationProvidersWithDB(tx, "minimax")
+			},
+		},
 	}
 }
 

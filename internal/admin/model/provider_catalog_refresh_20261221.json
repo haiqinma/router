@@ -19,7 +19,9 @@
         "status": "active",
         "description": "MiniMax-M4 是 MiniMax 当前旗舰原生多模态模型，支持文本、图像和视频输入，提供 1M 上下文窗口。",
         "supported_endpoints": [
-          "/v1/chat/completions"
+          "/v1/chat/completions",
+          "/v1/messages",
+          "/v1/responses"
         ],
         "input_price": 0.8,
         "output_price": 3.1,
@@ -51,7 +53,9 @@
         "status": "active",
         "description": "MiniMax-M4-Highspeed 是 M4 的高速版本，支持文本、图像和视频输入，提供 1M 上下文窗口。",
         "supported_endpoints": [
-          "/v1/chat/completions"
+          "/v1/chat/completions",
+          "/v1/messages",
+          "/v1/responses"
         ],
         "input_price": 1.6,
         "output_price": 6.2,
@@ -83,7 +87,9 @@
         "status": "active",
         "description": "MiniMax-M3.1-Flash 是 MiniMax 的高速多模态编程模型，支持文本、图像和视频输入，提供 1M 上下文窗口。",
         "supported_endpoints": [
-          "/v1/chat/completions"
+          "/v1/chat/completions",
+          "/v1/messages",
+          "/v1/responses"
         ],
         "input_price": 0.15,
         "output_price": 0.6,
@@ -115,7 +121,9 @@
         "status": "active",
         "description": "MiniMax-M3 为旧版长上下文模型，仍提供服务。新接入请优先使用 MiniMax-M4 系列。",
         "supported_endpoints": [
-          "/v1/chat/completions"
+          "/v1/chat/completions",
+          "/v1/messages",
+          "/v1/responses"
         ],
         "input_price": 0.3,
         "output_price": 1.2,
