@@ -1336,6 +1336,23 @@
           }
         }
       },
+      "endpoint_binding": {
+        "title": "端点适配",
+        "configure": "配置端点适配",
+        "model": "模型",
+        "endpoint": "端点",
+        "base_url": "上游地址",
+        "base_url_placeholder": "留空时使用渠道默认地址",
+        "adapter": "适配器",
+        "legacy": "继承渠道适配",
+        "upstream_path": "上游路径",
+        "auth_mode": "鉴权方式",
+        "auth_default": "默认方式",
+        "auth_none": "不发送鉴权",
+        "headers": "请求 Header",
+        "parameters": "扩展参数",
+        "save_success": "端点适配已保存"
+      },
       "endpoint_policies": {
         "title": "端点策略",
         "summary": "共 {{total}} 条，启用 {{enabled}} 条",

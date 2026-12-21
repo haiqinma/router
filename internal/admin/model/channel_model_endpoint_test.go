@@ -21,6 +21,77 @@ func TestNormalizeProviderModelSupportedEndpointsFiltersByModelType(t *testing.T
 	}
 }
 
+func TestValidateChannelModelEndpointBinding(t *testing.T) {
+	valid := ChannelModelEndpoint{
+		Endpoint:       ChannelModelEndpointChat,
+		Adapter:        ChannelEndpointAdapterChatCompletions,
+		UpstreamPath:   "/v1/chat/completions",
+		AuthMode:       "bearer",
+		HeadersJSON:    `{"HTTP-Referer":"https://router.example"}`,
+		ParametersJSON: `{"include_usage":true}`,
+	}
+	if err := ValidateChannelModelEndpointBinding(valid); err != nil {
+		t.Fatalf("valid endpoint binding rejected: %v", err)
+	}
+	for _, testCase := range []ChannelModelEndpoint{
+		{Adapter: "unknown_adapter"},
+		{UpstreamPath: "v1/chat/completions"},
+		{HeadersJSON: `{"broken"}`},
+		{ParametersJSON: `{`},
+		{Endpoint: ChannelModelEndpointChat, Adapter: ChannelEndpointAdapterMessages},
+		{Endpoint: ChannelModelEndpointChat, Adapter: ChannelEndpointAdapterChatCompletions, AuthMode: "custom"},
+		{Endpoint: ChannelModelEndpointChat, Adapter: ChannelEndpointAdapterChatCompletions, HeadersJSON: `{"Authorization":"secret"}`},
+		{Endpoint: ChannelModelEndpointRealtime, Adapter: ChannelEndpointAdapterRealtime},
+	} {
+		if err := ValidateChannelModelEndpointBinding(testCase); err == nil {
+			t.Fatalf("invalid binding accepted: %#v", testCase)
+		}
+	}
+}
+
+func TestBuildChannelModelEndpointRowsPreservesBinding(t *testing.T) {
+	existing := []ChannelModelEndpoint{{
+		ChannelId:      "channel-1",
+		Model:          "shared-model",
+		Endpoint:       ChannelModelEndpointChat,
+		Adapter:        ChannelEndpointAdapterChatCompletions,
+		UpstreamPath:   "/custom/chat",
+		AuthMode:       "bearer",
+		HeadersJSON:    `{"X-Provider":"aggregate"}`,
+		ParametersJSON: `{"provider":"shared"}`,
+		Enabled:        true,
+	}}
+	rows := []ChannelModel{{
+		ChannelId: "channel-1",
+		Model:     "shared-model",
+		Type:      ProviderModelTypeText,
+		Endpoint:  ChannelModelEndpointChat,
+		Selected:  true,
+	}}
+	got := BuildChannelModelEndpointRowsWithProviderEndpoints(existing, rows, nil)
+	if len(got) != 1 {
+		t.Fatalf("endpoint rows = %d, want 1", len(got))
+	}
+	if got[0].Adapter != existing[0].Adapter || got[0].UpstreamPath != existing[0].UpstreamPath || got[0].HeadersJSON != existing[0].HeadersJSON || got[0].ParametersJSON != existing[0].ParametersJSON {
+		t.Fatalf("endpoint binding was not preserved: %#v", got[0])
+	}
+}
+
+func TestBuildChannelModelEndpointBindingCacheIndexesByChannelModelEndpoint(t *testing.T) {
+	rows := []ChannelModelEndpoint{{
+		ChannelId: "channel-1",
+		Model:     "claude-on-aggregate",
+		Endpoint:  "/v1/messages",
+		Adapter:   ChannelEndpointAdapterMessages,
+		Enabled:   true,
+	}}
+	cache := buildChannelModelEndpointBindingCache(rows)
+	got, ok := cache["channel-1"]["claude-on-aggregate"][ChannelModelEndpointMessages]
+	if !ok || got.Adapter != ChannelEndpointAdapterMessages {
+		t.Fatalf("binding cache = %#v, want messages binding", cache)
+	}
+}
+
 func TestDefaultProviderModelSupportedEndpointsByProvider(t *testing.T) {
 	openai := DefaultProviderModelSupportedEndpoints("openai", ProviderModelTypeText, "gpt-5.4")
 	if len(openai) != 2 || openai[0] != ChannelModelEndpointResponses || openai[1] != ChannelModelEndpointChat {

@@ -22,6 +22,7 @@ import (
 	"github.com/yeying-community/router/common/ctxkey"
 	"github.com/yeying-community/router/common/logger"
 	adminmodel "github.com/yeying-community/router/internal/admin/model"
+	endpointadaptor "github.com/yeying-community/router/internal/relay/adaptor/endpoint"
 	relaymeta "github.com/yeying-community/router/internal/relay/meta"
 )
 
@@ -165,7 +166,7 @@ func applyEndpointRequestPolicy(c *gin.Context, meta *relaymeta.Meta, raw []byte
 	}
 	policies := resolveEndpointPolicies(meta)
 	if len(policies) == 0 {
-		return raw, nil
+		return endpointadaptor.ApplyParameters(meta, raw)
 	}
 	payload := map[string]any{}
 	mediaCache := make(map[string]fetchedPolicyMedia)
@@ -203,7 +204,7 @@ func applyEndpointRequestPolicy(c *gin.Context, meta *relaymeta.Meta, raw []byte
 		}
 	}
 	if !changed {
-		return raw, nil
+		return endpointadaptor.ApplyParameters(meta, raw)
 	}
 	updatedRaw, err := json.Marshal(payload)
 	if err != nil {
@@ -211,7 +212,7 @@ func applyEndpointRequestPolicy(c *gin.Context, meta *relaymeta.Meta, raw []byte
 	}
 	c.Set(ctxkey.KeyRequestBody, updatedRaw)
 	c.Request.Body = io.NopCloser(bytes.NewBuffer(updatedRaw))
-	return updatedRaw, nil
+	return endpointadaptor.ApplyParameters(meta, updatedRaw)
 }
 
 func applyEndpointPolicyAction(

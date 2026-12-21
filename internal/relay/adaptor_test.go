@@ -3,7 +3,9 @@ package relay
 import (
 	"fmt"
 	. "github.com/smartystreets/goconvey/convey"
+	adminmodel "github.com/yeying-community/router/internal/admin/model"
 	"github.com/yeying-community/router/internal/relay/apitype"
+	"github.com/yeying-community/router/internal/relay/meta"
 	"testing"
 )
 
@@ -23,5 +25,25 @@ func TestMiniMaxAdaptorHasProviderIdentity(t *testing.T) {
 	}
 	if got := fmt.Sprintf("%T", a); got != "*minimax.Adaptor" {
 		t.Fatalf("MiniMax must own its adaptor, got %s", got)
+	}
+}
+
+func TestGetAdaptorForMetaUsesExplicitEndpointBinding(t *testing.T) {
+	for _, kind := range []string{
+		adminmodel.ChannelEndpointAdapterChatCompletions,
+		adminmodel.ChannelEndpointAdapterMessages,
+		adminmodel.ChannelEndpointAdapterResponses,
+		adminmodel.ChannelEndpointAdapterEmbeddings,
+	} {
+		a := GetAdaptorForMeta(&meta.Meta{APIType: apitype.OpenAI, EndpointAdapter: kind})
+		if a == nil {
+			t.Fatalf("GetAdaptorForMeta(%q) returned nil", kind)
+		}
+	}
+	if a := GetAdaptorForMeta(&meta.Meta{APIType: apitype.OpenAI, EndpointAdapter: "unknown"}); a != nil {
+		t.Fatalf("unknown endpoint adapter silently fell back to %T", a)
+	}
+	if a := GetAdaptorForMeta(&meta.Meta{APIType: apitype.OpenAI}); a == nil {
+		t.Fatal("empty endpoint binding did not preserve channel adaptor")
 	}
 }

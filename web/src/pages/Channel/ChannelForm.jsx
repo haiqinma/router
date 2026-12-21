@@ -2922,39 +2922,53 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
       const endpointKey = buildChannelEndpointKey(modelName, endpoint);
       setEndpointMutatingKey(endpointKey);
       try {
+        const payload = {
+          model: modelName,
+          endpoint,
+          base_url: baseURL,
+          enabled: !!enabled,
+        };
+        ['adapter', 'upstream_path', 'auth_mode', 'headers', 'parameters'].forEach(
+          (field) => {
+            if (Object.prototype.hasOwnProperty.call(nextValues, field)) {
+              payload[field] = nextValues[field] ?? '';
+            }
+          },
+        );
         const res = await API.put(
           `/api/v1/admin/channel/${targetChannelId}/endpoints`,
-          {
-            model: modelName,
-            endpoint,
-            base_url: baseURL,
-            enabled: !!enabled,
-          }
+          payload,
         );
         const { success, message } = res.data || {};
         if (!success) {
           showError(
             message || t('channel.edit.endpoint_capabilities.update_failed')
           );
-          return;
+          return false;
         }
         const nextEndpoints = await loadChannelEndpointsFromServer(
           targetChannelId
         );
         setChannelEndpoints(normalizeChannelEndpointRows(nextEndpoints));
         setChannelEndpointsError('');
+        const bindingUpdate = ['adapter', 'upstream_path', 'auth_mode', 'headers', 'parameters']
+          .some((field) => Object.prototype.hasOwnProperty.call(nextValues, field));
         showSuccess(
           t(
-            enabled
-              ? 'channel.edit.endpoint_capabilities.enable_success'
-              : 'channel.edit.endpoint_capabilities.disable_success'
+            bindingUpdate
+              ? 'channel.edit.endpoint_binding.save_success'
+              : enabled
+                ? 'channel.edit.endpoint_capabilities.enable_success'
+                : 'channel.edit.endpoint_capabilities.disable_success'
           )
         );
+        return true;
       } catch (error) {
         showError(
           error?.message ||
             t('channel.edit.endpoint_capabilities.update_failed')
         );
+        return false;
       } finally {
         setEndpointMutatingKey('');
       }

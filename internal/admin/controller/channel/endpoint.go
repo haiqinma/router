@@ -12,10 +12,15 @@ import (
 )
 
 type updateChannelEndpointRequest struct {
-	Model    string `json:"model"`
-	Endpoint string `json:"endpoint"`
-	BaseURL  string `json:"base_url"`
-	Enabled  *bool  `json:"enabled"`
+	Model          string  `json:"model"`
+	Endpoint       string  `json:"endpoint"`
+	BaseURL        string  `json:"base_url"`
+	Adapter        *string `json:"adapter"`
+	UpstreamPath   *string `json:"upstream_path"`
+	AuthMode       *string `json:"auth_mode"`
+	HeadersJSON    *string `json:"headers"`
+	ParametersJSON *string `json:"parameters"`
+	Enabled        *bool   `json:"enabled"`
 }
 
 type channelEndpointItem struct {
@@ -23,6 +28,11 @@ type channelEndpointItem struct {
 	Model             string `json:"model"`
 	Endpoint          string `json:"endpoint"`
 	BaseURL           string `json:"base_url,omitempty"`
+	Adapter           string `json:"adapter,omitempty"`
+	UpstreamPath      string `json:"upstream_path,omitempty"`
+	AuthMode          string `json:"auth_mode,omitempty"`
+	HeadersJSON       string `json:"headers,omitempty"`
+	ParametersJSON    string `json:"parameters,omitempty"`
 	Enabled           bool   `json:"enabled"`
 	UpdatedAt         int64  `json:"updated_at"`
 	DisabledReason    string `json:"disabled_reason,omitempty"`
@@ -107,6 +117,11 @@ func GetChannelEndpoints(c *gin.Context) {
 			Model:          row.Model,
 			Endpoint:       row.Endpoint,
 			BaseURL:        row.BaseURL,
+			Adapter:        row.Adapter,
+			UpstreamPath:   row.UpstreamPath,
+			AuthMode:       row.AuthMode,
+			HeadersJSON:    row.HeadersJSON,
+			ParametersJSON: row.ParametersJSON,
 			Enabled:        row.Enabled,
 			UpdatedAt:      row.UpdatedAt,
 			DisabledReason: row.DisabledReason,
@@ -299,6 +314,42 @@ func UpdateChannelEndpoint(c *gin.Context) {
 		BaseURL:   strings.TrimSpace(req.BaseURL),
 		Enabled:   enabled,
 	}
+	for _, existing := range mergedRows {
+		if existing.Model == modelName && model.NormalizeRequestedChannelModelEndpoint(existing.Endpoint) == endpoint {
+			row.BaseURL = existing.BaseURL
+			row.Adapter = existing.Adapter
+			row.UpstreamPath = existing.UpstreamPath
+			row.AuthMode = existing.AuthMode
+			row.HeadersJSON = existing.HeadersJSON
+			row.ParametersJSON = existing.ParametersJSON
+			break
+		}
+	}
+	if req.Adapter != nil {
+		row.Adapter = *req.Adapter
+	}
+	if req.UpstreamPath != nil {
+		row.UpstreamPath = *req.UpstreamPath
+	}
+	if req.AuthMode != nil {
+		row.AuthMode = *req.AuthMode
+	}
+	if req.HeadersJSON != nil {
+		row.HeadersJSON = *req.HeadersJSON
+	}
+	if req.ParametersJSON != nil {
+		row.ParametersJSON = *req.ParametersJSON
+	}
+	row.Adapter = model.NormalizeChannelEndpointAdapter(row.Adapter)
+	row.BaseURL = strings.TrimRight(strings.TrimSpace(row.BaseURL), "/")
+	row.UpstreamPath = strings.TrimSpace(row.UpstreamPath)
+	row.AuthMode = strings.ToLower(strings.TrimSpace(row.AuthMode))
+	row.HeadersJSON = strings.TrimSpace(row.HeadersJSON)
+	row.ParametersJSON = strings.TrimSpace(row.ParametersJSON)
+	if err := model.ValidateChannelModelEndpointBinding(row); err != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+		return
+	}
 	if err := model.ReplaceChannelModelEndpointsWithDB(model.DB, channelID, mergeUpdatedChannelEndpointRows(explicitRows, row)); err != nil {
 		logChannelAdminWarn(c, "update_endpoint", stringField("channel_id", channelID), stringField("model", modelName), stringField("endpoint", endpoint), stringField("reason", err.Error()))
 		c.JSON(http.StatusOK, gin.H{
@@ -323,11 +374,16 @@ func UpdateChannelEndpoint(c *gin.Context) {
 		"success": true,
 		"message": "",
 		"data": channelEndpointItem{
-			ChannelId: channelRow.Id,
-			Model:     modelName,
-			Endpoint:  endpoint,
-			BaseURL:   strings.TrimSpace(req.BaseURL),
-			Enabled:   enabled,
+			ChannelId:      channelRow.Id,
+			Model:          modelName,
+			Endpoint:       endpoint,
+			BaseURL:        strings.TrimSpace(row.BaseURL),
+			Adapter:        row.Adapter,
+			UpstreamPath:   row.UpstreamPath,
+			AuthMode:       row.AuthMode,
+			HeadersJSON:    row.HeadersJSON,
+			ParametersJSON: row.ParametersJSON,
+			Enabled:        enabled,
 		},
 	})
 }
@@ -338,6 +394,11 @@ func mergeUpdatedChannelEndpointRows(rows []model.ChannelModelEndpoint, updated 
 		Model:          strings.TrimSpace(updated.Model),
 		Endpoint:       model.NormalizeRequestedChannelModelEndpoint(updated.Endpoint),
 		BaseURL:        strings.TrimSpace(updated.BaseURL),
+		Adapter:        model.NormalizeChannelEndpointAdapter(updated.Adapter),
+		UpstreamPath:   strings.TrimSpace(updated.UpstreamPath),
+		AuthMode:       strings.TrimSpace(updated.AuthMode),
+		HeadersJSON:    strings.TrimSpace(updated.HeadersJSON),
+		ParametersJSON: strings.TrimSpace(updated.ParametersJSON),
 		Enabled:        updated.Enabled,
 		UpdatedAt:      updated.UpdatedAt,
 		DisabledReason: strings.TrimSpace(updated.DisabledReason),
@@ -352,6 +413,11 @@ func mergeUpdatedChannelEndpointRows(rows []model.ChannelModelEndpoint, updated 
 			Model:          strings.TrimSpace(row.Model),
 			Endpoint:       model.NormalizeRequestedChannelModelEndpoint(row.Endpoint),
 			BaseURL:        strings.TrimSpace(row.BaseURL),
+			Adapter:        model.NormalizeChannelEndpointAdapter(row.Adapter),
+			UpstreamPath:   strings.TrimSpace(row.UpstreamPath),
+			AuthMode:       strings.TrimSpace(row.AuthMode),
+			HeadersJSON:    strings.TrimSpace(row.HeadersJSON),
+			ParametersJSON: strings.TrimSpace(row.ParametersJSON),
 			Enabled:        row.Enabled,
 			UpdatedAt:      row.UpdatedAt,
 			DisabledReason: strings.TrimSpace(row.DisabledReason),
@@ -362,6 +428,11 @@ func mergeUpdatedChannelEndpointRows(rows []model.ChannelModelEndpoint, updated 
 			normalizedRow.Model == normalizedUpdated.Model &&
 			normalizedRow.Endpoint == normalizedUpdated.Endpoint {
 			normalizedRow.BaseURL = normalizedUpdated.BaseURL
+			normalizedRow.Adapter = normalizedUpdated.Adapter
+			normalizedRow.UpstreamPath = normalizedUpdated.UpstreamPath
+			normalizedRow.AuthMode = normalizedUpdated.AuthMode
+			normalizedRow.HeadersJSON = normalizedUpdated.HeadersJSON
+			normalizedRow.ParametersJSON = normalizedUpdated.ParametersJSON
 			normalizedRow.Enabled = normalizedUpdated.Enabled
 			if normalizedRow.Enabled {
 				normalizedRow.DisabledReason = ""

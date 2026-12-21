@@ -82,8 +82,37 @@ func RelayTextHelper(c *gin.Context) *model.ErrorWithStatusCode {
 	}
 	meta.UpstreamMode = upstreamMode
 	meta.UpstreamRequestPath = upstreamPath
+	if baseURL := meta.Config.GetAPIBaseURL(); baseURL != "" {
+		meta.BaseURL = baseURL
+	} else {
+		meta.BaseURL = relaychannel.BaseURLByProtocol(relaychannel.ProtocolByType(meta.ChannelProtocol))
+	}
+	meta.EndpointAdapter = ""
+	meta.EndpointAuthMode = ""
+	meta.EndpointHeadersJSON = ""
+	meta.EndpointParametersJSON = ""
 	meta.EndpointPolicies = adminmodel.CacheGetChannelModelEndpointPolicies(meta.ChannelId, upstreamPath, meta.OriginModelName, textRequest.Model)
 	meta.EndpointPolicy = adminmodel.CacheGetChannelModelEndpointPolicy(meta.ChannelId, upstreamPath, meta.OriginModelName, textRequest.Model)
+	// Channel model endpoint bindings are resolved again after model mapping so
+	// the actual model row, rather than only the raw request context, selects the
+	// runtime adapter and upstream override.
+	if binding, ok := adminmodel.CacheGetChannelModelEndpointBinding(
+		meta.ChannelId,
+		c.Request.URL.Path,
+		meta.OriginModelName,
+		textRequest.Model,
+	); ok {
+		meta.EndpointAdapter = adminmodel.NormalizeChannelEndpointAdapter(binding.Adapter)
+		meta.EndpointAuthMode = strings.TrimSpace(binding.AuthMode)
+		meta.EndpointHeadersJSON = strings.TrimSpace(binding.HeadersJSON)
+		meta.EndpointParametersJSON = strings.TrimSpace(binding.ParametersJSON)
+		if strings.TrimSpace(binding.UpstreamPath) != "" {
+			meta.UpstreamRequestPath = strings.TrimSpace(binding.UpstreamPath)
+		}
+		if strings.TrimSpace(binding.BaseURL) != "" {
+			meta.BaseURL = strings.TrimSpace(binding.BaseURL)
+		}
+	}
 	if err := ApplyEndpointAccessPolicies(c, meta); err != nil {
 		return openai.ErrorWrapper(err, "endpoint_policy_failed", http.StatusInternalServerError)
 	}
@@ -241,7 +270,7 @@ func RelayTextHelper(c *gin.Context) *model.ErrorWithStatusCode {
 		return openai.ErrorWrapper(err, "convert_request_failed", http.StatusBadRequest)
 	}
 
-	adaptor := relay.GetAdaptor(meta.APIType)
+	adaptor := relay.GetAdaptorForMeta(meta)
 	if adaptor == nil {
 		return openai.ErrorWrapper(fmt.Errorf("invalid api type: %d", meta.APIType), "invalid_api_type", http.StatusBadRequest)
 	}
@@ -355,6 +384,7 @@ func prepareTextBillingRequestBody(c *gin.Context, meta *meta.Meta, rawRequestBo
 		return applyEndpointRequestPolicy(c, meta, normalizedBody)
 	case !config.EnforceIncludeUsage &&
 		meta.APIType == apitype.OpenAI &&
+		meta.EndpointAdapter != adminmodel.ChannelEndpointAdapterGeminiContent &&
 		meta.OriginModelName == meta.ActualModelName &&
 		meta.ChannelProtocol != relaychannel.Baichuan &&
 		meta.Mode == upstreamMode &&
@@ -454,6 +484,7 @@ func getRequestBody(c *gin.Context, meta *meta.Meta, textRequest *model.GeneralO
 	}
 	if !config.EnforceIncludeUsage &&
 		meta.APIType == apitype.OpenAI &&
+		meta.EndpointAdapter != adminmodel.ChannelEndpointAdapterGeminiContent &&
 		meta.OriginModelName == meta.ActualModelName &&
 		meta.ChannelProtocol != relaychannel.Baichuan &&
 		meta.Mode == upstreamMode &&

@@ -1336,6 +1336,23 @@
           }
         }
       },
+      "endpoint_binding": {
+        "title": "Endpoint Adapter",
+        "configure": "Configure endpoint adapter",
+        "model": "Model",
+        "endpoint": "Endpoint",
+        "base_url": "Upstream URL",
+        "base_url_placeholder": "Leave empty to use the channel default URL",
+        "adapter": "Adapter",
+        "legacy": "Use channel adapter",
+        "upstream_path": "Upstream path",
+        "auth_mode": "Authentication",
+        "auth_default": "Default",
+        "auth_none": "No authentication",
+        "headers": "Request headers",
+        "parameters": "Extension parameters",
+        "save_success": "Endpoint adapter saved"
+      },
       "endpoint_policies": {
         "title": "Endpoint Policies",
         "summary": "{{total}} total, {{enabled}} enabled",

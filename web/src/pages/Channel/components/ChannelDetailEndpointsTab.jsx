@@ -3,12 +3,19 @@ import {
   AppAlert,
   AppButton,
   AppDetailSection,
+  AppField,
   AppFilterHeader,
+  AppFormActions,
+  AppFormRow,
   AppIcon,
+  AppInput,
+  AppModal,
   AppPopconfirm,
+  AppSelect,
   AppSwitch,
   AppTable,
   AppTableActionButton,
+  AppTextarea,
   AppTooltip,
 } from '../../../router-ui';
 import ChannelEndpointBatchPolicyModal from './ChannelEndpointBatchPolicyModal';
@@ -74,6 +81,9 @@ const ChannelDetailEndpointsTab = ({
   const [applyModalOpen, setApplyModalOpen] = useState(false);
   const [applyDraft, setApplyDraft] = useState(buildEmptyBatchPolicyDraft);
   const [selectedApplyTemplate, setSelectedApplyTemplate] = useState('');
+  const [bindingEditorRow, setBindingEditorRow] = useState(null);
+  const [bindingDraft, setBindingDraft] = useState(null);
+  const [bindingSaving, setBindingSaving] = useState(false);
 
   const batchRows = useMemo(() => {
     const selectedKeySet = new Set(batchRowKeys);
@@ -153,6 +163,49 @@ const ChannelDetailEndpointsTab = ({
     setApplyModalOpen(false);
     setApplyDraft(buildEmptyBatchPolicyDraft());
     setSelectedApplyTemplate('');
+  };
+
+  const openBindingEditor = (row) => {
+    setBindingEditorRow(row);
+    setBindingDraft({
+      base_url: (row?.base_url || '').toString(),
+      adapter: (row?.adapter || '').toString(),
+      upstream_path: (row?.upstream_path || '').toString(),
+      auth_mode: (row?.auth_mode || '').toString(),
+      headers: (row?.headers || '').toString(),
+      parameters: (row?.parameters || '').toString(),
+    });
+  };
+
+  const closeBindingEditor = () => {
+    if (bindingSaving) {
+      return;
+    }
+    setBindingEditorRow(null);
+    setBindingDraft(null);
+  };
+
+  const saveBindingEditor = async () => {
+    if (!bindingEditorRow || !bindingDraft) {
+      return;
+    }
+    setBindingSaving(true);
+    try {
+      const saved = await updateChannelEndpointCapability(bindingEditorRow, {
+        base_url: bindingDraft.base_url,
+        adapter: bindingDraft.adapter,
+        upstream_path: bindingDraft.upstream_path,
+        auth_mode: bindingDraft.auth_mode,
+        headers: bindingDraft.headers,
+        parameters: bindingDraft.parameters,
+      });
+      if (saved) {
+        setBindingEditorRow(null);
+        setBindingDraft(null);
+      }
+    } finally {
+      setBindingSaving(false);
+    }
   };
 
   const runBatchApply = async () => {
@@ -483,12 +536,20 @@ const ChannelDetailEndpointsTab = ({
               width: columnWidths[4],
               align: 'center',
               render: (_, row) => (
-                <AppTableActionButton
-                  icon='plus'
-                  title={t('channel.edit.endpoint_policies.add_action')}
-                  disabled={endpointPolicyReadonly || batchBusy}
-                  onClick={() => openEndpointPolicyEditor(row)}
-                />
+                <div className='router-table-actions-compact'>
+                  <AppTableActionButton
+                    icon='setting'
+                    title={t('channel.edit.endpoint_binding.configure')}
+                    disabled={endpointCapabilityReadonly || batchBusy}
+                    onClick={() => openBindingEditor(row)}
+                  />
+                  <AppTableActionButton
+                    icon='plus'
+                    title={t('channel.edit.endpoint_policies.add_action')}
+                    disabled={endpointPolicyReadonly || batchBusy}
+                    onClick={() => openEndpointPolicyEditor(row)}
+                  />
+                </div>
               ),
             },
           ]}
@@ -517,6 +578,142 @@ const ChannelDetailEndpointsTab = ({
         setDraft={setApplyDraft}
         onApply={runBatchApply}
       />
+      <AppModal
+        size='large'
+        open={!!bindingEditorRow}
+        onClose={closeBindingEditor}
+        closeOnDimmerClick={!bindingSaving}
+        title={t('channel.edit.endpoint_binding.title')}
+        footer={
+          <AppFormActions>
+            <AppButton
+              type='button'
+              className='router-modal-button'
+              onClick={closeBindingEditor}
+              disabled={bindingSaving}
+            >
+              {t('channel.edit.buttons.cancel')}
+            </AppButton>
+            <AppButton
+              type='button'
+              color='blue'
+              className='router-modal-button'
+              loading={bindingSaving}
+              disabled={bindingSaving}
+              onClick={saveBindingEditor}
+            >
+              {t('channel.edit.buttons.save')}
+            </AppButton>
+          </AppFormActions>
+        }
+      >
+        <div className='router-modal-scroll-body'>
+          <div className='router-block-gap'>
+            <AppFormRow>
+              <AppField label={t('channel.edit.endpoint_binding.model')} readOnly>
+                <AppInput
+                  className='router-modal-input'
+                  value={bindingEditorRow?.model || ''}
+                  readOnly
+                />
+              </AppField>
+              <AppField label={t('channel.edit.endpoint_binding.endpoint')} readOnly>
+                <AppInput
+                  className='router-modal-input'
+                  value={bindingEditorRow?.endpoint || ''}
+                  readOnly
+                />
+              </AppField>
+            </AppFormRow>
+            <AppFormRow>
+              <AppField label={t('channel.edit.endpoint_binding.adapter')}>
+                <AppSelect
+                  fluid
+                  className='router-modal-dropdown'
+                  value={bindingDraft?.adapter || ''}
+                  options={[
+                    { key: '', value: '', text: t('channel.edit.endpoint_binding.legacy') },
+                    { key: 'chat_completions', value: 'chat_completions', text: 'Chat Completions' },
+                    { key: 'messages', value: 'messages', text: 'Messages' },
+                    { key: 'responses', value: 'responses', text: 'Responses' },
+                    { key: 'embeddings', value: 'embeddings', text: 'Embeddings' },
+                    { key: 'gemini_generate_content', value: 'gemini_generate_content', text: 'Gemini Generate Content' },
+                  ]}
+                  onChange={(e, { value }) =>
+                    setBindingDraft((prev) => ({ ...prev, adapter: value || '' }))
+                  }
+                />
+              </AppField>
+              <AppField label={t('channel.edit.endpoint_binding.auth_mode')}>
+                <AppSelect
+                  fluid
+                  className='router-modal-dropdown'
+                  value={bindingDraft?.auth_mode || ''}
+                  options={[
+                    { key: '', value: '', text: t('channel.edit.endpoint_binding.auth_default') },
+                    { key: 'bearer', value: 'bearer', text: 'Bearer' },
+                    { key: 'x-api-key', value: 'x-api-key', text: 'x-api-key' },
+                    { key: 'api-key', value: 'api-key', text: 'api-key' },
+                    { key: 'x-goog-api-key', value: 'x-goog-api-key', text: 'x-goog-api-key' },
+                    { key: 'none', value: 'none', text: t('channel.edit.endpoint_binding.auth_none') },
+                  ]}
+                  onChange={(e, { value }) =>
+                    setBindingDraft((prev) => ({ ...prev, auth_mode: value || '' }))
+                  }
+                />
+              </AppField>
+            </AppFormRow>
+            <AppFormRow>
+              <AppField label={t('channel.edit.endpoint_binding.base_url')}>
+                <AppInput
+                  className='router-modal-input'
+                  value={bindingDraft?.base_url || ''}
+                  placeholder={t('channel.edit.endpoint_binding.base_url_placeholder')}
+                  onChange={(e, { value }) =>
+                    setBindingDraft((prev) => ({ ...prev, base_url: value || '' }))
+                  }
+                />
+              </AppField>
+            </AppFormRow>
+            <AppFormRow>
+              <AppField label={t('channel.edit.endpoint_binding.upstream_path')}>
+                <AppInput
+                  className='router-modal-input'
+                  value={bindingDraft?.upstream_path || ''}
+                  placeholder='/v1/chat/completions'
+                  onChange={(e, { value }) =>
+                    setBindingDraft((prev) => ({ ...prev, upstream_path: value || '' }))
+                  }
+                />
+              </AppField>
+            </AppFormRow>
+            <AppFormRow>
+              <AppField label={t('channel.edit.endpoint_binding.headers')}>
+                <AppTextarea
+                  className='router-section-textarea router-code-textarea router-code-textarea-sm'
+                  value={bindingDraft?.headers || ''}
+                  placeholder='{"HTTP-Referer":"https://router.example"}'
+                  onChange={(e, { value }) =>
+                    setBindingDraft((prev) => ({ ...prev, headers: value || '' }))
+                  }
+                />
+              </AppField>
+            </AppFormRow>
+            <AppFormRow>
+              <AppField label={t('channel.edit.endpoint_binding.parameters')}>
+                <AppTextarea
+                  className='router-section-textarea router-code-textarea router-code-textarea-sm'
+                  value={bindingDraft?.parameters || ''}
+                  placeholder='{"include_usage":true}'
+                  onChange={(e, { value }) =>
+                    setBindingDraft((prev) => ({ ...prev, parameters: value || '' }))
+                  }
+                />
+              </AppField>
+            </AppFormRow>
+          </div>
+        </div>
+      </AppModal>
     </AppDetailSection>
   );
 };

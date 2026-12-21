@@ -235,6 +235,7 @@ var group2model2channels map[string]map[string][]*ChannelCandidate
 var group2model2channel2upstream map[string]map[string]map[string]string
 var channel2model2endpointEnabled map[string]map[string]map[string]bool
 var channel2model2endpointBaseURL map[string]map[string]map[string]string
+var channel2model2endpointBinding map[string]map[string]map[string]ChannelModelEndpoint
 var channel2model2endpointPolicy map[string]map[string]map[string][]ChannelModelEndpointPolicy
 var channelSyncLock sync.RWMutex
 
@@ -284,6 +285,7 @@ func rebuildChannelCache() bool {
 	newGroup2model2channel2upstream := make(map[string]map[string]map[string]string)
 	newChannel2model2endpointEnabled := buildChannelModelEndpointSupportCache(endpointRows)
 	newChannel2model2endpointBaseURL := buildChannelModelEndpointBaseURLCache(endpointRows)
+	newChannel2model2endpointBinding := buildChannelModelEndpointBindingCache(endpointRows)
 	newChannel2model2endpointPolicy := buildChannelModelEndpointPolicyCache(policyRows)
 	for group := range groups {
 		newGroup2model2channels[group] = make(map[string][]*ChannelCandidate)
@@ -348,6 +350,7 @@ func rebuildChannelCache() bool {
 	group2model2channel2upstream = newGroup2model2channel2upstream
 	channel2model2endpointEnabled = newChannel2model2endpointEnabled
 	channel2model2endpointBaseURL = newChannel2model2endpointBaseURL
+	channel2model2endpointBinding = newChannel2model2endpointBinding
 	channel2model2endpointPolicy = newChannel2model2endpointPolicy
 	channelSyncLock.Unlock()
 	logger.SysLog("channels synced from database")
@@ -536,6 +539,44 @@ func CacheGetChannelModelEndpointBaseURL(channelID string, requestPath string, m
 		}
 	}
 	return ""
+}
+
+// CacheGetChannelModelEndpointBinding returns the endpoint-level upstream
+// access configuration. Empty adapter fields preserve the legacy channel
+// default until an explicit binding is configured.
+func CacheGetChannelModelEndpointBinding(channelID string, requestPath string, modelCandidates ...string) (ChannelModelEndpoint, bool) {
+	normalizedChannelID := strings.TrimSpace(channelID)
+	normalizedEndpoint := NormalizeRequestedChannelModelEndpoint(requestPath)
+	normalizedCandidates := normalizeTrimmedValuesPreserveOrder(modelCandidates)
+	if normalizedChannelID == "" || normalizedEndpoint == "" || len(normalizedCandidates) == 0 {
+		return ChannelModelEndpoint{}, false
+	}
+	if config.MemoryCacheEnabled {
+		channelSyncLock.RLock()
+		modelMap := channel2model2endpointBinding[normalizedChannelID]
+		for _, modelName := range normalizedCandidates {
+			if endpointMap, ok := modelMap[modelName]; ok {
+				if row, ok := endpointMap[normalizedEndpoint]; ok {
+					channelSyncLock.RUnlock()
+					return row, true
+				}
+			}
+		}
+		channelSyncLock.RUnlock()
+	}
+	rows, err := listChannelModelEndpointRowsByChannelIDWithDB(DB, normalizedChannelID)
+	if err != nil {
+		logger.SysError("load channel model endpoint binding failed: " + err.Error())
+		return ChannelModelEndpoint{}, false
+	}
+	for _, modelName := range normalizedCandidates {
+		for _, row := range rows {
+			if strings.TrimSpace(row.Model) == modelName && NormalizeRequestedChannelModelEndpoint(row.Endpoint) == normalizedEndpoint {
+				return row, true
+			}
+		}
+	}
+	return ChannelModelEndpoint{}, false
 }
 
 func CacheGetChannelModelEndpointPolicies(channelID string, endpoint string, modelCandidates ...string) []ChannelModelEndpointPolicy {
@@ -789,6 +830,29 @@ func buildChannelModelEndpointBaseURLCache(rows []ChannelModelEndpoint) map[stri
 			result[channelID][modelName] = make(map[string]string)
 		}
 		result[channelID][modelName][endpoint] = baseURL
+	}
+	return result
+}
+
+func buildChannelModelEndpointBindingCache(rows []ChannelModelEndpoint) map[string]map[string]map[string]ChannelModelEndpoint {
+	result := make(map[string]map[string]map[string]ChannelModelEndpoint)
+	for _, row := range rows {
+		channelID := strings.TrimSpace(row.ChannelId)
+		modelName := strings.TrimSpace(row.Model)
+		endpoint := NormalizeRequestedChannelModelEndpoint(row.Endpoint)
+		if channelID == "" || modelName == "" || endpoint == "" {
+			continue
+		}
+		if _, ok := result[channelID]; !ok {
+			result[channelID] = make(map[string]map[string]ChannelModelEndpoint)
+		}
+		if _, ok := result[channelID][modelName]; !ok {
+			result[channelID][modelName] = make(map[string]ChannelModelEndpoint)
+		}
+		row.ChannelId = channelID
+		row.Model = modelName
+		row.Endpoint = endpoint
+		result[channelID][modelName][endpoint] = row
 	}
 	return result
 }

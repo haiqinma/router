@@ -14,23 +14,27 @@ import (
 )
 
 type Meta struct {
-	Mode                  int
-	ChannelProtocol       int
-	ChannelId             string
-	TokenId               string
-	TokenName             string
-	UserId                string
-	Group                 string
-	EntitlementSourceType string
-	EntitlementSourceID   string
-	EntitlementSourceName string
-	PersonalChannelID     string
-	PersonalChannelName   string
-	CommunityOfferID      string
-	ModelMapping          map[string]string
-	ChannelModelConfigs   []model.ChannelModel
-	EndpointPolicies      []model.ChannelModelEndpointPolicy
-	EndpointPolicy        *model.ChannelModelEndpointPolicy
+	Mode                   int
+	ChannelProtocol        int
+	ChannelId              string
+	TokenId                string
+	TokenName              string
+	UserId                 string
+	Group                  string
+	EntitlementSourceType  string
+	EntitlementSourceID    string
+	EntitlementSourceName  string
+	PersonalChannelID      string
+	PersonalChannelName    string
+	CommunityOfferID       string
+	ModelMapping           map[string]string
+	ChannelModelConfigs    []model.ChannelModel
+	EndpointPolicies       []model.ChannelModelEndpointPolicy
+	EndpointPolicy         *model.ChannelModelEndpointPolicy
+	EndpointAdapter        string
+	EndpointAuthMode       string
+	EndpointHeadersJSON    string
+	EndpointParametersJSON string
 	// BaseURL is the proxy url set in the channel config
 	BaseURL  string
 	APIKey   string
@@ -106,6 +110,23 @@ func GetByContext(c *gin.Context) *Meta {
 	} else if apiBaseURL := meta.Config.GetAPIBaseURL(); apiBaseURL != "" {
 		meta.BaseURL = apiBaseURL
 		c.Set(ctxkey.BaseURL, apiBaseURL)
+	}
+	if binding, ok := model.CacheGetChannelModelEndpointBinding(
+		meta.ChannelId,
+		meta.RequestURLPath,
+		meta.OriginModelName,
+	); ok {
+		meta.EndpointAdapter = model.NormalizeChannelEndpointAdapter(binding.Adapter)
+		meta.EndpointAuthMode = strings.TrimSpace(binding.AuthMode)
+		meta.EndpointHeadersJSON = strings.TrimSpace(binding.HeadersJSON)
+		meta.EndpointParametersJSON = strings.TrimSpace(binding.ParametersJSON)
+		if strings.TrimSpace(binding.UpstreamPath) != "" {
+			meta.UpstreamRequestPath = strings.TrimSpace(binding.UpstreamPath)
+		}
+		if baseURL := strings.TrimSpace(binding.BaseURL); baseURL != "" {
+			meta.BaseURL = baseURL
+			c.Set(ctxkey.BaseURL, baseURL)
+		}
 	}
 	if channelModelConfigs, ok := c.Get(ctxkey.ChannelModelConfigs); ok {
 		if rows, castOK := channelModelConfigs.([]model.ChannelModel); castOK {
