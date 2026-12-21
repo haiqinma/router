@@ -1,0 +1,173 @@
+[
+  {
+    "Provider": "minimax",
+    "Name": "MiniMax",
+    "BaseURL": "https://api.minimax.io/v1",
+    "OfficialURL": "https://platform.minimax.io/docs/faq/models",
+    "PricingURL": "https://platform.minimax.io/docs/pricing/overview",
+    "SortOrder": 127,
+    "ModelDetails": [
+      {
+        "model": "MiniMax-M4",
+        "type": "text",
+        "tags": [
+          "text",
+          "reasoning",
+          "tool_calling",
+          "vision"
+        ],
+        "status": "active",
+        "description": "MiniMax-M4 是 MiniMax 当前旗舰原生多模态模型，支持文本、图像和视频输入，提供 1M 上下文窗口。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 0.8,
+        "output_price": 3.1,
+        "price_unit": "per_1m_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://platform.minimax.io/docs/pricing/overview",
+        "price_components": [
+          {
+            "component": "text_cache_read",
+            "input_price": 0.05,
+            "price_unit": "per_1m_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://platform.minimax.io/docs/pricing/overview",
+            "sort_order": 910
+          }
+        ]
+      },
+      {
+        "model": "MiniMax-M4-Highspeed",
+        "type": "text",
+        "tags": [
+          "text",
+          "reasoning",
+          "tool_calling",
+          "vision"
+        ],
+        "status": "active",
+        "description": "MiniMax-M4-Highspeed 是 M4 的高速版本，支持文本、图像和视频输入，提供 1M 上下文窗口。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 1.6,
+        "output_price": 6.2,
+        "price_unit": "per_1m_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://platform.minimax.io/docs/pricing/overview",
+        "price_components": [
+          {
+            "component": "text_cache_read",
+            "input_price": 0.1,
+            "price_unit": "per_1m_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://platform.minimax.io/docs/pricing/overview",
+            "sort_order": 910
+          }
+        ]
+      },
+      {
+        "model": "MiniMax-M3.1-Flash",
+        "type": "text",
+        "tags": [
+          "text",
+          "reasoning",
+          "tool_calling",
+          "vision"
+        ],
+        "status": "active",
+        "description": "MiniMax-M3.1-Flash 是 MiniMax 的高速多模态编程模型，支持文本、图像和视频输入，提供 1M 上下文窗口。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 0.15,
+        "output_price": 0.6,
+        "price_unit": "per_1m_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://platform.minimax.io/docs/pricing/overview",
+        "price_components": [
+          {
+            "component": "text_cache_read",
+            "input_price": 0.015,
+            "price_unit": "per_1m_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://platform.minimax.io/docs/pricing/overview",
+            "sort_order": 910
+          }
+        ]
+      },
+      {
+        "model": "MiniMax-M3",
+        "type": "text",
+        "tags": [
+          "text",
+          "reasoning",
+          "tool_calling",
+          "vision"
+        ],
+        "status": "active",
+        "description": "MiniMax-M3 为旧版长上下文模型，仍提供服务。新接入请优先使用 MiniMax-M4 系列。",
+        "supported_endpoints": [
+          "/v1/chat/completions"
+        ],
+        "input_price": 0.3,
+        "output_price": 1.2,
+        "price_unit": "per_1m_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://platform.minimax.io/docs/pricing/overview",
+        "price_components": [
+          {
+            "component": "text",
+            "condition": "prompt_tokens_lte=512000",
+            "input_price": 0.3,
+            "output_price": 1.2,
+            "price_unit": "per_1m_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://platform.minimax.io/docs/pricing/overview",
+            "sort_order": 10
+          },
+          {
+            "component": "text",
+            "condition": "prompt_tokens_gt=512000",
+            "input_price": 0.6,
+            "output_price": 2.4,
+            "price_unit": "per_1m_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://platform.minimax.io/docs/pricing/overview",
+            "sort_order": 20
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "prompt_tokens_lte=512000",
+            "input_price": 0.06,
+            "price_unit": "per_1m_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://platform.minimax.io/docs/pricing/overview",
+            "sort_order": 910
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "prompt_tokens_gt=512000",
+            "input_price": 0.12,
+            "price_unit": "per_1m_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://platform.minimax.io/docs/pricing/overview",
+            "sort_order": 920
+          }
+        ]
+      }
+    ]
+  }
+]

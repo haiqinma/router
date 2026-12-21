@@ -2542,6 +2542,13 @@ func mainVersionedMigrations() []versionedMigration {
 				return tx.AutoMigrate(&PlatformChannel{}, &PersonalChannel{})
 			},
 		},
+		{
+			Version:     "202612211200_refresh_minimax_m4_catalog",
+			Description: "upsert MiniMax M4 text models, official pricing, and retired model lifecycle states",
+			Up: func(tx *gorm.DB) error {
+				return upsertProviderMigrationProvidersWithDB(tx, "minimax")
+			},
+		},
 	}
 }
 
