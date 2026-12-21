@@ -73,7 +73,16 @@ func (a *Adaptor) GetRequestURL(m *meta.Meta) (string, error) {
 		return "", errors.New("meta is nil")
 	}
 	path := strings.TrimSpace(m.UpstreamRequestPath)
-	if path == "" {
+	if path == "" || isDefaultRouterPathForAdapter(a.Kind, path) {
+		if a.Kind == adminmodel.ChannelEndpointAdapterGeminiContent {
+			d, err := a.ensureDelegate()
+			if err != nil {
+				return "", err
+			}
+			delegateMeta := *m
+			delegateMeta.UpstreamRequestPath = ""
+			return d.GetRequestURL(&delegateMeta)
+		}
 		path = defaultPath(a.Kind, m.UpstreamMode)
 	}
 	path = strings.ReplaceAll(path, "{model}", url.PathEscape(strings.TrimSpace(m.ActualModelName)))
@@ -88,6 +97,24 @@ func (a *Adaptor) GetRequestURL(m *meta.Meta) (string, error) {
 		return base + strings.TrimPrefix(path, "/v1"), nil
 	}
 	return base + "/" + strings.TrimLeft(path, "/"), nil
+}
+
+func isDefaultRouterPathForAdapter(kind string, path string) bool {
+	normalized := strings.ToLower(strings.TrimSpace(path))
+	switch kind {
+	case adminmodel.ChannelEndpointAdapterChatCompletions:
+		return normalized == "/v1/chat/completions"
+	case adminmodel.ChannelEndpointAdapterMessages:
+		return normalized == "/v1/messages"
+	case adminmodel.ChannelEndpointAdapterResponses:
+		return normalized == "/v1/responses"
+	case adminmodel.ChannelEndpointAdapterEmbeddings:
+		return normalized == "/v1/embeddings"
+	case adminmodel.ChannelEndpointAdapterGeminiContent:
+		return normalized == "/v1/chat/completions"
+	default:
+		return false
+	}
 }
 
 func shouldTrimVersionPath(base string, path string) bool {

@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -38,6 +39,23 @@ func TestAdaptorGetRequestURLDoesNotDuplicateVersionPath(t *testing.T) {
 	}
 	if got != "https://provider.example/v1/responses" {
 		t.Fatalf("GetRequestURL = %q", got)
+	}
+}
+
+func TestGeminiEndpointAdapterUsesNativeDefaultURL(t *testing.T) {
+	a := New(adminmodel.ChannelEndpointAdapterGeminiContent)
+	m := &meta.Meta{
+		BaseURL:             "https://generativelanguage.googleapis.com",
+		UpstreamMode:        1,
+		UpstreamRequestPath: "/v1/chat/completions",
+		ActualModelName:     "gemini-2.5-flash",
+	}
+	got, err := a.GetRequestURL(m)
+	if err != nil {
+		t.Fatalf("GetRequestURL returned error: %v", err)
+	}
+	if !strings.Contains(got, "/models/gemini-2.5-flash:generateContent") {
+		t.Fatalf("GetRequestURL = %q, want native Gemini generateContent path", got)
 	}
 }
 
