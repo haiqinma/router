@@ -769,6 +769,50 @@ func newChannelRelayRuntimeContext(path string, channel *model.PlatformChannel, 
 	return c, meta.GetByContext(c), nil
 }
 
+func applyChannelTestEndpointBinding(relayMeta *meta.Meta, path string, originModel string, actualModel string) {
+	if relayMeta == nil {
+		return
+	}
+	relayMeta.EndpointAdapter = ""
+	relayMeta.EndpointAuthMode = ""
+	relayMeta.EndpointHeadersJSON = ""
+	relayMeta.EndpointParametersJSON = ""
+	if baseURL := relayMeta.Config.GetAPIBaseURL(); baseURL != "" {
+		relayMeta.BaseURL = baseURL
+	} else {
+		relayMeta.BaseURL = relaychannel.BaseURLByProtocol(relaychannel.ProtocolByType(relayMeta.ChannelProtocol))
+	}
+	binding, ok := model.CacheGetChannelModelEndpointBinding(
+		relayMeta.ChannelId,
+		path,
+		strings.TrimSpace(originModel),
+		strings.TrimSpace(actualModel),
+	)
+	if !ok {
+		return
+	}
+	relayMeta.EndpointAdapter = model.NormalizeChannelEndpointAdapter(binding.Adapter)
+	relayMeta.EndpointAuthMode = strings.TrimSpace(binding.AuthMode)
+	relayMeta.EndpointHeadersJSON = strings.TrimSpace(binding.HeadersJSON)
+	relayMeta.EndpointParametersJSON = strings.TrimSpace(binding.ParametersJSON)
+	if strings.TrimSpace(binding.UpstreamPath) != "" {
+		relayMeta.UpstreamRequestPath = strings.TrimSpace(binding.UpstreamPath)
+	}
+	if strings.TrimSpace(binding.BaseURL) != "" {
+		relayMeta.BaseURL = strings.TrimSpace(binding.BaseURL)
+	}
+}
+
+func refreshChannelTestAdaptor(relayMeta *meta.Meta, path string, originModel string, actualModel string) (relayadaptor.Adaptor, error) {
+	applyChannelTestEndpointBinding(relayMeta, path, originModel, actualModel)
+	adaptor := relay.GetAdaptorForMeta(relayMeta)
+	if adaptor == nil {
+		return nil, fmt.Errorf("invalid endpoint adapter %q for api type %d", strings.TrimSpace(relayMeta.EndpointAdapter), relayMeta.APIType)
+	}
+	adaptor.Init(relayMeta)
+	return adaptor, nil
+}
+
 func resolveChannelEndpointURL(baseURL string, path string) string {
 	trimmedBaseURL := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	normalizedPath := "/" + strings.TrimLeft(strings.TrimSpace(path), "/")
@@ -828,7 +872,7 @@ func executeChannelTextModelTest(ctx context.Context, channel *model.PlatformCha
 		execution.OutputPayload = marshalJSONForLog(map[string]any{"error": err.Error()})
 		return execution
 	}
-	adaptor := relay.GetAdaptor(relayMeta.APIType)
+	adaptor := relay.GetAdaptorForMeta(relayMeta)
 	if adaptor == nil {
 		execution.Err = fmt.Errorf("invalid api type: %d", relayMeta.APIType)
 		execution.OutputPayload = marshalJSONForLog(map[string]any{"error": execution.Err.Error()})
@@ -846,6 +890,12 @@ func executeChannelTextModelTest(ctx context.Context, channel *model.PlatformCha
 	relayMeta.OriginModelName = originModelName
 	relayMeta.ActualModelName = actualModelName
 	relayMeta.IsStream = request.Stream
+	adaptor, err = refreshChannelTestAdaptor(relayMeta, path, originModelName, actualModelName)
+	if err != nil {
+		execution.Err = err
+		execution.OutputPayload = marshalJSONForLog(map[string]any{"error": err.Error()})
+		return execution
+	}
 	relayMeta.EndpointPolicies = model.CacheGetChannelModelEndpointPolicies(relayMeta.ChannelId, path, relayMeta.OriginModelName, relayMeta.ActualModelName)
 	relayMeta.EndpointPolicy = model.CacheGetChannelModelEndpointPolicy(relayMeta.ChannelId, path, relayMeta.OriginModelName, relayMeta.ActualModelName)
 	if err := relaycontroller.ApplyEndpointAccessPolicies(c, relayMeta); err != nil {
@@ -971,7 +1021,7 @@ func executeChannelTextModelTestRawBody(ctx context.Context, channel *model.Plat
 		execution.OutputPayload = marshalJSONForLog(map[string]any{"error": err.Error()})
 		return execution
 	}
-	adaptor := relay.GetAdaptor(relayMeta.APIType)
+	adaptor := relay.GetAdaptorForMeta(relayMeta)
 	if adaptor == nil {
 		execution.Err = fmt.Errorf("invalid api type: %d", relayMeta.APIType)
 		execution.OutputPayload = marshalJSONForLog(map[string]any{"error": execution.Err.Error()})
@@ -994,6 +1044,12 @@ func executeChannelTextModelTestRawBody(ctx context.Context, channel *model.Plat
 	relayMeta.OriginModelName = strings.TrimSpace(requestedModel)
 	relayMeta.ActualModelName = strings.TrimSpace(actualModel)
 	relayMeta.IsStream = stream
+	adaptor, err = refreshChannelTestAdaptor(relayMeta, path, requestedModel, actualModel)
+	if err != nil {
+		execution.Err = err
+		execution.OutputPayload = marshalJSONForLog(map[string]any{"error": err.Error()})
+		return execution
+	}
 	relayMeta.EndpointPolicies = model.CacheGetChannelModelEndpointPolicies(relayMeta.ChannelId, path, relayMeta.OriginModelName, relayMeta.ActualModelName)
 	relayMeta.EndpointPolicy = model.CacheGetChannelModelEndpointPolicy(relayMeta.ChannelId, path, relayMeta.OriginModelName, relayMeta.ActualModelName)
 	if err := relaycontroller.ApplyEndpointAccessPolicies(c, relayMeta); err != nil {
@@ -1242,7 +1298,7 @@ func executeChannelEmbeddingModelTest(ctx context.Context, channel *model.Platfo
 		execution.OutputPayload = marshalJSONForLog(map[string]any{"error": err.Error()})
 		return execution
 	}
-	adaptor := relay.GetAdaptor(relayMeta.APIType)
+	adaptor := relay.GetAdaptorForMeta(relayMeta)
 	if adaptor == nil {
 		execution.Err = fmt.Errorf("invalid api type: %d", relayMeta.APIType)
 		execution.OutputPayload = marshalJSONForLog(map[string]any{"error": execution.Err.Error()})
@@ -1251,6 +1307,12 @@ func executeChannelEmbeddingModelTest(ctx context.Context, channel *model.Platfo
 	adaptor.Init(relayMeta)
 	relayMeta.OriginModelName = strings.TrimSpace(modelName)
 	relayMeta.ActualModelName = strings.TrimSpace(actualModel)
+	adaptor, err = refreshChannelTestAdaptor(relayMeta, model.ChannelModelEndpointEmbeddings, modelName, actualModel)
+	if err != nil {
+		execution.Err = err
+		execution.OutputPayload = marshalJSONForLog(map[string]any{"error": err.Error()})
+		return execution
+	}
 	baseURL := channel.ResolveAPIBaseURLForModel(model.ChannelModelEndpointEmbeddings, modelName, actualModel)
 	requestURL := resolveChannelModelTestRequestURL(baseURL, model.ChannelModelEndpointEmbeddings, adaptor, relayMeta)
 	execution.BaseURL = baseURL
@@ -1316,7 +1378,7 @@ func executeChannelImageResponsesModelTest(ctx context.Context, channel *model.P
 		execution.OutputPayload = marshalJSONForLog(map[string]any{"error": err.Error()})
 		return execution
 	}
-	adaptor := relay.GetAdaptor(relayMeta.APIType)
+	adaptor := relay.GetAdaptorForMeta(relayMeta)
 	if adaptor == nil {
 		execution.Err = fmt.Errorf("invalid api type: %d", relayMeta.APIType)
 		execution.OutputPayload = marshalJSONForLog(map[string]any{"error": execution.Err.Error()})
@@ -1326,6 +1388,12 @@ func executeChannelImageResponsesModelTest(ctx context.Context, channel *model.P
 	relayMeta.OriginModelName = strings.TrimSpace(modelName)
 	relayMeta.ActualModelName = request["model"].(string)
 	actualModelName := relayMeta.ActualModelName
+	adaptor, err = refreshChannelTestAdaptor(relayMeta, model.ChannelModelEndpointResponses, modelName, actualModelName)
+	if err != nil {
+		execution.Err = err
+		execution.OutputPayload = marshalJSONForLog(map[string]any{"error": err.Error()})
+		return execution
+	}
 	requestBody, err := json.Marshal(request)
 	if err != nil {
 		execution.Err = err
@@ -1383,7 +1451,7 @@ func executeChannelImageModelTest(ctx context.Context, channel *model.PlatformCh
 		execution.OutputPayload = marshalJSONForLog(map[string]any{"error": err.Error()})
 		return execution
 	}
-	adaptor := relay.GetAdaptor(relayMeta.APIType)
+	adaptor := relay.GetAdaptorForMeta(relayMeta)
 	if adaptor == nil {
 		execution.Err = fmt.Errorf("invalid api type: %d", relayMeta.APIType)
 		execution.OutputPayload = marshalJSONForLog(map[string]any{"error": execution.Err.Error()})
@@ -1398,6 +1466,12 @@ func executeChannelImageModelTest(ctx context.Context, channel *model.PlatformCh
 	}
 	relayMeta.OriginModelName = strings.TrimSpace(modelName)
 	relayMeta.ActualModelName = actualModelName
+	adaptor, err = refreshChannelTestAdaptor(relayMeta, "/v1/images/generations", modelName, actualModelName)
+	if err != nil {
+		execution.Err = err
+		execution.OutputPayload = marshalJSONForLog(map[string]any{"error": err.Error()})
+		return execution
+	}
 	imageRequest := &relaymodel.ImageRequest{
 		Model:  actualModelName,
 		Prompt: "A blue square on a white background.",
@@ -1597,7 +1671,7 @@ func executeChannelImageEditModelTest(ctx context.Context, channel *model.Platfo
 			execution.OutputPayload = marshalJSONForLog(map[string]any{"error": err.Error()})
 			return execution
 		}
-		adaptor := relay.GetAdaptor(relayMeta.APIType)
+		adaptor := relay.GetAdaptorForMeta(relayMeta)
 		if adaptor == nil {
 			execution.Err = fmt.Errorf("invalid api type: %d", relayMeta.APIType)
 			execution.OutputPayload = marshalJSONForLog(map[string]any{"error": execution.Err.Error()})
@@ -1606,6 +1680,12 @@ func executeChannelImageEditModelTest(ctx context.Context, channel *model.Platfo
 		adaptor.Init(relayMeta)
 		relayMeta.OriginModelName = strings.TrimSpace(modelName)
 		relayMeta.ActualModelName = actualModelName
+		adaptor, err = refreshChannelTestAdaptor(relayMeta, model.ChannelModelEndpointImageEdit, modelName, actualModelName)
+		if err != nil {
+			execution.Err = err
+			execution.OutputPayload = marshalJSONForLog(map[string]any{"error": err.Error()})
+			return execution
+		}
 		baseURL := channel.ResolveAPIBaseURLForModel(model.ChannelModelEndpointImageEdit, modelName, actualModelName)
 		requestURL := resolveChannelModelTestRequestURL(baseURL, model.ChannelModelEndpointImageEdit, adaptor, relayMeta)
 		execution.BaseURL = baseURL
@@ -1716,7 +1796,7 @@ func executeChannelAudioModelTest(ctx context.Context, channel *model.PlatformCh
 		return execution
 	}
 	c.Request.Header.Set("Accept", "audio/mpeg")
-	adaptor := relay.GetAdaptor(relayMeta.APIType)
+	adaptor := relay.GetAdaptorForMeta(relayMeta)
 	if adaptor == nil {
 		execution.Err = fmt.Errorf("invalid api type: %d", relayMeta.APIType)
 		execution.OutputPayload = marshalJSONForLog(map[string]any{"error": execution.Err.Error()})
@@ -1725,6 +1805,12 @@ func executeChannelAudioModelTest(ctx context.Context, channel *model.PlatformCh
 	adaptor.Init(relayMeta)
 	relayMeta.OriginModelName = strings.TrimSpace(modelName)
 	relayMeta.ActualModelName = actualModelName
+	adaptor, err = refreshChannelTestAdaptor(relayMeta, "/v1/audio/speech", modelName, actualModelName)
+	if err != nil {
+		execution.Err = err
+		execution.OutputPayload = marshalJSONForLog(map[string]any{"error": err.Error()})
+		return execution
+	}
 	requestBody, err := json.Marshal(map[string]any{
 		"model": actualModelName,
 		"input": buildAudioModelTestInput(language),
@@ -2002,7 +2088,7 @@ func executeChannelRealtimeModelTest(ctx context.Context, channel *model.Platfor
 		execution.OutputPayload = marshalJSONForLog(map[string]any{"error": err.Error()})
 		return execution
 	}
-	adaptor := relay.GetAdaptor(relayMeta.APIType)
+	adaptor := relay.GetAdaptorForMeta(relayMeta)
 	if adaptor == nil {
 		execution.Err = fmt.Errorf("invalid api type: %d", relayMeta.APIType)
 		execution.OutputPayload = marshalJSONForLog(map[string]any{"error": execution.Err.Error()})
@@ -2011,6 +2097,12 @@ func executeChannelRealtimeModelTest(ctx context.Context, channel *model.Platfor
 	adaptor.Init(relayMeta)
 	relayMeta.OriginModelName = strings.TrimSpace(modelName)
 	relayMeta.ActualModelName = actualModelName
+	adaptor, err = refreshChannelTestAdaptor(relayMeta, model.ChannelModelEndpointRealtime, modelName, actualModelName)
+	if err != nil {
+		execution.Err = err
+		execution.OutputPayload = marshalJSONForLog(map[string]any{"error": err.Error()})
+		return execution
+	}
 
 	baseURL := channel.ResolveAPIBaseURLForModel(model.ChannelModelEndpointRealtime, modelName, actualModelName)
 	requestURL := resolveChannelEndpointURL(baseURL, model.ChannelModelEndpointRealtime)

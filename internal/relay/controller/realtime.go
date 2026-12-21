@@ -43,7 +43,7 @@ func RelayRealtimeHelper(c *gin.Context) *relaymodel.ErrorWithStatusCode {
 	}
 
 	meta := meta.GetByContext(c)
-	adaptor := relay.GetAdaptor(meta.APIType)
+	adaptor := relay.GetAdaptorForMeta(meta)
 	if adaptor == nil {
 		return openai.ErrorWrapper(fmt.Errorf("invalid api type: %d", meta.APIType), "invalid_api_type", http.StatusBadRequest)
 	}

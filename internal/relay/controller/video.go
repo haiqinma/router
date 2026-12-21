@@ -304,7 +304,7 @@ func RelayVideoHelper(c *gin.Context, relayMode int) *relaymodel.ErrorWithStatus
 		}
 	}
 
-	adaptor := relay.GetAdaptor(meta.APIType)
+	adaptor := relay.GetAdaptorForMeta(meta)
 	if adaptor == nil {
 		return openai.ErrorWrapper(errors.New("invalid api type"), "invalid_api_type", http.StatusBadRequest)
 	}

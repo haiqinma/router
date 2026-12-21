@@ -2556,6 +2556,13 @@ func mainVersionedMigrations() []versionedMigration {
 				return upsertProviderMigrationProvidersWithDB(tx, "minimax")
 			},
 		},
+		{
+			Version:     "202612211800_channel_model_endpoint_bindings",
+			Description: "add endpoint-level adapter, upstream path, authentication and extension configuration",
+			Up: func(tx *gorm.DB) error {
+				return tx.AutoMigrate(&ChannelModelEndpoint{})
+			},
+		},
 	}
 }
 

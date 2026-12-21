@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -13,6 +14,22 @@ import (
 
 const (
 	ChannelModelEndpointsTableName = "channel_model_endpoints"
+
+	ChannelEndpointAdapterLegacy          = "legacy"
+	ChannelEndpointAdapterChatCompletions = "chat_completions"
+	ChannelEndpointAdapterMessages        = "messages"
+	ChannelEndpointAdapterResponses       = "responses"
+	ChannelEndpointAdapterEmbeddings      = "embeddings"
+	ChannelEndpointAdapterGeminiContent   = "gemini_generate_content"
+	ChannelEndpointAdapterRealtime        = "realtime"
+)
+
+const (
+	ChannelEndpointAuthModeBearer    = "bearer"
+	ChannelEndpointAuthModeXAPIKey   = "x-api-key"
+	ChannelEndpointAuthModeAPIKey    = "api-key"
+	ChannelEndpointAuthModeGoogleKey = "x-goog-api-key"
+	ChannelEndpointAuthModeNone      = "none"
 )
 
 type ChannelModelEndpoint struct {
@@ -20,11 +37,116 @@ type ChannelModelEndpoint struct {
 	Model          string `json:"model" gorm:"primaryKey;type:varchar(255)"`
 	Endpoint       string `json:"endpoint" gorm:"primaryKey;type:varchar(255)"`
 	BaseURL        string `json:"base_url,omitempty" gorm:"column:base_url;type:text"`
+	Adapter        string `json:"adapter,omitempty" gorm:"column:adapter;type:varchar(64);not null;default:''"`
+	UpstreamPath   string `json:"upstream_path,omitempty" gorm:"column:upstream_path;type:text;default:''"`
+	AuthMode       string `json:"auth_mode,omitempty" gorm:"column:auth_mode;type:varchar(64);default:''"`
+	HeadersJSON    string `json:"headers,omitempty" gorm:"column:headers_json;type:text;default:''"`
+	ParametersJSON string `json:"parameters,omitempty" gorm:"column:parameters_json;type:text;default:''"`
 	Enabled        bool   `json:"enabled" gorm:"not null;index"`
 	UpdatedAt      int64  `json:"updated_at" gorm:"bigint"`
 	DisabledReason string `json:"disabled_reason,omitempty" gorm:"type:text"`
 	DisabledAt     int64  `json:"disabled_at,omitempty" gorm:"bigint;index"`
 	DisabledBy     string `json:"disabled_by,omitempty" gorm:"type:varchar(64);default:'';index"`
+}
+
+func NormalizeChannelEndpointAdapter(value string) string {
+	value = strings.TrimSpace(strings.ToLower(value))
+	if value == "" {
+		return ""
+	}
+	return value
+}
+
+func IsChannelEndpointAdapter(value string) bool {
+	switch NormalizeChannelEndpointAdapter(value) {
+	case ChannelEndpointAdapterLegacy,
+		ChannelEndpointAdapterChatCompletions,
+		ChannelEndpointAdapterMessages,
+		ChannelEndpointAdapterResponses,
+		ChannelEndpointAdapterEmbeddings,
+		ChannelEndpointAdapterGeminiContent,
+		ChannelEndpointAdapterRealtime:
+		return true
+	default:
+		return false
+	}
+}
+
+func ValidateChannelModelEndpointBinding(row ChannelModelEndpoint) error {
+	adapter := NormalizeChannelEndpointAdapter(row.Adapter)
+	if adapter != "" && !IsChannelEndpointAdapter(adapter) {
+		return fmt.Errorf("unsupported channel endpoint adapter %q", adapter)
+	}
+	if adapter == ChannelEndpointAdapterRealtime {
+		return fmt.Errorf("endpoint adapter %q requires websocket transport and is not configurable here", adapter)
+	}
+	if path := strings.TrimSpace(row.UpstreamPath); path != "" && !strings.HasPrefix(path, "/") {
+		return fmt.Errorf("upstream path must start with '/'")
+	}
+	if authMode := strings.TrimSpace(strings.ToLower(row.AuthMode)); authMode != "" {
+		switch authMode {
+		case ChannelEndpointAuthModeBearer, ChannelEndpointAuthModeXAPIKey,
+			ChannelEndpointAuthModeAPIKey, ChannelEndpointAuthModeGoogleKey,
+			ChannelEndpointAuthModeNone:
+		default:
+			return fmt.Errorf("unsupported endpoint auth mode %q", authMode)
+		}
+	}
+	if adapter != "" && adapter != ChannelEndpointAdapterLegacy {
+		expected := map[string]string{
+			ChannelEndpointAdapterChatCompletions: ChannelModelEndpointChat,
+			ChannelEndpointAdapterMessages:        ChannelModelEndpointMessages,
+			ChannelEndpointAdapterResponses:       ChannelModelEndpointResponses,
+			ChannelEndpointAdapterEmbeddings:      ChannelModelEndpointEmbeddings,
+			ChannelEndpointAdapterGeminiContent:   ChannelModelEndpointChat,
+			ChannelEndpointAdapterRealtime:        ChannelModelEndpointRealtime,
+		}
+		if endpoint, ok := expected[adapter]; ok && NormalizeRequestedChannelModelEndpoint(row.Endpoint) != endpoint {
+			return fmt.Errorf("endpoint adapter %q cannot be bound to endpoint %q", adapter, row.Endpoint)
+		}
+	}
+	for field, value := range map[string]string{"headers": row.HeadersJSON, "parameters": row.ParametersJSON} {
+		if strings.TrimSpace(value) == "" {
+			continue
+		}
+		var payload any
+		if err := json.Unmarshal([]byte(value), &payload); err != nil {
+			return fmt.Errorf("invalid endpoint %s JSON: %w", field, err)
+		}
+		if field == "headers" {
+			if headers, ok := payload.(map[string]any); ok {
+				for key := range headers {
+					switch strings.ToLower(strings.TrimSpace(key)) {
+					case "authorization", "api-key", "x-api-key", "x-goog-api-key":
+						return fmt.Errorf("endpoint headers cannot contain credential header %q", key)
+					}
+				}
+			} else {
+				return fmt.Errorf("endpoint headers must be a JSON object")
+			}
+		}
+	}
+	return nil
+}
+
+func normalizeChannelModelEndpointBinding(row ChannelModelEndpoint, channelID string, updatedAt int64) ChannelModelEndpoint {
+	if strings.TrimSpace(channelID) != "" {
+		row.ChannelId = channelID
+	} else {
+		row.ChannelId = strings.TrimSpace(row.ChannelId)
+	}
+	row.Model = strings.TrimSpace(row.Model)
+	row.Endpoint = NormalizeRequestedChannelModelEndpoint(row.Endpoint)
+	row.BaseURL = normalizeConfiguredBaseURL(row.BaseURL)
+	row.Adapter = NormalizeChannelEndpointAdapter(row.Adapter)
+	row.UpstreamPath = strings.TrimSpace(row.UpstreamPath)
+	row.AuthMode = strings.TrimSpace(strings.ToLower(row.AuthMode))
+	row.HeadersJSON = strings.TrimSpace(row.HeadersJSON)
+	row.ParametersJSON = strings.TrimSpace(row.ParametersJSON)
+	if updatedAt > 0 {
+		row.UpdatedAt = updatedAt
+	}
+	return row
 }
 
 func (ChannelModelEndpoint) TableName() string {
@@ -122,17 +244,9 @@ func BuildChannelModelEndpointRowsWithProviderEndpoints(existing []ChannelModelE
 	}
 	existingByKey := make(map[string]ChannelModelEndpoint, len(existing))
 	for _, row := range existing {
-		normalized := ChannelModelEndpoint{
-			ChannelId:      strings.TrimSpace(row.ChannelId),
-			Model:          strings.TrimSpace(row.Model),
-			Endpoint:       NormalizeRequestedChannelModelEndpoint(row.Endpoint),
-			BaseURL:        normalizeConfiguredBaseURL(row.BaseURL),
-			Enabled:        row.Enabled,
-			UpdatedAt:      row.UpdatedAt,
-			DisabledReason: strings.TrimSpace(row.DisabledReason),
-			DisabledAt:     row.DisabledAt,
-			DisabledBy:     strings.TrimSpace(row.DisabledBy),
-		}
+		normalized := normalizeChannelModelEndpointBinding(row, "", 0)
+		normalized.DisabledReason = strings.TrimSpace(row.DisabledReason)
+		normalized.DisabledBy = strings.TrimSpace(row.DisabledBy)
 		if normalized.ChannelId == "" || normalized.Model == "" || normalized.Endpoint == "" {
 			continue
 		}
@@ -169,6 +283,11 @@ func BuildChannelModelEndpointRowsWithProviderEndpoints(existing []ChannelModelE
 			}
 			if existingRow, ok := existingByKey[key]; ok {
 				item.BaseURL = existingRow.BaseURL
+				item.Adapter = existingRow.Adapter
+				item.UpstreamPath = existingRow.UpstreamPath
+				item.AuthMode = existingRow.AuthMode
+				item.HeadersJSON = existingRow.HeadersJSON
+				item.ParametersJSON = existingRow.ParametersJSON
 				item.Enabled = existingRow.Enabled
 				item.UpdatedAt = existingRow.UpdatedAt
 				item.DisabledReason = existingRow.DisabledReason
@@ -189,17 +308,9 @@ func BuildChannelModelEndpointRowsWithProviderEndpoints(existing []ChannelModelE
 func MergeChannelModelEndpointListRows(snapshotRows []ChannelModelEndpoint, explicitRows []ChannelModelEndpoint) []ChannelModelEndpoint {
 	explicitByKey := make(map[string]ChannelModelEndpoint, len(explicitRows))
 	for _, row := range explicitRows {
-		normalized := ChannelModelEndpoint{
-			ChannelId:      strings.TrimSpace(row.ChannelId),
-			Model:          strings.TrimSpace(row.Model),
-			Endpoint:       NormalizeRequestedChannelModelEndpoint(row.Endpoint),
-			BaseURL:        normalizeConfiguredBaseURL(row.BaseURL),
-			Enabled:        row.Enabled,
-			UpdatedAt:      row.UpdatedAt,
-			DisabledReason: strings.TrimSpace(row.DisabledReason),
-			DisabledAt:     row.DisabledAt,
-			DisabledBy:     strings.TrimSpace(row.DisabledBy),
-		}
+		normalized := normalizeChannelModelEndpointBinding(row, "", 0)
+		normalized.DisabledReason = strings.TrimSpace(row.DisabledReason)
+		normalized.DisabledBy = strings.TrimSpace(row.DisabledBy)
 		if normalized.ChannelId == "" || normalized.Model == "" || normalized.Endpoint == "" {
 			continue
 		}
@@ -207,20 +318,18 @@ func MergeChannelModelEndpointListRows(snapshotRows []ChannelModelEndpoint, expl
 	}
 	items := make([]ChannelModelEndpoint, 0, len(snapshotRows))
 	for _, row := range snapshotRows {
-		normalized := ChannelModelEndpoint{
-			ChannelId: strings.TrimSpace(row.ChannelId),
-			Model:     strings.TrimSpace(row.Model),
-			Endpoint:  NormalizeRequestedChannelModelEndpoint(row.Endpoint),
-			BaseURL:   normalizeConfiguredBaseURL(row.BaseURL),
-			Enabled:   row.Enabled,
-			UpdatedAt: row.UpdatedAt,
-		}
+		normalized := normalizeChannelModelEndpointBinding(row, "", 0)
 		if normalized.ChannelId == "" || normalized.Model == "" || normalized.Endpoint == "" {
 			continue
 		}
 		key := normalized.ChannelId + "::" + normalized.Model + "::" + normalized.Endpoint
 		if explicitRow, ok := explicitByKey[key]; ok {
 			normalized.BaseURL = explicitRow.BaseURL
+			normalized.Adapter = explicitRow.Adapter
+			normalized.UpstreamPath = explicitRow.UpstreamPath
+			normalized.AuthMode = explicitRow.AuthMode
+			normalized.HeadersJSON = explicitRow.HeadersJSON
+			normalized.ParametersJSON = explicitRow.ParametersJSON
 			normalized.Enabled = explicitRow.Enabled
 			normalized.UpdatedAt = explicitRow.UpdatedAt
 			normalized.DisabledReason = explicitRow.DisabledReason
@@ -553,16 +662,12 @@ func replaceChannelModelEndpointRowsWithDB(db *gorm.DB, channelID string, rows [
 	normalizedRows := make([]ChannelModelEndpoint, 0, len(rows))
 	seen := make(map[string]struct{}, len(rows))
 	for _, row := range rows {
-		normalized := ChannelModelEndpoint{
-			ChannelId:      normalizedChannelID,
-			Model:          strings.TrimSpace(row.Model),
-			Endpoint:       NormalizeRequestedChannelModelEndpoint(row.Endpoint),
-			BaseURL:        normalizeConfiguredBaseURL(row.BaseURL),
-			Enabled:        row.Enabled,
-			UpdatedAt:      now,
-			DisabledReason: strings.TrimSpace(row.DisabledReason),
-			DisabledAt:     row.DisabledAt,
-			DisabledBy:     strings.TrimSpace(row.DisabledBy),
+		normalized := normalizeChannelModelEndpointBinding(row, normalizedChannelID, now)
+		normalized.DisabledReason = strings.TrimSpace(row.DisabledReason)
+		normalized.DisabledAt = row.DisabledAt
+		normalized.DisabledBy = strings.TrimSpace(row.DisabledBy)
+		if err := ValidateChannelModelEndpointBinding(normalized); err != nil {
+			return err
 		}
 		if normalized.Model == "" || normalized.Endpoint == "" {
 			continue
@@ -596,6 +701,11 @@ func replaceChannelModelEndpointRowsWithDB(db *gorm.DB, channelID string, rows [
 				"model":           row.Model,
 				"endpoint":        row.Endpoint,
 				"base_url":        row.BaseURL,
+				"adapter":         row.Adapter,
+				"upstream_path":   row.UpstreamPath,
+				"auth_mode":       row.AuthMode,
+				"headers_json":    row.HeadersJSON,
+				"parameters_json": row.ParametersJSON,
 				"enabled":         row.Enabled,
 				"updated_at":      row.UpdatedAt,
 				"disabled_reason": row.DisabledReason,
