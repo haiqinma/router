@@ -290,6 +290,33 @@ func TestBuildChannelModelEndpointRowsUsesProviderModelCandidates(t *testing.T) 
 	}
 }
 
+func TestBuildChannelModelEndpointRowsUsesMessagesAdapterForOpenAIAggregate(t *testing.T) {
+	rows := []ChannelModel{{
+		ChannelId: "aggregate", Model: "MiniMax-M4", UpstreamModel: "MiniMax-M4",
+		Provider: "minimax", Type: ProviderModelTypeText, Selected: true,
+	}}
+	providerEndpoints := map[string][]string{
+		buildProviderModelEndpointKey("minimax", "MiniMax-M4"): {
+			ChannelModelEndpointChat,
+			ChannelModelEndpointMessages,
+			ChannelModelEndpointResponses,
+		},
+	}
+
+	got := BuildChannelModelEndpointRowsWithProviderEndpoints(nil, rows, providerEndpoints, relaychannel.OpenAI)
+	if len(got) != 3 {
+		t.Fatalf("endpoint count = %d, want 3", len(got))
+	}
+	for _, row := range got {
+		if row.Endpoint == ChannelModelEndpointMessages && row.Adapter != ChannelEndpointAdapterMessages {
+			t.Fatalf("Messages endpoint adapter = %q, want %q", row.Adapter, ChannelEndpointAdapterMessages)
+		}
+		if row.Endpoint != ChannelModelEndpointMessages && row.Adapter != "openai" {
+			t.Fatalf("%s endpoint adapter = %q, want openai", row.Endpoint, row.Adapter)
+		}
+	}
+}
+
 func TestBuildChannelModelEndpointRowsPrefersSnapshotProviderModelWhenConfigured(t *testing.T) {
 	rows := []ChannelModel{
 		{

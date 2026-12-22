@@ -12,6 +12,7 @@ import (
 
 	"github.com/yeying-community/router/common/config"
 	adminmodel "github.com/yeying-community/router/internal/admin/model"
+	relaymodel "github.com/yeying-community/router/internal/relay/model"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
@@ -841,5 +842,49 @@ func TestExecuteChannelEmbeddingModelTestUsesEndpointBinding(t *testing.T) {
 	execution := executeChannelEmbeddingModelTest(context.Background(), channel, "logical")
 	if execution.Err != nil || execution.Message != "embedding dimensions: 2" || calls != 1 {
 		t.Fatalf("embedding test failed: %+v calls=%d", execution, calls)
+	}
+}
+
+func TestExecuteChannelMessagesModelTestCanTestDisabledBinding(t *testing.T) {
+	db := newChannelEndpointControllerTestDB(t)
+	oldCache := config.MemoryCacheEnabled
+	config.MemoryCacheEnabled = false
+	t.Cleanup(func() { config.MemoryCacheEnabled = oldCache })
+	client.Init()
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.URL.Path != "/v1/messages" || r.Header.Get("x-api-key") != "secret" ||
+			r.Header.Get("anthropic-version") == "" {
+			t.Errorf("unexpected Messages request: %s headers=%v", r.URL.Path, r.Header)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"type":"message","role":"assistant","model":"MiniMax-M4","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":2,"output_tokens":1}}`))
+	}))
+	defer server.Close()
+	binding := adminmodel.ChannelModelEndpoint{
+		ChannelId: "aggregate", Model: "MiniMax-M4", Endpoint: adminmodel.ChannelModelEndpointMessages,
+		Adapter: adminmodel.ChannelEndpointAdapterMessages, BaseURL: server.URL,
+		Enabled: false, DisabledBy: "admin",
+	}
+	if err := db.Create(&binding).Error; err != nil {
+		t.Fatal(err)
+	}
+	channel := &adminmodel.PlatformChannel{
+		Id: "aggregate", Protocol: "openai", Key: "secret", BaseURL: &server.URL,
+		ChannelModels: []adminmodel.ChannelModel{{
+			Model: "MiniMax-M4", UpstreamModel: "MiniMax-M4", Provider: "minimax",
+			Type: adminmodel.ProviderModelTypeText, Selected: true,
+		}},
+	}
+	execution := executeChannelTextModelTest(context.Background(), channel, adminmodel.ChannelModelEndpointMessages, &relaymodel.GeneralOpenAIRequest{
+		Model: "MiniMax-M4",
+		Messages: []relaymodel.Message{{
+			Role: "user", Content: "reply with ok",
+		}},
+		MaxTokens: 8,
+	})
+	if execution.Err != nil || execution.Message != "ok" || calls != 1 {
+		t.Fatalf("disabled Messages endpoint test failed: %+v calls=%d", execution, calls)
 	}
 }
