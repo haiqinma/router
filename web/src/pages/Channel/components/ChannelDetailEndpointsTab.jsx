@@ -18,6 +18,7 @@ import {
   AppTextarea,
   AppTooltip,
 } from '../../../router-ui';
+import { CHANNEL_PROTOCOL_OPTIONS } from '../../../constants/channel.constants';
 import ChannelEndpointBatchPolicyModal from './ChannelEndpointBatchPolicyModal';
 
 const formatTimestamp = (value) => {
@@ -632,7 +633,7 @@ const ChannelDetailEndpointsTab = ({
                   className='router-modal-dropdown'
                   value={bindingDraft?.adapter || ''}
                   options={[
-                    { key: '', value: '', text: t('channel.edit.endpoint_binding.legacy') },
+                    ...CHANNEL_PROTOCOL_OPTIONS.map(({ value, text }) => ({ key: value, value, text })),
                     { key: 'chat_completions', value: 'chat_completions', text: 'Chat Completions' },
                     { key: 'messages', value: 'messages', text: 'Messages' },
                     { key: 'responses', value: 'responses', text: 'Responses' },

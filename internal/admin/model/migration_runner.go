@@ -2563,6 +2563,11 @@ func mainVersionedMigrations() []versionedMigration {
 				return tx.AutoMigrate(&ChannelModelEndpoint{})
 			},
 		},
+		{
+			Version:     "202612221200_explicit_endpoint_adapters",
+			Description: "materialize endpoint adapters and retire the separate Gemini Chat connection type",
+			Up:          migrateExplicitEndpointAdapters,
+		},
 	}
 }
 

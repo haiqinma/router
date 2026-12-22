@@ -14,7 +14,7 @@ import (
 type updateChannelEndpointRequest struct {
 	Model          string  `json:"model"`
 	Endpoint       string  `json:"endpoint"`
-	BaseURL        string  `json:"base_url"`
+	BaseURL        *string `json:"base_url"`
 	Adapter        *string `json:"adapter"`
 	UpstreamPath   *string `json:"upstream_path"`
 	AuthMode       *string `json:"auth_mode"`
@@ -135,7 +135,7 @@ func GetChannelEndpoints(c *gin.Context) {
 		}
 		selectedRow, ok := model.FindSelectedChannelModelConfig(channelRow.GetChannelModels(), row.Model)
 		if ok && !row.Enabled {
-			reason, reasonErr := model.ExplainManualChannelEndpointEnableBlockWithDB(model.DB, channelID, selectedRow, row.Endpoint)
+			reason, reasonErr := model.ExplainManualChannelEndpointBindingEnableBlockWithDB(model.DB, channelID, selectedRow, row)
 			if reasonErr != nil {
 				logChannelAdminWarn(c, "list_endpoints", stringField("channel_id", channelID), stringField("model", modelName), stringField("endpoint", endpoint), stringField("reason", reasonErr.Error()))
 				c.JSON(http.StatusOK, gin.H{
@@ -296,26 +296,17 @@ func UpdateChannelEndpoint(c *gin.Context) {
 		})
 		return
 	}
-	if enabled {
-		if err := model.ValidateManualChannelEndpointEnableWithDB(model.DB, channelID, selectedRow, endpoint); err != nil {
-			logChannelAdminWarn(c, "update_endpoint", stringField("channel_id", channelID), stringField("model", modelName), stringField("endpoint", endpoint), stringField("reason", err.Error()))
-			c.JSON(http.StatusOK, gin.H{
-				"success": false,
-				"message": err.Error(),
-			})
-			return
-		}
-	}
-	restoredEndpoint := enabled && isChannelModelEndpointRuntimeDisabled(mergedRows, modelName, endpoint)
 	row := model.ChannelModelEndpoint{
 		ChannelId: channelRow.Id,
 		Model:     modelName,
 		Endpoint:  endpoint,
-		BaseURL:   strings.TrimSpace(req.BaseURL),
 		Enabled:   enabled,
 	}
 	for _, existing := range mergedRows {
 		if existing.Model == modelName && model.NormalizeRequestedChannelModelEndpoint(existing.Endpoint) == endpoint {
+			if req.Enabled == nil {
+				row.Enabled = existing.Enabled
+			}
 			row.BaseURL = existing.BaseURL
 			row.Adapter = existing.Adapter
 			row.UpstreamPath = existing.UpstreamPath
@@ -324,6 +315,9 @@ func UpdateChannelEndpoint(c *gin.Context) {
 			row.ParametersJSON = existing.ParametersJSON
 			break
 		}
+	}
+	if req.BaseURL != nil {
+		row.BaseURL = *req.BaseURL
 	}
 	if req.Adapter != nil {
 		row.Adapter = *req.Adapter
@@ -341,6 +335,10 @@ func UpdateChannelEndpoint(c *gin.Context) {
 		row.ParametersJSON = *req.ParametersJSON
 	}
 	row.Adapter = model.NormalizeChannelEndpointAdapter(row.Adapter)
+	if row.Adapter == "" {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": "端点适配器不能为空"})
+		return
+	}
 	row.BaseURL = strings.TrimRight(strings.TrimSpace(row.BaseURL), "/")
 	row.UpstreamPath = strings.TrimSpace(row.UpstreamPath)
 	row.AuthMode = strings.ToLower(strings.TrimSpace(row.AuthMode))
@@ -350,6 +348,15 @@ func UpdateChannelEndpoint(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
 		return
 	}
+	if row.Enabled {
+		if err := model.ValidateManualChannelEndpointBindingEnableWithDB(model.DB, channelID, selectedRow, row); err != nil {
+			logChannelAdminWarn(c, "update_endpoint", stringField("channel_id", channelID), stringField("model", modelName), stringField("endpoint", endpoint), stringField("reason", err.Error()))
+			c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+			return
+		}
+	}
+	enabled = row.Enabled
+	restoredEndpoint := enabled && isChannelModelEndpointRuntimeDisabled(mergedRows, modelName, endpoint)
 	if err := model.ReplaceChannelModelEndpointsWithDB(model.DB, channelID, mergeUpdatedChannelEndpointRows(explicitRows, row)); err != nil {
 		logChannelAdminWarn(c, "update_endpoint", stringField("channel_id", channelID), stringField("model", modelName), stringField("endpoint", endpoint), stringField("reason", err.Error()))
 		c.JSON(http.StatusOK, gin.H{

@@ -52,7 +52,7 @@ const (
 	XunfeiV2
 	reservedProtocol49
 	reservedProtocol50
-	GeminiOpenAICompatible
+	reservedProtocol51
 	Dummy
 )
 
@@ -110,5 +110,5 @@ var ChannelProtocolNames = []string{
 	"xunfei-v2",
 	"",
 	"",
-	"gemini-openai-compatible",
+	"",
 }

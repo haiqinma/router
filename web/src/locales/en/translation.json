@@ -1344,7 +1344,6 @@
         "base_url": "Upstream URL",
         "base_url_placeholder": "Leave empty to use the channel default URL",
         "adapter": "Adapter",
-        "legacy": "Use channel adapter",
         "upstream_path": "Upstream path",
         "auth_mode": "Authentication",
         "auth_default": "Default",

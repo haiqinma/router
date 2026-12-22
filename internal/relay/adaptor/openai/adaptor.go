@@ -15,7 +15,6 @@ import (
 	"github.com/yeying-community/router/internal/relay/adaptor/baiduv2"
 	"github.com/yeying-community/router/internal/relay/adaptor/deepseek"
 	"github.com/yeying-community/router/internal/relay/adaptor/doubao"
-	"github.com/yeying-community/router/internal/relay/adaptor/geminiv2"
 	"github.com/yeying-community/router/internal/relay/adaptor/novita"
 	relaychannel "github.com/yeying-community/router/internal/relay/channel"
 	"github.com/yeying-community/router/internal/relay/meta"
@@ -64,8 +63,6 @@ func (a *Adaptor) GetRequestURL(meta *meta.Meta) (string, error) {
 		return novita.GetRequestURL(meta)
 	case relaychannel.BaiduV2:
 		return baiduv2.GetRequestURL(meta)
-	case relaychannel.GeminiOpenAICompatible:
-		return geminiv2.GetRequestURL(meta)
 	default:
 		return GetFullRequestURL(meta.BaseURL, requestURLPath, meta.ChannelProtocol), nil
 	}
@@ -546,11 +543,11 @@ func promptTokensDetailToUsage(detail *promptTokensDetail) *model.PromptTokensDe
 }
 
 func (a *Adaptor) GetModelList() []string {
-	_, modelList := GetCompatibleChannelMeta(a.ChannelProtocol)
+	_, modelList := GetChannelModelCatalog(a.ChannelProtocol)
 	return modelList
 }
 
 func (a *Adaptor) GetChannelName() string {
-	channelName, _ := GetCompatibleChannelMeta(a.ChannelProtocol)
+	channelName, _ := GetChannelModelCatalog(a.ChannelProtocol)
 	return channelName
 }

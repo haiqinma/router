@@ -17,6 +17,7 @@ import (
 	"github.com/yeying-community/router/common/logger"
 	adminmodel "github.com/yeying-community/router/internal/admin/model"
 	"github.com/yeying-community/router/internal/relay"
+	relayadaptor "github.com/yeying-community/router/internal/relay/adaptor"
 	"github.com/yeying-community/router/internal/relay/adaptor/openai"
 	volcenginerealtime "github.com/yeying-community/router/internal/relay/adaptor/volcengine/realtime"
 	"github.com/yeying-community/router/internal/relay/billing"
@@ -48,6 +49,10 @@ func RelayRealtimeHelper(c *gin.Context) *relaymodel.ErrorWithStatusCode {
 		return openai.ErrorWrapper(fmt.Errorf("invalid api type: %d", meta.APIType), "invalid_api_type", http.StatusBadRequest)
 	}
 	adaptor.Init(meta)
+	transportMeta := *meta
+	if protocol, ok := relaychannel.NativeEndpointAdapterProtocol(meta.EndpointAdapter); ok {
+		transportMeta.ChannelProtocol = protocol
+	}
 
 	fullRequestURL, err := adaptor.GetRequestURL(meta)
 	if err != nil {
@@ -57,14 +62,17 @@ func RelayRealtimeHelper(c *gin.Context) *relaymodel.ErrorWithStatusCode {
 	if err != nil {
 		return openai.ErrorWrapper(err, "invalid_realtime_upstream_url", http.StatusInternalServerError)
 	}
-	upstreamURL, err = mergeRealtimeUpstreamQuery(upstreamURL, c.Request.URL, meta)
+	upstreamURL, err = mergeRealtimeUpstreamQuery(upstreamURL, c.Request.URL, &transportMeta)
 	if err != nil {
 		return openai.ErrorWrapper(err, "invalid_realtime_upstream_url", http.StatusInternalServerError)
 	}
 	c.Set(ctxkey.UpstreamURL, upstreamURL)
 
-	clientHeader := cloneRealtimeRequestHeaders(c.Request.Header, meta)
-	upstreamSubprotocols := realtimeUpstreamSubprotocols(c.Request.Header, meta)
+	clientHeader := cloneRealtimeRequestHeaders(c.Request.Header, &transportMeta)
+	if err := relayadaptor.ApplyEndpointRequestHeaders(&http.Request{Header: clientHeader}, &transportMeta); err != nil {
+		return openai.ErrorWrapper(err, "invalid_endpoint_headers", http.StatusBadRequest)
+	}
+	upstreamSubprotocols := realtimeUpstreamSubprotocols(c.Request.Header, &transportMeta)
 	dialer := websocket.Dialer{
 		Subprotocols: upstreamSubprotocols,
 	}

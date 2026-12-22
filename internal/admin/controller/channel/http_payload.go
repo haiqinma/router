@@ -29,7 +29,7 @@ func sanitizeHTTPHeadersForLog(header http.Header) map[string]string {
 		}
 		value := values[0]
 		switch strings.ToLower(strings.TrimSpace(key)) {
-		case "authorization", "api-key", "x-api-key":
+		case "authorization", "proxy-authorization", "api-key", "x-api-key", "x-goog-api-key":
 			result[key] = maskSecretValue(value)
 		default:
 			result[key] = value

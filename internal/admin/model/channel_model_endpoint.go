@@ -5,23 +5,22 @@ import (
 	"fmt"
 	"strings"
 
+	"golang.org/x/net/http/httpguts"
+
 	"github.com/yeying-community/router/common/helper"
 	relaychannel "github.com/yeying-community/router/internal/relay/channel"
 	"github.com/yeying-community/router/internal/relay/relaymode"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 const (
 	ChannelModelEndpointsTableName = "channel_model_endpoints"
 
-	ChannelEndpointAdapterLegacy          = "legacy"
 	ChannelEndpointAdapterChatCompletions = "chat_completions"
 	ChannelEndpointAdapterMessages        = "messages"
 	ChannelEndpointAdapterResponses       = "responses"
 	ChannelEndpointAdapterEmbeddings      = "embeddings"
 	ChannelEndpointAdapterGeminiContent   = "gemini_generate_content"
-	ChannelEndpointAdapterRealtime        = "realtime"
 )
 
 const (
@@ -37,7 +36,7 @@ type ChannelModelEndpoint struct {
 	Model          string `json:"model" gorm:"primaryKey;type:varchar(255)"`
 	Endpoint       string `json:"endpoint" gorm:"primaryKey;type:varchar(255)"`
 	BaseURL        string `json:"base_url,omitempty" gorm:"column:base_url;type:text"`
-	Adapter        string `json:"adapter,omitempty" gorm:"column:adapter;type:varchar(64);not null;default:''"`
+	Adapter        string `json:"adapter,omitempty" gorm:"column:adapter;type:varchar(64);not null"`
 	UpstreamPath   string `json:"upstream_path,omitempty" gorm:"column:upstream_path;type:text;default:''"`
 	AuthMode       string `json:"auth_mode,omitempty" gorm:"column:auth_mode;type:varchar(64);default:''"`
 	HeadersJSON    string `json:"headers,omitempty" gorm:"column:headers_json;type:text;default:''"`
@@ -50,38 +49,35 @@ type ChannelModelEndpoint struct {
 }
 
 func NormalizeChannelEndpointAdapter(value string) string {
-	value = strings.TrimSpace(strings.ToLower(value))
-	if value == "" {
-		return ""
-	}
-	return value
+	return strings.ToLower(strings.TrimSpace(value))
 }
 
 func IsChannelEndpointAdapter(value string) bool {
 	switch NormalizeChannelEndpointAdapter(value) {
-	case ChannelEndpointAdapterLegacy,
-		ChannelEndpointAdapterChatCompletions,
+	case ChannelEndpointAdapterChatCompletions,
 		ChannelEndpointAdapterMessages,
 		ChannelEndpointAdapterResponses,
 		ChannelEndpointAdapterEmbeddings,
-		ChannelEndpointAdapterGeminiContent,
-		ChannelEndpointAdapterRealtime:
+		ChannelEndpointAdapterGeminiContent:
 		return true
 	default:
-		return false
+		_, ok := relaychannel.NativeEndpointAdapterProtocol(value)
+		return ok
 	}
 }
 
 func ValidateChannelModelEndpointBinding(row ChannelModelEndpoint) error {
 	adapter := NormalizeChannelEndpointAdapter(row.Adapter)
-	if adapter != "" && !IsChannelEndpointAdapter(adapter) {
+	if !IsChannelEndpointAdapter(adapter) {
 		return fmt.Errorf("unsupported channel endpoint adapter %q", adapter)
 	}
-	if adapter == ChannelEndpointAdapterRealtime {
-		return fmt.Errorf("endpoint adapter %q requires websocket transport and is not configurable here", adapter)
+	if path := strings.TrimSpace(row.UpstreamPath); path != "" && (!strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//")) {
+		return fmt.Errorf("upstream path must be relative to its base URL and start with '/'")
 	}
-	if path := strings.TrimSpace(row.UpstreamPath); path != "" && !strings.HasPrefix(path, "/") {
-		return fmt.Errorf("upstream path must start with '/'")
+	if adapter == "awsclaude" || adapter == "xunfei" {
+		if strings.TrimSpace(row.UpstreamPath) != "" || strings.TrimSpace(row.AuthMode) != "" || strings.TrimSpace(row.HeadersJSON) != "" {
+			return fmt.Errorf("endpoint adapter %q uses its own transport and does not support HTTP path, auth or header overrides", adapter)
+		}
 	}
 	if authMode := strings.TrimSpace(strings.ToLower(row.AuthMode)); authMode != "" {
 		switch authMode {
@@ -92,41 +88,100 @@ func ValidateChannelModelEndpointBinding(row ChannelModelEndpoint) error {
 			return fmt.Errorf("unsupported endpoint auth mode %q", authMode)
 		}
 	}
-	if adapter != "" && adapter != ChannelEndpointAdapterLegacy {
+	{
 		expected := map[string]string{
 			ChannelEndpointAdapterChatCompletions: ChannelModelEndpointChat,
 			ChannelEndpointAdapterMessages:        ChannelModelEndpointMessages,
 			ChannelEndpointAdapterResponses:       ChannelModelEndpointResponses,
 			ChannelEndpointAdapterEmbeddings:      ChannelModelEndpointEmbeddings,
 			ChannelEndpointAdapterGeminiContent:   ChannelModelEndpointChat,
-			ChannelEndpointAdapterRealtime:        ChannelModelEndpointRealtime,
 		}
 		if endpoint, ok := expected[adapter]; ok && NormalizeRequestedChannelModelEndpoint(row.Endpoint) != endpoint {
 			return fmt.Errorf("endpoint adapter %q cannot be bound to endpoint %q", adapter, row.Endpoint)
 		}
 	}
-	for field, value := range map[string]string{"headers": row.HeadersJSON, "parameters": row.ParametersJSON} {
-		if strings.TrimSpace(value) == "" {
-			continue
+	if _, err := ParseChannelEndpointHeaders(row.HeadersJSON); err != nil {
+		return err
+	}
+	_, err := ParseChannelEndpointParameters(row.ParametersJSON)
+	return err
+}
+
+// ParseChannelEndpointHeaders is shared by configuration validation and request
+// execution so persisted invalid data cannot bypass the HTTP header rules.
+func ParseChannelEndpointHeaders(raw string) (map[string]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var values map[string]any
+	if err := json.Unmarshal([]byte(raw), &values); err != nil {
+		return nil, fmt.Errorf("endpoint headers must be a JSON object with string values: %w", err)
+	}
+	if values == nil {
+		return nil, fmt.Errorf("endpoint headers must be a JSON object")
+	}
+	headers := make(map[string]string, len(values))
+	seen := make(map[string]bool, len(values))
+	for key, rawValue := range values {
+		value, ok := rawValue.(string)
+		if !ok {
+			return nil, fmt.Errorf("endpoint header %q must have a string value", key)
 		}
-		var payload any
-		if err := json.Unmarshal([]byte(value), &payload); err != nil {
-			return fmt.Errorf("invalid endpoint %s JSON: %w", field, err)
+		if !httpguts.ValidHeaderFieldName(key) || !httpguts.ValidHeaderFieldValue(value) {
+			return nil, fmt.Errorf("invalid endpoint header %q", key)
 		}
-		if field == "headers" {
-			if headers, ok := payload.(map[string]any); ok {
-				for key := range headers {
-					switch strings.ToLower(strings.TrimSpace(key)) {
-					case "authorization", "api-key", "x-api-key", "x-goog-api-key":
-						return fmt.Errorf("endpoint headers cannot contain credential header %q", key)
-					}
-				}
-			} else {
-				return fmt.Errorf("endpoint headers must be a JSON object")
-			}
+		lowerKey := strings.ToLower(key)
+		if seen[lowerKey] {
+			return nil, fmt.Errorf("duplicate endpoint header %q", key)
+		}
+		seen[lowerKey] = true
+		headers[key] = value
+		switch lowerKey {
+		case "authorization", "proxy-authorization", "api-key", "x-api-key", "x-goog-api-key":
+			return nil, fmt.Errorf("endpoint headers cannot contain credential header %q", key)
+		case "host", "content-type", "accept", "content-length", "transfer-encoding",
+			"connection", "proxy-connection", "keep-alive", "trailer", "te", "upgrade":
+			return nil, fmt.Errorf("endpoint headers cannot override transport header %q", key)
 		}
 	}
-	return nil
+	return headers, nil
+}
+
+func ParseChannelEndpointParameters(raw string) (map[string]json.RawMessage, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var parameters map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &parameters); err != nil {
+		return nil, fmt.Errorf("endpoint parameters must be a JSON object: %w", err)
+	}
+	if parameters == nil {
+		return nil, fmt.Errorf("endpoint parameters must be a JSON object")
+	}
+	for key := range parameters {
+		if key == "" || key != strings.TrimSpace(key) {
+			return nil, fmt.Errorf("invalid endpoint parameter name %q", key)
+		}
+		switch strings.ToLower(key) {
+		case "model", "stream", "stream_options":
+			return nil, fmt.Errorf("endpoint parameters cannot override Router-controlled field %q", key)
+		}
+	}
+	return parameters, nil
+}
+
+func IsChannelModelEndpointRouteSupportedWithBinding(modelType, endpoint string, binding ChannelModelEndpoint) bool {
+	adapter := NormalizeChannelEndpointAdapter(binding.Adapter)
+	if NormalizeRequestedChannelModelEndpoint(binding.Endpoint) != NormalizeRequestedChannelModelEndpoint(endpoint) ||
+		ValidateChannelModelEndpointBinding(binding) != nil {
+		return false
+	}
+	if protocol, ok := relaychannel.NativeEndpointAdapterProtocol(adapter); ok {
+		return IsChannelModelEndpointRouteSupported(protocol, modelType, endpoint)
+	}
+	// The binding determines the wire adapter. Model type restrictions still
+	// apply, including the distinction between text, audio and embedding models.
+	return isChannelModelEndpointTypeSupported(modelType, NormalizeRequestedChannelModelEndpoint(endpoint))
 }
 
 func normalizeChannelModelEndpointBinding(row ChannelModelEndpoint, channelID string, updatedAt int64) ChannelModelEndpoint {
@@ -183,9 +238,20 @@ func NormalizeRequestedChannelModelEndpoint(path string) string {
 
 func IsChannelModelEndpointRouteSupported(channelProtocol int, modelType string, endpoint string) bool {
 	normalizedEndpoint := NormalizeRequestedChannelModelEndpoint(endpoint)
-	if normalizedEndpoint == "" {
+	if !isChannelModelEndpointTypeSupported(modelType, normalizedEndpoint) {
 		return false
 	}
+	switch normalizedEndpoint {
+	case ChannelModelEndpointMessages:
+		return isMessagesEndpointRouteSupported(channelProtocol)
+	case ChannelModelEndpointRealtime:
+		return isRealtimeEndpointRouteSupported(channelProtocol)
+	default:
+		return true
+	}
+}
+
+func isChannelModelEndpointTypeSupported(modelType, normalizedEndpoint string) bool {
 	switch normalizeModelType(modelType, "") {
 	case ProviderModelTypeImage:
 		switch normalizedEndpoint {
@@ -196,10 +262,8 @@ func IsChannelModelEndpointRouteSupported(channelProtocol int, modelType string,
 		}
 	case ProviderModelTypeAudio:
 		switch normalizedEndpoint {
-		case ChannelModelEndpointAudio:
+		case ChannelModelEndpointAudio, ChannelModelEndpointRealtime:
 			return true
-		case ChannelModelEndpointRealtime:
-			return isRealtimeEndpointRouteSupported(channelProtocol)
 		default:
 			return false
 		}
@@ -209,10 +273,8 @@ func IsChannelModelEndpointRouteSupported(channelProtocol int, modelType string,
 		return normalizedEndpoint == ChannelModelEndpointEmbeddings
 	default:
 		switch normalizedEndpoint {
-		case ChannelModelEndpointChat, ChannelModelEndpointResponses:
+		case ChannelModelEndpointChat, ChannelModelEndpointResponses, ChannelModelEndpointMessages:
 			return true
-		case ChannelModelEndpointMessages:
-			return isMessagesEndpointRouteSupported(channelProtocol)
 		default:
 			return false
 		}
@@ -237,7 +299,7 @@ func isRealtimeEndpointRouteSupported(channelProtocol int) bool {
 	}
 }
 
-func BuildChannelModelEndpointRowsWithProviderEndpoints(existing []ChannelModelEndpoint, rows []ChannelModel, providerEndpoints map[string][]string) []ChannelModelEndpoint {
+func BuildChannelModelEndpointRowsWithProviderEndpoints(existing []ChannelModelEndpoint, rows []ChannelModel, providerEndpoints map[string][]string, channelProtocol int) []ChannelModelEndpoint {
 	normalizedRows := NormalizeChannelModelsPreserveOrder(rows)
 	if len(normalizedRows) == 0 {
 		return []ChannelModelEndpoint{}
@@ -293,6 +355,9 @@ func BuildChannelModelEndpointRowsWithProviderEndpoints(existing []ChannelModelE
 				item.DisabledReason = existingRow.DisabledReason
 				item.DisabledAt = existingRow.DisabledAt
 				item.DisabledBy = existingRow.DisabledBy
+			}
+			if item.Adapter == "" {
+				item.Adapter = relaychannel.InitialEndpointAdapter(channelProtocol)
 			}
 			if item.Enabled {
 				item.DisabledReason = ""
@@ -362,7 +427,11 @@ func SyncChannelModelEndpointsWithDB(db *gorm.DB, channelID string, rows []Chann
 	if err != nil {
 		return err
 	}
-	nextRows := BuildChannelModelEndpointRowsWithProviderEndpoints(existingRows, rows, providerEndpoints)
+	channelProtocol, err := loadChannelProtocolByChannelIDWithDB(db, normalizedChannelID)
+	if err != nil {
+		return err
+	}
+	nextRows := BuildChannelModelEndpointRowsWithProviderEndpoints(existingRows, rows, providerEndpoints, channelProtocol)
 	return replaceChannelModelEndpointRowsWithDB(db, normalizedChannelID, nextRows)
 }
 
@@ -446,7 +515,11 @@ func ListChannelModelEndpointCandidatesByChannelIDWithDB(db *gorm.DB, channelID 
 	if err != nil {
 		return nil, err
 	}
-	candidateRows := BuildChannelModelEndpointRowsWithProviderEndpoints(explicitRows, configRows, providerEndpoints)
+	channelProtocol, err := loadChannelProtocolByChannelIDWithDB(db, normalizedChannelID)
+	if err != nil {
+		return nil, err
+	}
+	candidateRows := BuildChannelModelEndpointRowsWithProviderEndpoints(explicitRows, configRows, providerEndpoints, channelProtocol)
 	return filterChannelModelEndpointRows(candidateRows, modelName, endpoint), nil
 }
 
@@ -530,12 +603,9 @@ func DisableChannelModelRequestEndpointCapabilityWithReason(channelID string, mo
 	if source == "" {
 		source = "runtime"
 	}
-	row := ChannelModelEndpoint{ChannelId: normalizedChannelID, Model: normalizedModelName, Endpoint: normalizedEndpoint, Enabled: false, UpdatedAt: now, DisabledBy: source, DisabledAt: now, DisabledReason: strings.TrimSpace(reason)}
-	result := DB.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "channel_id"}, {Name: "model"}, {Name: "endpoint"}},
-		DoUpdates: clause.AssignmentColumns([]string{"enabled", "updated_at", "disabled_by", "disabled_at", "disabled_reason"}),
-		Where:     clause.Where{Exprs: []clause.Expression{gorm.Expr("channel_model_endpoints.enabled = ?", true)}},
-	}).Create(&row)
+	result := DB.Model(&ChannelModelEndpoint{}).
+		Where("channel_id = ? AND model = ? AND endpoint = ? AND enabled = ?", normalizedChannelID, normalizedModelName, normalizedEndpoint, true).
+		Updates(map[string]any{"enabled": false, "updated_at": now, "disabled_by": source, "disabled_at": now, "disabled_reason": strings.TrimSpace(reason)})
 	if result.Error != nil || result.RowsAffected == 0 {
 		return false, result.Error
 	}
@@ -666,6 +736,13 @@ func replaceChannelModelEndpointRowsWithDB(db *gorm.DB, channelID string, rows [
 		normalized.DisabledReason = strings.TrimSpace(row.DisabledReason)
 		normalized.DisabledAt = row.DisabledAt
 		normalized.DisabledBy = strings.TrimSpace(row.DisabledBy)
+		if normalized.Adapter == "" {
+			protocol, err := loadChannelProtocolByChannelIDWithDB(db, normalizedChannelID)
+			if err != nil {
+				return err
+			}
+			normalized.Adapter = relaychannel.InitialEndpointAdapter(protocol)
+		}
 		if err := ValidateChannelModelEndpointBinding(normalized); err != nil {
 			return err
 		}

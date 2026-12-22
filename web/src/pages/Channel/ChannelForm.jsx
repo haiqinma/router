@@ -2995,7 +2995,7 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
       const endpointPolicies = channelEndpointPolicies.filter(
         (item) => item.model === modelName && item.endpoint === endpoint
       );
-      const legacyBaseURL = normalizeBaseURL(row?.base_url || '');
+      const endpointBaseURL = normalizeBaseURL(row?.base_url || '');
       const baseDraft = buildEmptyEndpointPolicyDraft(
         targetChannelId,
         modelName,
@@ -3006,9 +3006,9 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
         template_key: '',
         original_template_key: (baseDraft.template_key || '').toString().trim(),
         endpoint_enabled: row?.enabled === true,
-        endpoint_legacy_base_url: legacyBaseURL,
+        endpoint_base_url: endpointBaseURL,
         endpoint_policy_rows: endpointPolicies,
-        access_base_url: legacyBaseURL,
+        access_base_url: endpointBaseURL,
         endpoint_enable_block_reason: (row?.enable_block_reason || '')
           .toString()
           .trim(),
@@ -3120,7 +3120,7 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
           base_url:
             templateKey === ENDPOINT_POLICY_TEMPLATE_OVERRIDE_BASE_URL
               ? ''
-              : normalizeBaseURL(policyDraft.endpoint_legacy_base_url || ''),
+              : normalizeBaseURL(policyDraft.endpoint_base_url || ''),
           enabled: policyDraft.endpoint_enabled === true,
         }
       );

@@ -7,8 +7,13 @@ import (
 )
 
 func ToAPIType(channelProtocol int) int {
-	apiType := apitype.OpenAI
+	apiType := -1
 	switch channelProtocol {
+	case OpenAI, API2D, Azure, CloseAI, OpenAISB, OpenAIMax, OhMyGPT, Custom,
+		Ails, AIProxy, API2GPT, AIGC2D, AI360, OpenRouter, FastGPT, Moonshot,
+		Baichuan, Mistral, Groq, LingYiWanWu, StepFun, DeepSeek, TogetherAI,
+		VolcEngine, Novita, SiliconFlow, XAI, BaiduV2, XunfeiV2:
+		apiType = apitype.OpenAI
 	case Minimax:
 		apiType = apitype.MiniMax
 	case Anthropic:

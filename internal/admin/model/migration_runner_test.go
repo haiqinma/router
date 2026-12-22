@@ -319,7 +319,7 @@ func TestCorrectDeepSeekFlashChannelTypeRestoresTextEndpointCandidates(t *testin
 		if !exists || candidate.Enabled {
 			t.Fatalf("want disabled candidate %s, got %#v", path, candidates)
 		}
-		if err := ValidateManualChannelEndpointEnableWithDB(db, "deepseek-01", row, path); err != nil {
+		if err := ValidateManualChannelEndpointBindingEnableWithDB(db, "deepseek-01", row, ChannelModelEndpoint{Endpoint: path, Adapter: "deepseek"}); err != nil {
 			t.Fatalf("cannot enable %s: %v", path, err)
 		}
 	}

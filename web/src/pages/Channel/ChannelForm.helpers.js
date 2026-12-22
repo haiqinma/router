@@ -1006,7 +1006,7 @@ const buildEmptyEndpointPolicyDraft = (channelId, modelName, endpoint) => ({
   model: (modelName || '').toString().trim(),
   endpoint: (endpoint || '').toString().trim(),
   endpoint_enabled: false,
-  endpoint_legacy_base_url: '',
+  endpoint_base_url: '',
   access_base_url: '',
   endpoint_enable_block_reason: '',
   enabled: true,

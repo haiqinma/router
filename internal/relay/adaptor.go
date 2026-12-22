@@ -26,6 +26,7 @@ import (
 	"github.com/yeying-community/router/internal/relay/adaptor/xunfei"
 	"github.com/yeying-community/router/internal/relay/adaptor/zhipu"
 	"github.com/yeying-community/router/internal/relay/apitype"
+	relaychannel "github.com/yeying-community/router/internal/relay/channel"
 	"github.com/yeying-community/router/internal/relay/meta"
 )
 
@@ -77,9 +78,8 @@ func GetAdaptor(apiType int) adaptor.Adaptor {
 	return nil
 }
 
-// GetAdaptorForMeta selects an explicit endpoint binding when one exists.
-// Empty and legacy bindings intentionally preserve the channel-level behavior
-// until the channel endpoint has been migrated to an explicit wire adapter.
+// GetAdaptorForMeta requires a named endpoint adapter. Channel defaults are
+// materialized when endpoint configuration is created, never during dispatch.
 func GetAdaptorForMeta(m *meta.Meta) adaptor.Adaptor {
 	if m != nil {
 		binding := adminmodel.NormalizeChannelEndpointAdapter(m.EndpointAdapter)
@@ -90,21 +90,21 @@ func GetAdaptorForMeta(m *meta.Meta) adaptor.Adaptor {
 			adminmodel.ChannelEndpointAdapterEmbeddings,
 			adminmodel.ChannelEndpointAdapterGeminiContent:
 			return endpointadaptor.New(binding)
-		case adminmodel.ChannelEndpointAdapterRealtime:
-			// WebSocket realtime routing still uses the dedicated channel
-			// implementation. Endpoint-level realtime bindings are rejected
-			// until a transport-aware adapter is available.
-			return nil
-		case adminmodel.ChannelEndpointAdapterLegacy:
-			// Fall through to the historical channel adapter.
-		case "":
-			// Empty bindings are historical rows.
 		default:
+			if protocol, ok := relaychannel.NativeEndpointAdapterProtocol(binding); ok {
+				if err := adminmodel.ValidateChannelModelEndpointBinding(adminmodel.ChannelModelEndpoint{
+					Adapter: binding, UpstreamPath: m.EndpointUpstreamPath, AuthMode: m.EndpointAuthMode,
+					HeadersJSON: m.EndpointHeadersJSON, ParametersJSON: m.EndpointParametersJSON,
+				}); err != nil {
+					return nil
+				}
+				apiType := relaychannel.ToAPITypeForRequest(protocol, m.RequestURLPath)
+				if a := GetAdaptor(apiType); a != nil {
+					return &boundProviderAdaptor{Adaptor: a, protocol: protocol, apiType: apiType}
+				}
+			}
 			return nil
 		}
 	}
-	if m == nil {
-		return nil
-	}
-	return GetAdaptor(m.APIType)
+	return nil
 }

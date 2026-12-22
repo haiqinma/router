@@ -132,3 +132,47 @@ func TestAdaptorDoRequestUsesBindingURLAndAuth(t *testing.T) {
 	}
 	_ = resp.Body.Close()
 }
+
+func TestApplyParametersPreservesJSONPrecision(t *testing.T) {
+	m := &meta.Meta{EndpointParametersJSON: `{"seed":9007199254740997}`}
+	got, err := ApplyParameters(m, []byte(`{"model":"logical","seed":1,"request_id":9007199254740999}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != `{"model":"logical","request_id":9007199254740999,"seed":9007199254740997}` {
+		t.Fatalf("parameters changed integer precision: %s", got)
+	}
+}
+
+func TestApplyParametersRejectsRouterControlledFieldsAtRuntime(t *testing.T) {
+	for _, parameters := range []string{`{"model":"other"}`, `{"stream":false}`, `{"stream_options":{"include_usage":false}}`, `[]`, `null`} {
+		if _, err := ApplyParameters(&meta.Meta{EndpointParametersJSON: parameters}, []byte(`{"model":"logical","stream":true}`)); err == nil {
+			t.Errorf("accepted parameters %s", parameters)
+		}
+	}
+}
+
+func TestGeminiEndpointAdapterPreservesExplicitRouterLikePath(t *testing.T) {
+	a := New(adminmodel.ChannelEndpointAdapterGeminiContent)
+	m := &meta.Meta{BaseURL: "https://gateway.example", ActualModelName: "gemini-model", UpstreamRequestPath: "/v1/chat/completions", EndpointUpstreamPath: "/v1/chat/completions"}
+	got, err := a.GetRequestURL(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "https://gateway.example/v1/chat/completions" {
+		t.Fatalf("explicit path replaced with default: %s", got)
+	}
+}
+
+func TestEndpointHeaderValidationRunsBeforeHTTPCall(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	a := New(adminmodel.ChannelEndpointAdapterChatCompletions)
+	for _, headers := range []string{`{"Authorization":"injected"}`, `{"X-Test":null}`, `{"Accept":"application/json"}`, `{"X-Test":"bad\r\n"}`} {
+		req := httptest.NewRequest(http.MethodPost, "https://upstream.example/v1/chat/completions", nil)
+		if err := a.SetupRequestHeader(c, req, &meta.Meta{APIKey: "secret", EndpointHeadersJSON: headers}); err == nil {
+			t.Errorf("accepted headers %s", headers)
+		}
+	}
+}

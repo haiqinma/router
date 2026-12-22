@@ -5,13 +5,6 @@ export const CHANNEL_PROTOCOL_OPTIONS = [
   {key: 'azure', text: 'Azure', value: 'azure', color: 'olive'},
   {key: 'palm', text: 'PaLM2', value: 'palm', color: 'orange'},
   {key: 'gemini', text: 'Gemini', value: 'gemini', color: 'orange'},
-  {
-    key: 'gemini-openai-compatible',
-    text: 'Gemini (OpenAI)',
-    value: 'gemini-openai-compatible',
-    color: 'orange',
-    description: 'Gemini OpenAI 兼容格式',
-  },
   {key: 'mistral', text: 'Mistral AI', value: 'mistral', color: 'orange'},
   {key: 'novita', text: 'Novita', value: 'novita', color: 'purple'},
   {

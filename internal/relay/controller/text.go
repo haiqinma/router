@@ -65,10 +65,6 @@ func RelayTextHelper(c *gin.Context) *model.ErrorWithStatusCode {
 		logger.Errorf(ctx, "getAndValidateTextRequest failed: %s", err.Error())
 		return openai.ErrorWrapper(err, "invalid_text_request", http.StatusBadRequest)
 	}
-	if err := validateProviderSpecificTextRequest(meta, textRequest, validatedRawBody); err != nil {
-		logger.Errorf(ctx, "validateProviderSpecificTextRequest failed: %s", err.Error())
-		return openai.ErrorWrapper(err, "invalid_text_request", http.StatusBadRequest)
-	}
 	meta.IsStream = textRequest.Stream
 	logTextStreamAcceptConflict(c, meta)
 
@@ -76,45 +72,18 @@ func RelayTextHelper(c *gin.Context) *model.ErrorWithStatusCode {
 	meta.OriginModelName = textRequest.Model
 	textRequest.Model, _ = getMappedModelName(textRequest.Model, meta.ModelMapping)
 	meta.ActualModelName = textRequest.Model
+	meta.ResolveEndpointBinding(c.Request.URL.Path, meta.OriginModelName, textRequest.Model)
 	upstreamMode, upstreamPath, err := resolveChannelTextUpstream(meta, meta.OriginModelName, textRequest.Model)
 	if err != nil {
 		return openai.ErrorWrapper(err, "unsupported_channel_endpoint", http.StatusBadRequest)
 	}
 	meta.UpstreamMode = upstreamMode
-	meta.UpstreamRequestPath = upstreamPath
-	if baseURL := meta.Config.GetAPIBaseURL(); baseURL != "" {
-		meta.BaseURL = baseURL
-	} else {
-		meta.BaseURL = relaychannel.BaseURLByProtocol(relaychannel.ProtocolByType(meta.ChannelProtocol))
-	}
-	meta.EndpointAdapter = ""
-	meta.EndpointAuthMode = ""
-	meta.EndpointHeadersJSON = ""
-	meta.EndpointParametersJSON = ""
-	meta.EndpointPolicies = adminmodel.CacheGetChannelModelEndpointPolicies(meta.ChannelId, upstreamPath, meta.OriginModelName, textRequest.Model)
-	meta.EndpointPolicy = adminmodel.CacheGetChannelModelEndpointPolicy(meta.ChannelId, upstreamPath, meta.OriginModelName, textRequest.Model)
-	// Channel model endpoint bindings are resolved again after model mapping so
-	// the actual model row, rather than only the raw request context, selects the
-	// runtime adapter and upstream override.
-	if binding, ok := adminmodel.CacheGetChannelModelEndpointBinding(
-		meta.ChannelId,
-		c.Request.URL.Path,
-		meta.OriginModelName,
-		textRequest.Model,
-	); ok {
-		meta.EndpointAdapter = adminmodel.NormalizeChannelEndpointAdapter(binding.Adapter)
-		meta.EndpointAuthMode = strings.TrimSpace(binding.AuthMode)
-		meta.EndpointHeadersJSON = strings.TrimSpace(binding.HeadersJSON)
-		meta.EndpointParametersJSON = strings.TrimSpace(binding.ParametersJSON)
-		if strings.TrimSpace(binding.UpstreamPath) != "" {
-			meta.UpstreamRequestPath = strings.TrimSpace(binding.UpstreamPath)
-		}
-		if strings.TrimSpace(binding.BaseURL) != "" {
-			meta.BaseURL = strings.TrimSpace(binding.BaseURL)
-		}
-	}
 	if err := ApplyEndpointAccessPolicies(c, meta); err != nil {
 		return openai.ErrorWrapper(err, "endpoint_policy_failed", http.StatusInternalServerError)
+	}
+	if err := validateProviderSpecificTextRequest(meta, textRequest, validatedRawBody); err != nil {
+		logger.Errorf(ctx, "validateProviderSpecificTextRequest failed: %s", err.Error())
+		return openai.ErrorWrapper(err, "invalid_text_request", http.StatusBadRequest)
 	}
 	if config.DebugEnabled {
 		logger.Debugf(

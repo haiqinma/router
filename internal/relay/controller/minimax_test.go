@@ -36,7 +36,7 @@ func TestMiniMaxRawTextBodyPreservesEndpointFieldsWithModelMapping(t *testing.T)
 			raw := []byte(`{"model":"alias","stream":true,"messages":[{"role":"user","content":"hello"}],"input":"hello","thinking":{"type":"adaptive"},"output_config":{"effort":"max"},"reasoning":{"effort":"high"},"large_integer":9007199254740993,"video_extension":{"url":"https://example.com/video.mp4"}}`)
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())
 			c.Request = httptest.NewRequest(http.MethodPost, tt.path, strings.NewReader(string(raw)))
-			m := &meta.Meta{APIType: apitype.MiniMax, ChannelProtocol: relaychannel.Minimax, Mode: tt.mode, UpstreamMode: tt.mode, OriginModelName: "alias", ActualModelName: "MiniMax-M4"}
+			m := &meta.Meta{EndpointAdapter: "minimax", APIType: apitype.MiniMax, ChannelProtocol: relaychannel.Minimax, Mode: tt.mode, UpstreamMode: tt.mode, OriginModelName: "alias", ActualModelName: "MiniMax-M4"}
 			billingBody, err := prepareTextBillingRequestBody(c, m, raw)
 			if err != nil {
 				t.Fatal(err)
@@ -78,7 +78,7 @@ func TestMiniMaxPersonalAndPublishedOfferTextEndpoints(t *testing.T) {
 			if offer && tt.mode == relaymode.Messages {
 				continue
 			}
-			m := &meta.Meta{APIType: apitype.MiniMax, ChannelProtocol: relaychannel.Minimax, Mode: tt.mode, RequestURLPath: tt.path, ChannelModelConfigs: []adminmodel.ChannelModel{{Model: "MiniMax-M4", Type: adminmodel.ProviderModelTypeText, Selected: true, Endpoint: tt.path}}}
+			m := &meta.Meta{EndpointAdapter: "minimax", APIType: apitype.MiniMax, ChannelProtocol: relaychannel.Minimax, Mode: tt.mode, RequestURLPath: tt.path, ChannelModelConfigs: []adminmodel.ChannelModel{{Model: "MiniMax-M4", Type: adminmodel.ProviderModelTypeText, Selected: true, Endpoint: tt.path}}}
 			if offer {
 				m.CommunityOfferID = "offer"
 			} else {

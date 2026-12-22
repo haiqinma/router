@@ -30,6 +30,7 @@ func newChannelEndpointControllerTestDB(t *testing.T) *gorm.DB {
 		&model.GroupModelChannel{},
 		&model.ProviderModel{},
 		&model.ChannelModelEndpoint{},
+		&model.ChannelModelEndpointPolicy{},
 		&model.ChannelModelEndpointTestResult{},
 		&model.ChannelModelPriceComponent{},
 	); err != nil {
@@ -251,5 +252,79 @@ func TestIsChannelModelEndpointRuntimeDisabled(t *testing.T) {
 	}
 	if isChannelModelEndpointRuntimeDisabled(rows, "qwen3.7-max", model.ChannelModelEndpointChat) {
 		t.Fatalf("chat endpoint disabled=true, want false")
+	}
+}
+
+func TestUpdateChannelEndpointPartialBindingUpdate(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		patch       map[string]any
+		wantBaseURL string
+	}{
+		{name: "omitted preserves URL", patch: map[string]any{"parameters": `{"provider":"qwen"}`}, wantBaseURL: "https://old.example/v1"},
+		{name: "replace URL", patch: map[string]any{"base_url": " https://new.example/v1/ "}, wantBaseURL: "https://new.example/v1"},
+		{name: "clear URL", patch: map[string]any{"base_url": ""}, wantBaseURL: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := newChannelEndpointControllerTestDB(t)
+			seedEndpointControllerChannel(t, db)
+			initial := model.ChannelModelEndpoint{
+				ChannelId: "channel-1", Model: "qwen3.7-max", Endpoint: model.ChannelModelEndpointChat,
+				BaseURL: "https://old.example/v1", Adapter: model.ChannelEndpointAdapterChatCompletions,
+				HeadersJSON: `{"X-Provider":"aggregate"}`, Enabled: false,
+			}
+			if err := db.Create(&initial).Error; err != nil {
+				t.Fatal(err)
+			}
+			tc.patch["model"] = initial.Model
+			tc.patch["endpoint"] = initial.Endpoint
+			resp := callUpdateChannelEndpointForTest(t, initial.ChannelId, tc.patch)
+			if resp["success"] != true {
+				t.Fatalf("update failed: %v", resp["message"])
+			}
+			var got model.ChannelModelEndpoint
+			if err := db.First(&got).Error; err != nil {
+				t.Fatal(err)
+			}
+			if got.BaseURL != tc.wantBaseURL || got.Enabled || got.Adapter != initial.Adapter || got.HeadersJSON != initial.HeadersJSON {
+				t.Fatalf("unexpected partial update: %+v", got)
+			}
+		})
+	}
+}
+
+func TestUpdateChannelEndpointEnablesAggregateMessagesWithProposedBinding(t *testing.T) {
+	for _, tc := range []struct {
+		name, adapter, status string
+		wantSuccess           bool
+	}{
+		{"explicit messages", model.ChannelEndpointAdapterMessages, model.ProviderModelStatusActive, true},
+		{"inherited openai rejected", "", model.ProviderModelStatusActive, false},
+		{"wrong adapter rejected", model.ChannelEndpointAdapterResponses, model.ProviderModelStatusActive, false},
+		{"retired official model rejected", model.ChannelEndpointAdapterMessages, model.ProviderModelStatusDeprecated, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := newChannelEndpointControllerTestDB(t)
+			seedEndpointControllerChannel(t, db)
+			if err := db.Model(&model.ProviderModel{}).Where("model = ?", "qwen3.7-max").Updates(map[string]any{
+				"supported_endpoints": model.ChannelModelEndpointMessages, "status": tc.status,
+			}).Error; err != nil {
+				t.Fatal(err)
+			}
+			resp := callUpdateChannelEndpointForTest(t, "channel-1", map[string]any{
+				"model": "qwen3.7-max", "endpoint": model.ChannelModelEndpointMessages,
+				"enabled": true, "adapter": tc.adapter,
+			})
+			if resp["success"] != tc.wantSuccess {
+				t.Fatalf("response = %+v, want success=%t", resp, tc.wantSuccess)
+			}
+			var count int64
+			if err := db.Model(&model.ChannelModelEndpoint{}).Count(&count).Error; err != nil {
+				t.Fatal(err)
+			}
+			if !tc.wantSuccess && count != 0 {
+				t.Fatal("invalid update persisted endpoint")
+			}
+		})
 	}
 }

@@ -120,7 +120,7 @@ func TestValidateManualChannelModelChangesRequiresSuccessfulTestBeforeRuntimeRes
 	}
 }
 
-func TestValidateManualChannelEndpointEnableDoesNotRequireTestResult(t *testing.T) {
+func TestValidateManualChannelEndpointBindingEnableDoesNotRequireTestResult(t *testing.T) {
 	db := newChannelManualValidationTestDB(t)
 	if err := db.Create(&PlatformChannel{
 		Id:       "channel-1",
@@ -139,19 +139,19 @@ func TestValidateManualChannelEndpointEnableDoesNotRequireTestResult(t *testing.
 		t.Fatalf("create provider model: %v", err)
 	}
 
-	err := ValidateManualChannelEndpointEnableWithDB(db, "channel-1", ChannelModel{
+	err := ValidateManualChannelEndpointBindingEnableWithDB(db, "channel-1", ChannelModel{
 		Model:         "qwen3.7-max",
 		UpstreamModel: "qwen3.7-max",
 		Provider:      "qwen",
 		Type:          ProviderModelTypeText,
 		Selected:      true,
-	}, "/v1/chat/completions")
+	}, ChannelModelEndpoint{Endpoint: "/v1/chat/completions", Adapter: "openai"})
 	if err != nil {
-		t.Fatalf("ValidateManualChannelEndpointEnableWithDB error=%v, want nil without test result", err)
+		t.Fatalf("ValidateManualChannelEndpointBindingEnableWithDB error=%v, want nil without test result", err)
 	}
 }
 
-func TestValidateManualChannelEndpointEnableUsesCanonicalProviderModelForSnapshotUpstream(t *testing.T) {
+func TestValidateManualChannelEndpointBindingEnableUsesCanonicalProviderModelForSnapshotUpstream(t *testing.T) {
 	db := newChannelManualValidationTestDB(t)
 	if err := db.Create(&PlatformChannel{
 		Id:       "channel-1",
@@ -170,19 +170,19 @@ func TestValidateManualChannelEndpointEnableUsesCanonicalProviderModelForSnapsho
 		t.Fatalf("create provider model: %v", err)
 	}
 
-	err := ValidateManualChannelEndpointEnableWithDB(db, "channel-1", ChannelModel{
+	err := ValidateManualChannelEndpointBindingEnableWithDB(db, "channel-1", ChannelModel{
 		Model:         "qwen3.7-max",
 		UpstreamModel: "qwen3.7-max-2026-05-20",
 		Provider:      "qwen",
 		Type:          ProviderModelTypeText,
 		Selected:      true,
-	}, "/v1/chat/completions")
+	}, ChannelModelEndpoint{Endpoint: "/v1/chat/completions", Adapter: "openai"})
 	if err != nil {
-		t.Fatalf("ValidateManualChannelEndpointEnableWithDB error=%v, want nil for canonical provider model fallback", err)
+		t.Fatalf("ValidateManualChannelEndpointBindingEnableWithDB error=%v, want nil for canonical provider model fallback", err)
 	}
 }
 
-func TestValidateManualChannelEndpointEnablePrefersSnapshotProviderModelWhenConfigured(t *testing.T) {
+func TestValidateManualChannelEndpointBindingEnablePrefersSnapshotProviderModelWhenConfigured(t *testing.T) {
 	db := newChannelManualValidationTestDB(t)
 	if err := db.Create(&PlatformChannel{
 		Id:       "channel-1",
@@ -212,19 +212,19 @@ func TestValidateManualChannelEndpointEnablePrefersSnapshotProviderModelWhenConf
 		}
 	}
 
-	err := ValidateManualChannelEndpointEnableWithDB(db, "channel-1", ChannelModel{
+	err := ValidateManualChannelEndpointBindingEnableWithDB(db, "channel-1", ChannelModel{
 		Model:         "qwen3.7-max",
 		UpstreamModel: "qwen3.7-max-2026-05-20",
 		Provider:      "qwen",
 		Type:          ProviderModelTypeText,
 		Selected:      true,
-	}, "/v1/chat/completions")
+	}, ChannelModelEndpoint{Endpoint: "/v1/chat/completions", Adapter: "openai"})
 	if err == nil || !strings.Contains(err.Error(), "供应商官方端点范围不包含") {
-		t.Fatalf("ValidateManualChannelEndpointEnableWithDB error=%v, want snapshot provider endpoint restriction", err)
+		t.Fatalf("ValidateManualChannelEndpointBindingEnableWithDB error=%v, want snapshot provider endpoint restriction", err)
 	}
 }
 
-func TestValidateManualChannelEndpointEnableBlocksUnsupportedRouterRoute(t *testing.T) {
+func TestValidateManualChannelEndpointBindingEnableBlocksUnsupportedRouterRoute(t *testing.T) {
 	db := newChannelManualValidationTestDB(t)
 	if err := db.Create(&PlatformChannel{
 		Id:       "channel-1",
@@ -243,15 +243,15 @@ func TestValidateManualChannelEndpointEnableBlocksUnsupportedRouterRoute(t *test
 		t.Fatalf("create provider model: %v", err)
 	}
 
-	err := ValidateManualChannelEndpointEnableWithDB(db, "channel-1", ChannelModel{
+	err := ValidateManualChannelEndpointBindingEnableWithDB(db, "channel-1", ChannelModel{
 		Model:         "qwen3.7-max",
 		UpstreamModel: "qwen3.7-max",
 		Provider:      "qwen",
 		Type:          ProviderModelTypeText,
 		Selected:      true,
-	}, "/v1/messages")
+	}, ChannelModelEndpoint{Endpoint: "/v1/messages", Adapter: "openai"})
 	if err == nil || !strings.Contains(err.Error(), "Router 当前不支持") {
-		t.Fatalf("ValidateManualChannelEndpointEnableWithDB error=%v, want unsupported router route", err)
+		t.Fatalf("ValidateManualChannelEndpointBindingEnableWithDB error=%v, want unsupported router route", err)
 	}
 }
 

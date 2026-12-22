@@ -73,7 +73,9 @@ func (a *Adaptor) GetRequestURL(m *meta.Meta) (string, error) {
 		return "", errors.New("meta is nil")
 	}
 	path := strings.TrimSpace(m.UpstreamRequestPath)
-	if path == "" || isDefaultRouterPathForAdapter(a.Kind, path) {
+	if configuredPath := strings.TrimSpace(m.EndpointUpstreamPath); configuredPath != "" {
+		path = configuredPath
+	} else if path == "" || isDefaultRouterPathForAdapter(a.Kind, path) {
 		if a.Kind == adminmodel.ChannelEndpointAdapterGeminiContent {
 			d, err := a.ensureDelegate()
 			if err != nil {
@@ -89,9 +91,6 @@ func (a *Adaptor) GetRequestURL(m *meta.Meta) (string, error) {
 	base := strings.TrimRight(strings.TrimSpace(m.BaseURL), "/")
 	if base == "" {
 		return "", errors.New("endpoint base URL is empty")
-	}
-	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") {
-		return path, nil
 	}
 	if shouldTrimVersionPath(base, path) {
 		return base + strings.TrimPrefix(path, "/v1"), nil
@@ -157,7 +156,7 @@ func (a *Adaptor) SetupRequestHeader(c *gin.Context, req *http.Request, m *meta.
 		return errors.New("meta is nil")
 	}
 	adaptor.SetupCommonRequestHeader(c, req, m)
-	if m != nil && m.IsStream {
+	if m.IsStream {
 		req.Header.Set("Accept", "text/event-stream")
 	} else {
 		req.Header.Set("Accept", "application/json")
@@ -194,32 +193,14 @@ func (a *Adaptor) SetupRequestHeader(c *gin.Context, req *http.Request, m *meta.
 			req.Header.Set("anthropic-version", "2023-06-01")
 		}
 	}
-	if raw := strings.TrimSpace(m.EndpointHeadersJSON); raw != "" {
-		var headers map[string]any
-		if err := json.Unmarshal([]byte(raw), &headers); err != nil {
-			return fmt.Errorf("parse endpoint headers failed: %w", err)
-		}
-		for key, value := range headers {
-			key = strings.TrimSpace(key)
-			if key == "" || isCredentialHeader(key) {
-				continue
-			}
-			text := strings.TrimSpace(fmt.Sprint(value))
-			if text != "" {
-				req.Header.Set(key, text)
-			}
-		}
+	headers, err := adminmodel.ParseChannelEndpointHeaders(m.EndpointHeadersJSON)
+	if err != nil {
+		return err
+	}
+	for key, value := range headers {
+		req.Header.Set(key, value)
 	}
 	return nil
-}
-
-func isCredentialHeader(key string) bool {
-	switch strings.ToLower(strings.TrimSpace(key)) {
-	case "authorization", "api-key", "x-api-key", "x-goog-api-key":
-		return true
-	default:
-		return false
-	}
 }
 
 func (a *Adaptor) ConvertRequest(c *gin.Context, relayMode int, request *model.GeneralOpenAIRequest) (any, error) {
@@ -271,22 +252,18 @@ func ApplyParameters(m *meta.Meta, raw []byte) ([]byte, error) {
 	if first := strings.TrimSpace(string(raw)); first == "" || !strings.HasPrefix(first, "{") {
 		return raw, nil
 	}
-	var parameters map[string]any
-	if err := json.Unmarshal([]byte(m.EndpointParametersJSON), &parameters); err != nil {
-		return nil, fmt.Errorf("parse endpoint parameters failed: %w", err)
+	parameters, err := adminmodel.ParseChannelEndpointParameters(m.EndpointParametersJSON)
+	if err != nil {
+		return nil, err
 	}
 	if len(parameters) == 0 {
 		return raw, nil
 	}
-	var payload map[string]any
+	var payload map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return nil, fmt.Errorf("parse endpoint request failed: %w", err)
 	}
 	for key, value := range parameters {
-		key = strings.TrimSpace(key)
-		if key == "" || strings.EqualFold(key, "model") {
-			continue
-		}
 		payload[key] = value
 	}
 	updated, err := json.Marshal(payload)

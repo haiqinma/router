@@ -108,8 +108,8 @@ func isRuntimeDisabledChannelModel(row ChannelModel) bool {
 		strings.TrimSpace(row.DisabledReason) != ""
 }
 
-func ValidateManualChannelEndpointEnableWithDB(db *gorm.DB, channelID string, row ChannelModel, endpoint string) error {
-	reason, err := ExplainManualChannelEndpointEnableBlockWithDB(db, channelID, row, endpoint)
+func ValidateManualChannelEndpointBindingEnableWithDB(db *gorm.DB, channelID string, row ChannelModel, binding ChannelModelEndpoint) error {
+	reason, err := ExplainManualChannelEndpointBindingEnableBlockWithDB(db, channelID, row, binding)
 	if err != nil {
 		return err
 	}
@@ -119,12 +119,14 @@ func ValidateManualChannelEndpointEnableWithDB(db *gorm.DB, channelID string, ro
 	return nil
 }
 
-func ExplainManualChannelEndpointEnableBlockWithDB(db *gorm.DB, channelID string, row ChannelModel, endpoint string) (string, error) {
+// ExplainManualChannelEndpointBindingEnableBlockWithDB also accepts unsaved
+// binding changes so enable validation uses the proposed adapter.
+func ExplainManualChannelEndpointBindingEnableBlockWithDB(db *gorm.DB, channelID string, row ChannelModel, binding ChannelModelEndpoint) (string, error) {
 	if db == nil {
 		return "", fmt.Errorf("database handle is nil")
 	}
 	normalizedChannelID := strings.TrimSpace(channelID)
-	normalizedEndpoint := NormalizeRequestedChannelModelEndpoint(endpoint)
+	normalizedEndpoint := NormalizeRequestedChannelModelEndpoint(binding.Endpoint)
 	if normalizedChannelID == "" || normalizedEndpoint == "" {
 		return "", nil
 	}
@@ -163,7 +165,7 @@ func ExplainManualChannelEndpointEnableBlockWithDB(db *gorm.DB, channelID string
 	if err := db.Select("id", "protocol").Where("id = ?", normalizedChannelID).First(&channelRow).Error; err != nil {
 		return "", err
 	}
-	if !IsChannelModelEndpointRouteSupported(channelRow.GetChannelProtocol(), officialType, normalizedEndpoint) {
+	if !IsChannelModelEndpointRouteSupportedWithBinding(officialType, normalizedEndpoint, binding) {
 		return fmt.Sprintf("Router 当前不支持将协议 %s 的模型端点 %s 路由到该渠道", channelRow.GetProtocol(), normalizedEndpoint), nil
 	}
 	return "", nil

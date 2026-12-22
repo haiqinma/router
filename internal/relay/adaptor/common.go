@@ -34,6 +34,10 @@ func DoRequestHelper(a Adaptor, c *gin.Context, meta *meta.Meta, requestBody io.
 	if err != nil {
 		return nil, fmt.Errorf("get request url failed: %w", err)
 	}
+	fullRequestURL, err = ApplyEndpointRequestURL(meta, fullRequestURL)
+	if err != nil {
+		return nil, err
+	}
 	metaUserID := ""
 	metaGroupID := ""
 	metaChannelID := ""
@@ -52,6 +56,9 @@ func DoRequestHelper(a Adaptor, c *gin.Context, meta *meta.Meta, requestBody io.
 	err = a.SetupRequestHeader(c, req, meta)
 	if err != nil {
 		return nil, fmt.Errorf("setup request header failed: %w", err)
+	}
+	if err := ApplyEndpointRequestHeaders(req, meta); err != nil {
+		return nil, fmt.Errorf("setup endpoint request header failed: %w", err)
 	}
 	if metaChannelID != "" {
 		headers, _ := json.Marshal(maskHeaders(req.Header))
@@ -132,7 +139,7 @@ func maskHeaders(header http.Header) map[string]string {
 
 func isSensitiveHeader(key string) bool {
 	switch strings.ToLower(strings.TrimSpace(key)) {
-	case "authorization", "api-key", "x-api-key":
+	case "authorization", "proxy-authorization", "api-key", "x-api-key", "x-goog-api-key":
 		return true
 	default:
 		return false
