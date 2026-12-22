@@ -53,7 +53,7 @@ var ChannelBaseURLs = []string{
 	"https://openspeech.bytedance.com",          // 49
 	"",                                          // 50
 
-	"https://generativelanguage.googleapis.com/v1beta/openai/", // 51
+	"", // 51
 }
 
 func init() {

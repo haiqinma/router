@@ -261,13 +261,13 @@ func TestResolveChannelTextUpstreamNoModelConfigsOpenAIMessagesRejected(t *testi
 }
 
 func TestSupportsMessagesUpstreamDeepSeek(t *testing.T) {
-	if !supportsMessagesUpstream(&meta.Meta{ChannelProtocol: relaychannel.DeepSeek, APIType: apitype.OpenAI}) {
+	if !supportsMessagesUpstream(&meta.Meta{ChannelProtocol: relaychannel.DeepSeek, EndpointAdapter: "deepseek", APIType: apitype.OpenAI}) {
 		t.Fatal("supportsMessagesUpstream returned false for deepseek, want true")
 	}
 }
 
 func TestSupportsMessagesUpstreamZhipu(t *testing.T) {
-	if !supportsMessagesUpstream(&meta.Meta{ChannelProtocol: relaychannel.Zhipu, APIType: apitype.Zhipu}) {
+	if !supportsMessagesUpstream(&meta.Meta{ChannelProtocol: relaychannel.Zhipu, EndpointAdapter: "zhipu", APIType: apitype.Zhipu}) {
 		t.Fatal("supportsMessagesUpstream returned false for zhipu, want true")
 	}
 }

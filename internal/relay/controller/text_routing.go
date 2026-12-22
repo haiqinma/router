@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	adminmodel "github.com/yeying-community/router/internal/admin/model"
-	"github.com/yeying-community/router/internal/relay/apitype"
 	relaychannel "github.com/yeying-community/router/internal/relay/channel"
 	"github.com/yeying-community/router/internal/relay/meta"
 	relaymodel "github.com/yeying-community/router/internal/relay/model"
@@ -123,12 +122,12 @@ func supportsMessagesUpstream(meta *meta.Meta) bool {
 	if meta == nil {
 		return false
 	}
-	return meta.APIType == apitype.MiniMax ||
-		meta.APIType == apitype.Anthropic ||
-		meta.APIType == apitype.Zhipu ||
-		meta.APIType == apitype.AwsClaude ||
-		meta.ChannelProtocol == relaychannel.DeepSeek ||
-		meta.ChannelProtocol == relaychannel.Zhipu
+	adapter := adminmodel.NormalizeChannelEndpointAdapter(meta.EndpointAdapter)
+	if adapter == adminmodel.ChannelEndpointAdapterMessages {
+		return true
+	}
+	protocol, ok := relaychannel.NativeEndpointAdapterProtocol(adapter)
+	return ok && adminmodel.IsChannelModelEndpointRouteSupported(protocol, adminmodel.ProviderModelTypeText, adminmodel.ChannelModelEndpointMessages)
 }
 
 func endpointByRelayMode(mode int) string {
@@ -137,6 +136,8 @@ func endpointByRelayMode(mode int) string {
 		return adminmodel.ChannelModelEndpointMessages
 	case relaymode.Responses:
 		return adminmodel.ChannelModelEndpointResponses
+	case relaymode.Embeddings:
+		return adminmodel.ChannelModelEndpointEmbeddings
 	default:
 		return adminmodel.ChannelModelEndpointChat
 	}
@@ -238,9 +239,21 @@ func resolveChannelTextUpstream(meta *meta.Meta, originModelName string, actualM
 	}
 	requestEndpoint := resolveRequestedTextEndpoint(meta)
 	if row, ok := adminmodel.FindSelectedChannelModelConfig(meta.ChannelModelConfigs, originModelName, actualModelName); ok {
-		if (meta.CommunityOfferID != "" || meta.PersonalChannelID != "") && requestEndpoint == adminmodel.ChannelModelEndpointEmbeddings &&
-			adminmodel.NormalizeRequestedChannelModelEndpoint(row.Endpoint) == adminmodel.ChannelModelEndpointEmbeddings {
-			return relaymode.Embeddings, adminmodel.ChannelModelEndpointEmbeddings, nil
+		if requestEndpoint == adminmodel.ChannelModelEndpointEmbeddings {
+			enabled := false
+			switch {
+			case meta.PersonalChannelID != "":
+				for _, endpoint := range adminmodel.NormalizeChannelModelDirectEndpoints(row.Type, row.Endpoints, row.Endpoint) {
+					enabled = enabled || endpoint == requestEndpoint
+				}
+			case meta.CommunityOfferID != "":
+				enabled = adminmodel.NormalizeRequestedChannelModelEndpoint(row.Endpoint) == requestEndpoint
+			default:
+				enabled = adminmodel.CacheGetChannelModelEndpointSupport(meta.ChannelId, row.Model, row.UpstreamModel, actualModelName, originModelName)[requestEndpoint]
+			}
+			if enabled {
+				return relaymode.Embeddings, adminmodel.ChannelModelEndpointEmbeddings, nil
+			}
 		}
 		supportsChat, supportsResponses, supportsMessagesDirect := resolveSelectedModelDirectTextEndpointSupport(meta, row, originModelName, actualModelName)
 		supportsMessages := supportsMessagesDirect && supportsMessagesUpstream(meta)

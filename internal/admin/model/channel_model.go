@@ -1591,12 +1591,18 @@ func FindSelectedChannelModelConfig(rows []ChannelModel, candidates ...string) (
 	if len(normalizedCandidates) == 0 {
 		return ChannelModel{}, false
 	}
-	for _, row := range normalizedRows {
-		if !row.Selected {
-			continue
+	// Prefer the requested logical identity over another row sharing its upstream
+	// model. Configuration order must not change the selected endpoint binding.
+	for _, candidate := range normalizedCandidates {
+		for _, row := range normalizedRows {
+			if row.Selected && candidate == strings.TrimSpace(row.Model) {
+				return row, true
+			}
 		}
-		for _, candidate := range normalizedCandidates {
-			if candidate == strings.TrimSpace(row.Model) || candidate == strings.TrimSpace(row.UpstreamModel) {
+	}
+	for _, candidate := range normalizedCandidates {
+		for _, row := range normalizedRows {
+			if row.Selected && candidate == strings.TrimSpace(row.UpstreamModel) {
 				return row, true
 			}
 		}

@@ -43,7 +43,12 @@ func TestGetAdaptorForMetaUsesExplicitEndpointBinding(t *testing.T) {
 	if a := GetAdaptorForMeta(&meta.Meta{APIType: apitype.OpenAI, EndpointAdapter: "unknown"}); a != nil {
 		t.Fatalf("unknown endpoint adapter silently fell back to %T", a)
 	}
-	if a := GetAdaptorForMeta(&meta.Meta{APIType: apitype.OpenAI}); a == nil {
-		t.Fatal("empty endpoint binding did not preserve channel adaptor")
+	for _, binding := range []string{"", "legacy", "realtime"} {
+		if a := GetAdaptorForMeta(&meta.Meta{APIType: apitype.OpenAI, EndpointAdapter: binding}); a != nil {
+			t.Fatalf("invalid binding %q selected %T", binding, a)
+		}
+	}
+	if a := GetAdaptorForMeta(&meta.Meta{EndpointAdapter: "awsclaude", EndpointAuthMode: "bearer"}); a != nil {
+		t.Fatalf("unsupported SDK authentication override selected %T", a)
 	}
 }

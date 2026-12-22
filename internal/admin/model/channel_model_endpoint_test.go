@@ -34,14 +34,19 @@ func TestValidateChannelModelEndpointBinding(t *testing.T) {
 		t.Fatalf("valid endpoint binding rejected: %v", err)
 	}
 	for _, testCase := range []ChannelModelEndpoint{
+		{Endpoint: ChannelModelEndpointChat},
 		{Adapter: "unknown_adapter"},
+		{Adapter: "openai", UpstreamPath: "//other.example/chat"},
+		{Adapter: "awsclaude", AuthMode: "bearer"},
+		{Adapter: "xunfei", UpstreamPath: "/v1/chat/completions"},
+		{Adapter: "xunfei", HeadersJSON: `{"X-Region":"east"}`},
 		{UpstreamPath: "v1/chat/completions"},
 		{HeadersJSON: `{"broken"}`},
 		{ParametersJSON: `{`},
 		{Endpoint: ChannelModelEndpointChat, Adapter: ChannelEndpointAdapterMessages},
 		{Endpoint: ChannelModelEndpointChat, Adapter: ChannelEndpointAdapterChatCompletions, AuthMode: "custom"},
 		{Endpoint: ChannelModelEndpointChat, Adapter: ChannelEndpointAdapterChatCompletions, HeadersJSON: `{"Authorization":"secret"}`},
-		{Endpoint: ChannelModelEndpointRealtime, Adapter: ChannelEndpointAdapterRealtime},
+		{Endpoint: ChannelModelEndpointRealtime, Adapter: "realtime"},
 	} {
 		if err := ValidateChannelModelEndpointBinding(testCase); err == nil {
 			t.Fatalf("invalid binding accepted: %#v", testCase)
@@ -68,7 +73,7 @@ func TestBuildChannelModelEndpointRowsPreservesBinding(t *testing.T) {
 		Endpoint:  ChannelModelEndpointChat,
 		Selected:  true,
 	}}
-	got := BuildChannelModelEndpointRowsWithProviderEndpoints(existing, rows, nil)
+	got := BuildChannelModelEndpointRowsWithProviderEndpoints(existing, rows, nil, relaychannel.OpenAI)
 	if len(got) != 1 {
 		t.Fatalf("endpoint rows = %d, want 1", len(got))
 	}
@@ -273,7 +278,7 @@ func TestBuildChannelModelEndpointRowsUsesProviderModelCandidates(t *testing.T) 
 		},
 	}
 
-	got := BuildChannelModelEndpointRowsWithProviderEndpoints(nil, rows, providerEndpoints)
+	got := BuildChannelModelEndpointRowsWithProviderEndpoints(nil, rows, providerEndpoints, relaychannel.OpenAI)
 	if len(got) != 2 {
 		t.Fatalf("len(got)=%d, want 2", len(got))
 	}
@@ -305,7 +310,7 @@ func TestBuildChannelModelEndpointRowsPrefersSnapshotProviderModelWhenConfigured
 		},
 	}
 
-	got := BuildChannelModelEndpointRowsWithProviderEndpoints(nil, rows, providerEndpoints)
+	got := BuildChannelModelEndpointRowsWithProviderEndpoints(nil, rows, providerEndpoints, relaychannel.OpenAI)
 	if len(got) != 1 {
 		t.Fatalf("len(got)=%d, want 1", len(got))
 	}
@@ -362,7 +367,7 @@ func TestBuildChannelModelEndpointRowsPreservesExistingDisabledEndpointState(t *
 		buildProviderModelEndpointKey("openai", "gpt-5.4"): {ChannelModelEndpointResponses},
 	}
 
-	got := BuildChannelModelEndpointRowsWithProviderEndpoints(existing, rows, providerEndpoints)
+	got := BuildChannelModelEndpointRowsWithProviderEndpoints(existing, rows, providerEndpoints, relaychannel.OpenAI)
 	if len(got) != 1 {
 		t.Fatalf("BuildChannelModelEndpointRows len = %d, want 1", len(got))
 	}
@@ -389,7 +394,7 @@ func TestBuildChannelModelEndpointRowsSkipsUnselectedModels(t *testing.T) {
 		},
 	}
 
-	got := BuildChannelModelEndpointRowsWithProviderEndpoints(nil, rows, providerEndpoints)
+	got := BuildChannelModelEndpointRowsWithProviderEndpoints(nil, rows, providerEndpoints, relaychannel.OpenAI)
 	if len(got) != 0 {
 		t.Fatalf("len(got)=%d, want 0 for unselected model", len(got))
 	}
@@ -413,7 +418,7 @@ func TestBuildChannelModelEndpointRowsPreservesExistingUpdatedAt(t *testing.T) {
 		buildProviderModelEndpointKey("openai", "gpt-5.4"): {ChannelModelEndpointResponses},
 	}
 
-	got := BuildChannelModelEndpointRowsWithProviderEndpoints(existing, rows, providerEndpoints)
+	got := BuildChannelModelEndpointRowsWithProviderEndpoints(existing, rows, providerEndpoints, relaychannel.OpenAI)
 	if len(got) != 1 {
 		t.Fatalf("BuildChannelModelEndpointRows len = %d, want 1", len(got))
 	}
@@ -467,7 +472,7 @@ func TestBuildChannelModelEndpointRowsFallsBackToChannelModelEndpoint(t *testing
 		},
 	}
 
-	got := BuildChannelModelEndpointRowsWithProviderEndpoints(nil, rows, nil)
+	got := BuildChannelModelEndpointRowsWithProviderEndpoints(nil, rows, nil, relaychannel.OpenAI)
 	if len(got) != 1 {
 		t.Fatalf("len(got)=%d, want 1 fallback endpoint without provider model endpoint candidates", len(got))
 	}
@@ -843,5 +848,106 @@ func TestReplaceChannelModelsWithDBSyncsEndpointsFromStoredRows(t *testing.T) {
 	}
 	if enabled, ok := got[ChannelModelEndpointResponses]; !ok || enabled {
 		t.Fatalf("responses endpoint = (%t, %t), want (false, true)", enabled, ok)
+	}
+}
+
+func TestParseChannelEndpointParametersRejectsInvalidConfiguration(t *testing.T) {
+	for _, raw := range []string{`[]`, `1`, `null`, `"value"`, `{"model":"wrong"}`, `{"stream":false}`, `{"Stream":true}`, `{"stream_options":{"include_usage":false}}`, `{" provider ":"wrong"}`, `{"":true}`} {
+		if _, err := ParseChannelEndpointParameters(raw); err == nil {
+			t.Errorf("accepted invalid parameters %s", raw)
+		}
+	}
+}
+
+func TestParseChannelEndpointHeadersRejectsInvalidConfiguration(t *testing.T) {
+	for _, raw := range []string{
+		`[]`, `null`, `{"X-Test":1}`, `{"X-Test":null}`, `{"X-Test":{}}`,
+		`{"X-Test":"first","x-test":"second"}`, `{"Bad Header":"value"}`, `{"X-Test":"value\r\nX-Injected: value"}`,
+		`{"Authorization":"secret"}`, `{"Proxy-Authorization":"secret"}`, `{"X-Goog-Api-Key":"secret"}`,
+		`{"Host":"example.com"}`, `{"Content-Type":"text/plain"}`, `{"Accept":"application/json"}`,
+		`{"Content-Length":"5"}`, `{"Transfer-Encoding":"chunked"}`, `{"Connection":"close"}`,
+	} {
+		if _, err := ParseChannelEndpointHeaders(raw); err == nil {
+			t.Errorf("accepted invalid headers %s", raw)
+		}
+	}
+}
+
+func TestIsChannelModelEndpointRouteSupportedWithBinding(t *testing.T) {
+	binding := ChannelModelEndpoint{Endpoint: ChannelModelEndpointMessages, Adapter: ChannelEndpointAdapterMessages}
+	if !IsChannelModelEndpointRouteSupportedWithBinding(ProviderModelTypeText, ChannelModelEndpointMessages, binding) {
+		t.Fatal("explicit Messages binding rejected for aggregate channel")
+	}
+	for _, modelType := range []string{ProviderModelTypeEmbedding, ProviderModelTypeAudio, ProviderModelTypeImage} {
+		if IsChannelModelEndpointRouteSupportedWithBinding(modelType, ChannelModelEndpointMessages, binding) {
+			t.Fatalf("accepted Messages for %s", modelType)
+		}
+	}
+	binding.Adapter = "unknown"
+	if IsChannelModelEndpointRouteSupportedWithBinding(ProviderModelTypeText, ChannelModelEndpointMessages, binding) {
+		t.Fatal("invalid adapter fell back to channel default")
+	}
+}
+
+func TestFindSelectedChannelModelConfigPrefersLogicalIdentity(t *testing.T) {
+	rows := []ChannelModel{
+		{Model: "other", UpstreamModel: "requested", Selected: true},
+		{Model: "requested", UpstreamModel: "native", Selected: true},
+	}
+	for _, candidates := range [][]string{{"requested", "native"}, {"native"}} {
+		row, ok := FindSelectedChannelModelConfig(rows, candidates...)
+		if !ok || row.Model != "requested" {
+			t.Fatalf("selected %+v for %v", row, candidates)
+		}
+	}
+}
+
+func TestCacheEndpointBaseURLUsesTheSelectedBinding(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&ChannelModelEndpoint{}); err != nil {
+		t.Fatal(err)
+	}
+	oldDB, oldCache := DB, config.MemoryCacheEnabled
+	channelSyncLock.RLock()
+	oldBindings := channel2model2endpointBinding
+	channelSyncLock.RUnlock()
+	DB = db
+	t.Cleanup(func() {
+		DB, config.MemoryCacheEnabled = oldDB, oldCache
+		channelSyncLock.Lock()
+		channel2model2endpointBinding = oldBindings
+		channelSyncLock.Unlock()
+		sqlDB, _ := db.DB()
+		_ = sqlDB.Close()
+	})
+	rows := []ChannelModelEndpoint{
+		{ChannelId: "aggregate", Model: "logical", Endpoint: ChannelModelEndpointChat},
+		{ChannelId: "aggregate", Model: "native", Endpoint: ChannelModelEndpointChat, BaseURL: "https://other.example"},
+	}
+	if err := db.Create(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	channelSyncLock.Lock()
+	channel2model2endpointBinding = buildChannelModelEndpointBindingCache(rows)
+	channelSyncLock.Unlock()
+	for _, mode := range []struct {
+		name        string
+		memoryCache bool
+	}{
+		{name: "database", memoryCache: false},
+		{name: "memory cache", memoryCache: true},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			config.MemoryCacheEnabled = mode.memoryCache
+			if got := CacheGetChannelModelEndpointBaseURL("aggregate", ChannelModelEndpointChat, "logical", "native"); got != "" {
+				t.Fatalf("another binding supplied the base URL: %s", got)
+			}
+			if got := CacheGetChannelModelEndpointBaseURL("aggregate", ChannelModelEndpointChat, "native"); got != "https://other.example" {
+				t.Fatalf("base URL = %s", got)
+			}
+		})
 	}
 }

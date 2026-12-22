@@ -16,8 +16,6 @@ func init() {
 		}
 		protocolNameToType[name] = id
 	}
-	// Keep the historical doubao alias for volcengine channels.
-	protocolNameToType["doubao"] = VolcEngine
 }
 
 func NormalizeProtocolName(raw string) string {
@@ -29,7 +27,9 @@ func NormalizeProtocolName(raw string) string {
 		return ProtocolByType(normalizedID)
 	}
 	if numericID, err := strconv.Atoi(name); err == nil {
-		return ProtocolByType(numericID)
+		if protocol := ProtocolByType(numericID); protocol != "" {
+			return protocol
+		}
 	}
 	return name
 }
@@ -41,7 +41,7 @@ func ProtocolByType(channelProtocol int) string {
 			return name
 		}
 	}
-	return "openai"
+	return ""
 }
 
 func TypeByProtocol(protocol string) int {
@@ -52,7 +52,7 @@ func TypeByProtocol(protocol string) int {
 	if id, ok := protocolNameToType[name]; ok {
 		return id
 	}
-	return OpenAI
+	return Unknown
 }
 
 func BaseURLByProtocol(protocol string) string {

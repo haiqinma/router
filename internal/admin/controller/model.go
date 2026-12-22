@@ -39,7 +39,7 @@ func modelBelongsToProvider(provider string, model string) bool {
 		return strings.HasPrefix(m, "claude-")
 	case "deepseek":
 		return strings.HasPrefix(m, "deepseek-")
-	case "gemini", "vertexai", "gemini-openai-compatible":
+	case "gemini", "vertexai":
 		return strings.HasPrefix(m, "gemini")
 	default:
 		// fallback: if provider name appears inside model string
@@ -388,7 +388,7 @@ func resolveProviderForDashboardProtocol(channelProtocol int) string {
 		return ""
 	}
 	switch relaychannel.NormalizeProtocolName(relaychannel.ChannelProtocolNames[channelProtocol]) {
-	case "openai", "anthropic", "zhipu", "ali", "gemini", "moonshot", "baichuan", "minimax", "mistral", "groq", "lingyiwanwu", "stepfun", "cohere", "deepseek", "togetherai", "volcengine", "novita", "siliconflow", "xai", "baidu-v2", "gemini-openai-compatible":
+	case "openai", "anthropic", "zhipu", "ali", "gemini", "moonshot", "baichuan", "minimax", "mistral", "groq", "lingyiwanwu", "stepfun", "cohere", "deepseek", "togetherai", "volcengine", "novita", "siliconflow", "xai", "baidu-v2":
 		return commonutils.NormalizeProvider(relaychannel.ChannelProtocolNames[channelProtocol])
 	default:
 		return ""
@@ -401,6 +401,9 @@ func loadDashboardProtocolModels(channelProtocol int) ([]string, error) {
 		return model.ListActiveProviderModelsWithDB(model.DB, provider)
 	}
 	adaptor := relay.GetAdaptor(relaychannel.ToAPIType(channelProtocol))
+	if adaptor == nil {
+		return nil, fmt.Errorf("unsupported channel protocol %d", channelProtocol)
+	}
 	meta := &meta.Meta{
 		ChannelProtocol: channelProtocol,
 	}

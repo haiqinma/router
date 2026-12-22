@@ -8,6 +8,7 @@ import (
 
 	"github.com/yeying-community/router/common/ctxkey"
 	"github.com/yeying-community/router/internal/admin/model"
+	"github.com/yeying-community/router/internal/relay/apitype"
 	relaychannel "github.com/yeying-community/router/internal/relay/channel"
 	"github.com/yeying-community/router/internal/relay/relaymode"
 	"github.com/yeying-community/router/internal/relay/routeobs"
@@ -32,6 +33,8 @@ type Meta struct {
 	EndpointPolicies       []model.ChannelModelEndpointPolicy
 	EndpointPolicy         *model.ChannelModelEndpointPolicy
 	EndpointAdapter        string
+	EndpointUpstreamPath   string
+	channelBaseURL         string
 	EndpointAuthMode       string
 	EndpointHeadersJSON    string
 	EndpointParametersJSON string
@@ -93,53 +96,85 @@ func GetByContext(c *gin.Context) *Meta {
 	if ok {
 		meta.Config = cfg.(model.ChannelConfig)
 	}
-	if policyBaseURL := model.CacheGetChannelModelEndpointAccessPolicyBaseURL(
-		meta.ChannelId,
-		c.Request.URL.Path,
-		meta.OriginModelName,
-	); policyBaseURL != "" {
-		meta.BaseURL = policyBaseURL
-		c.Set(ctxkey.BaseURL, policyBaseURL)
-	} else if endpointBaseURL := model.CacheGetChannelModelEndpointBaseURL(
-		meta.ChannelId,
-		c.Request.URL.Path,
-		meta.OriginModelName,
-	); endpointBaseURL != "" {
-		meta.BaseURL = endpointBaseURL
-		c.Set(ctxkey.BaseURL, endpointBaseURL)
-	} else if apiBaseURL := meta.Config.GetAPIBaseURL(); apiBaseURL != "" {
-		meta.BaseURL = apiBaseURL
-		c.Set(ctxkey.BaseURL, apiBaseURL)
-	}
-	if binding, ok := model.CacheGetChannelModelEndpointBinding(
-		meta.ChannelId,
-		meta.RequestURLPath,
-		meta.OriginModelName,
-	); ok {
-		meta.EndpointAdapter = model.NormalizeChannelEndpointAdapter(binding.Adapter)
-		meta.EndpointAuthMode = strings.TrimSpace(binding.AuthMode)
-		meta.EndpointHeadersJSON = strings.TrimSpace(binding.HeadersJSON)
-		meta.EndpointParametersJSON = strings.TrimSpace(binding.ParametersJSON)
-		if strings.TrimSpace(binding.UpstreamPath) != "" {
-			meta.UpstreamRequestPath = strings.TrimSpace(binding.UpstreamPath)
-		}
-		if baseURL := strings.TrimSpace(binding.BaseURL); baseURL != "" {
-			meta.BaseURL = baseURL
-			c.Set(ctxkey.BaseURL, baseURL)
-		}
-	}
 	if channelModelConfigs, ok := c.Get(ctxkey.ChannelModelConfigs); ok {
 		if rows, castOK := channelModelConfigs.([]model.ChannelModel); castOK {
 			meta.ChannelModelConfigs = rows
 		}
 	}
-	if meta.BaseURL == "" {
-		meta.BaseURL = relaychannel.BaseURLByProtocol(relaychannel.ProtocolByType(meta.ChannelProtocol))
-	}
-	meta.APIType = relaychannel.ToAPITypeForRequest(
-		meta.ChannelProtocol,
-		meta.UpstreamRequestPath,
-		meta.RequestURLPath,
-	)
+	mappedModel := meta.ModelMapping[meta.OriginModelName]
+	meta.ResolveEndpointBinding(meta.RequestURLPath, meta.OriginModelName, mappedModel)
+	c.Set(ctxkey.BaseURL, meta.BaseURL)
 	return &meta
+}
+
+// ResolveEndpointBinding is shared by live relay and administrative model tests.
+// Each resolution starts from the channel connection, preventing an earlier
+// model or endpoint override from leaking into a subsequent resolution.
+func (m *Meta) ResolveEndpointBinding(path string, modelCandidates ...string) {
+	if m == nil {
+		return
+	}
+	if m.channelBaseURL == "" {
+		m.channelBaseURL = m.Config.GetAPIBaseURL()
+		if m.channelBaseURL == "" {
+			m.channelBaseURL = m.BaseURL
+		}
+		if m.channelBaseURL == "" {
+			m.channelBaseURL = relaychannel.BaseURLByProtocol(relaychannel.ProtocolByType(m.ChannelProtocol))
+		}
+	}
+	m.BaseURL = m.channelBaseURL
+	m.UpstreamRequestPath = path
+	m.EndpointUpstreamPath = ""
+	m.EndpointAdapter = ""
+	m.EndpointAuthMode = ""
+	m.EndpointHeadersJSON = ""
+	m.EndpointParametersJSON = ""
+	// The selected logical model owns its binding. An alias that equals another
+	// row's upstream model must not pick that other row's access configuration.
+	if row, ok := model.FindSelectedChannelModelConfig(m.ChannelModelConfigs, modelCandidates...); ok {
+		modelCandidates = append([]string{row.Model}, modelCandidates...)
+	}
+	if binding, ok := model.CacheGetChannelModelEndpointBinding(m.ChannelId, path, modelCandidates...); ok {
+		m.EndpointAdapter = model.NormalizeChannelEndpointAdapter(binding.Adapter)
+		m.EndpointUpstreamPath = strings.TrimSpace(binding.UpstreamPath)
+		m.EndpointAuthMode = strings.TrimSpace(binding.AuthMode)
+		m.EndpointHeadersJSON = strings.TrimSpace(binding.HeadersJSON)
+		m.EndpointParametersJSON = strings.TrimSpace(binding.ParametersJSON)
+		if m.EndpointUpstreamPath != "" {
+			m.UpstreamRequestPath = m.EndpointUpstreamPath
+		}
+		if baseURL := strings.TrimSpace(binding.BaseURL); baseURL != "" {
+			m.BaseURL = baseURL
+		}
+	}
+	// Personal connections and published services carry an explicit connection
+	// declaration instead of platform endpoint rows. Non-model management paths
+	// likewise select the declared transport directly.
+	if m.PersonalChannelID != "" || m.CommunityOfferID != "" || model.NormalizeRequestedChannelModelEndpoint(path) == "" {
+		m.EndpointAdapter = relaychannel.InitialEndpointAdapter(m.ChannelProtocol)
+	}
+	m.EndpointPolicies = model.CacheGetChannelModelEndpointPolicies(m.ChannelId, path, modelCandidates...)
+	m.EndpointPolicy = nil
+	if len(m.EndpointPolicies) > 0 {
+		m.EndpointPolicy = &m.EndpointPolicies[0]
+	}
+	if baseURL := model.ResolveChannelModelEndpointAccessPolicyBaseURL(m.EndpointPolicies); baseURL != "" {
+		m.BaseURL = baseURL
+	}
+	m.APIType = relaychannel.ToAPITypeForRequest(m.ChannelProtocol, path, m.RequestURLPath)
+	if protocol, ok := relaychannel.NativeEndpointAdapterProtocol(m.EndpointAdapter); ok {
+		m.APIType = relaychannel.ToAPITypeForRequest(protocol, path, m.RequestURLPath)
+	} else {
+		switch m.EndpointAdapter {
+		case model.ChannelEndpointAdapterChatCompletions, model.ChannelEndpointAdapterResponses, model.ChannelEndpointAdapterEmbeddings:
+			m.APIType = apitype.OpenAI
+		case model.ChannelEndpointAdapterMessages:
+			m.APIType = apitype.Anthropic
+		case model.ChannelEndpointAdapterGeminiContent:
+			m.APIType = apitype.Gemini
+		default:
+			m.APIType = -1
+		}
+	}
 }

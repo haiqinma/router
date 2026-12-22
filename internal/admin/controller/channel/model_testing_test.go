@@ -1,8 +1,12 @@
 package channel
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"github.com/yeying-community/router/common/client"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -796,5 +800,46 @@ func TestBuildZhipuRealtimeSessionUpdate(t *testing.T) {
 	}
 	if betaFields["chat_mode"] != "audio" {
 		t.Fatalf("beta_fields.chat_mode = %v, want audio", betaFields["chat_mode"])
+	}
+}
+
+func TestExecuteChannelEmbeddingModelTestUsesEndpointBinding(t *testing.T) {
+	db := newChannelEndpointControllerTestDB(t)
+	oldCache := config.MemoryCacheEnabled
+	config.MemoryCacheEnabled = false
+	t.Cleanup(func() { config.MemoryCacheEnabled = oldCache })
+	client.Init()
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.URL.Path != "/custom/embeddings" || r.Header.Get("X-Api-Key") != "secret" {
+			t.Errorf("unexpected request destination: %s %v", r.URL.Path, r.Header)
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		if body["model"] != "native-embedding" || body["dimensions"] != float64(2) {
+			t.Errorf("binding parameters or mapping missing: %v", body)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"embedding":[0.1,0.2]}],"usage":{"prompt_tokens":2,"total_tokens":2}}`))
+	}))
+	defer server.Close()
+	binding := adminmodel.ChannelModelEndpoint{
+		ChannelId: "aggregate", Model: "logical", Endpoint: adminmodel.ChannelModelEndpointEmbeddings,
+		Adapter: adminmodel.ChannelEndpointAdapterEmbeddings, BaseURL: server.URL,
+		UpstreamPath: "/custom/embeddings", AuthMode: adminmodel.ChannelEndpointAuthModeXAPIKey,
+		ParametersJSON: `{"dimensions":2}`, Enabled: true,
+	}
+	if err := db.Create(&binding).Error; err != nil {
+		t.Fatal(err)
+	}
+	channel := &adminmodel.PlatformChannel{Id: "aggregate", Protocol: "openai", Key: "secret",
+		ChannelModels: []adminmodel.ChannelModel{{Model: "logical", UpstreamModel: "native-embedding", Type: adminmodel.ProviderModelTypeEmbedding, Selected: true}},
+	}
+	execution := executeChannelEmbeddingModelTest(context.Background(), channel, "logical")
+	if execution.Err != nil || execution.Message != "embedding dimensions: 2" || calls != 1 {
+		t.Fatalf("embedding test failed: %+v calls=%d", execution, calls)
 	}
 }

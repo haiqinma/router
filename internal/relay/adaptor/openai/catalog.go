@@ -5,7 +5,6 @@ import (
 	"github.com/yeying-community/router/internal/relay/adaptor/baichuan"
 	"github.com/yeying-community/router/internal/relay/adaptor/baiduv2"
 	"github.com/yeying-community/router/internal/relay/adaptor/doubao"
-	"github.com/yeying-community/router/internal/relay/adaptor/geminiv2"
 	"github.com/yeying-community/router/internal/relay/adaptor/groq"
 	"github.com/yeying-community/router/internal/relay/adaptor/lingyiwanwu"
 	"github.com/yeying-community/router/internal/relay/adaptor/mistral"
@@ -20,26 +19,7 @@ import (
 	relaychannel "github.com/yeying-community/router/internal/relay/channel"
 )
 
-var CompatibleChannels = []int{
-	relaychannel.Azure,
-	relaychannel.AI360,
-	relaychannel.Moonshot,
-	relaychannel.Baichuan,
-	relaychannel.VolcEngine,
-	relaychannel.Mistral,
-	relaychannel.Groq,
-	relaychannel.LingYiWanWu,
-	relaychannel.StepFun,
-	relaychannel.DeepSeek,
-	relaychannel.TogetherAI,
-	relaychannel.Novita,
-	relaychannel.SiliconFlow,
-	relaychannel.XAI,
-	relaychannel.BaiduV2,
-	relaychannel.XunfeiV2,
-}
-
-func GetCompatibleChannelMeta(channelProtocol int) (string, []string) {
+func GetChannelModelCatalog(channelProtocol int) (string, []string) {
 	switch channelProtocol {
 	case relaychannel.Azure:
 		return "azure", ModelList
@@ -75,8 +55,6 @@ func GetCompatibleChannelMeta(channelProtocol int) (string, []string) {
 		return "xunfeiv2", xunfeiv2.ModelList
 	case relaychannel.OpenRouter:
 		return "openrouter", openrouter.ModelList
-	case relaychannel.GeminiOpenAICompatible:
-		return "geminiv2", geminiv2.ModelList
 	default:
 		return "openai", ModelList
 	}

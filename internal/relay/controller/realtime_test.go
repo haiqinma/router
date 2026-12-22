@@ -2,17 +2,74 @@ package controller
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
+	"github.com/yeying-community/router/common/ctxkey"
 	adminmodel "github.com/yeying-community/router/internal/admin/model"
 	"github.com/yeying-community/router/internal/relay/billing"
 	relaychannel "github.com/yeying-community/router/internal/relay/channel"
 	"github.com/yeying-community/router/internal/relay/meta"
 	relaymodel "github.com/yeying-community/router/internal/relay/model"
 )
+
+func TestRealtimeHandshakeUsesEndpointAdapter(t *testing.T) {
+	for _, tc := range []struct{ adapter, authMode string }{
+		{"azure", ""}, {"azure", "x-api-key"}, {"volcengine", ""},
+	} {
+		t.Run(tc.adapter+"-"+tc.authMode, func(t *testing.T) {
+			db := newRelayEndpointBindingTestDB(t)
+			requests := make(chan *http.Request, 1)
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests <- r
+				w.WriteHeader(http.StatusUnauthorized)
+			}))
+			defer upstream.Close()
+			if err := db.Create(&adminmodel.ChannelModelEndpoint{
+				ChannelId: "aggregate", Model: "logical", Endpoint: adminmodel.ChannelModelEndpointRealtime, Enabled: true,
+				Adapter: tc.adapter, BaseURL: upstream.URL, UpstreamPath: "/custom/realtime", AuthMode: tc.authMode, HeadersJSON: `{"X-Provider":"aggregate"}`,
+			}).Error; err != nil {
+				t.Fatal(err)
+			}
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodGet, "/v1/realtime?model=logical&foo=bar", nil)
+			c.Request.Header.Set("Connection", "Upgrade")
+			c.Request.Header.Set("Upgrade", "websocket")
+			c.Request.Header.Set("Authorization", "Bearer channel-secret")
+			c.Request.Header.Set("Sec-WebSocket-Protocol", "realtime, openai-beta.realtime-v1")
+			c.Set(ctxkey.Channel, relaychannel.OpenAI)
+			c.Set(ctxkey.ChannelId, "aggregate")
+			c.Set(ctxkey.RequestModel, "logical")
+			c.Set(ctxkey.Config, adminmodel.ChannelConfig{AppID: "app-1"})
+			if relayErr := RelayRealtimeHelper(c); relayErr == nil || relayErr.StatusCode != http.StatusUnauthorized {
+				t.Fatalf("unexpected handshake result: %+v", relayErr)
+			}
+			select {
+			case request := <-requests:
+				if request.URL.Path != "/custom/realtime" || request.Header.Get("X-Provider") != "aggregate" || request.Header.Get("Authorization") != "" {
+					t.Fatalf("binding not applied to handshake: %s %v", request.URL, request.Header)
+				}
+				if tc.authMode != "" {
+					if request.Header.Get("X-Api-Key") != "channel-secret" || request.Header.Get("Api-Key") != "" {
+						t.Fatalf("explicit authentication not applied: %v", request.Header)
+					}
+				} else if tc.adapter == "azure" {
+					if request.Header.Get("Api-Key") != "channel-secret" {
+						t.Fatalf("Azure binding did not select Azure authentication: %v", request.Header)
+					}
+				} else if request.Header.Get("X-Api-Access-Key") != "channel-secret" || request.Header.Get("X-Api-App-ID") != "app-1" || request.URL.RawQuery != "" || strings.Contains(request.Header.Get("Sec-WebSocket-Protocol"), "openai-beta") {
+					t.Fatalf("Volcengine binding did not select its handshake: %s %v", request.URL, request.Header)
+				}
+			default:
+				t.Fatal("upstream handshake was not attempted")
+			}
+		})
+	}
+}
 
 func TestNormalizeRealtimeWebSocketURL(t *testing.T) {
 	tests := []struct {
