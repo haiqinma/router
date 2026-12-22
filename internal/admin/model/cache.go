@@ -506,8 +506,8 @@ func CacheGetChannelModelEndpointBaseURL(channelID string, requestPath string, m
 }
 
 // CacheGetChannelModelEndpointBinding returns the endpoint-level upstream
-// access configuration. Empty adapter fields preserve the legacy channel
-// default until an explicit binding is configured.
+// access configuration. The caller must validate the saved explicit adapter
+// before using the binding.
 func CacheGetChannelModelEndpointBinding(channelID string, requestPath string, modelCandidates ...string) (ChannelModelEndpoint, bool) {
 	normalizedChannelID := strings.TrimSpace(channelID)
 	normalizedEndpoint := NormalizeRequestedChannelModelEndpoint(requestPath)

@@ -2568,6 +2568,11 @@ func mainVersionedMigrations() []versionedMigration {
 			Description: "materialize endpoint adapters and retire the separate Gemini Chat connection type",
 			Up:          migrateExplicitEndpointAdapters,
 		},
+		{
+			Version:     "202612221300_provider_supported_messages_adapters",
+			Description: "use the Messages adapter for provider-supported endpoints on aggregate channels",
+			Up:          migrateProviderSupportedMessagesAdapters,
+		},
 	}
 }
 

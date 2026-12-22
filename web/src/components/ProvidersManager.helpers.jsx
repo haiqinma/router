@@ -137,14 +137,14 @@ const normalizeProvider = (provider) => {
 };
 
 const PROVIDER_DISPLAY_ID_MAP = {
-  qwen: 'qianwen',
+  qwen: 'bailian',
   hunyuan: 'hunyuan',
   baidu: 'baidu',
   zhipu: 'zhipu',
 };
 
 const PROVIDER_DISPLAY_NAME_MAP = {
-  qwen: 'QianWen',
+  qwen: 'Bailian',
   hunyuan: 'Hunyuan',
   baidu: 'BaiDu',
   zhipu: 'ZhiPu',

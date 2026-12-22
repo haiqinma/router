@@ -27,6 +27,9 @@ func migrateExplicitEndpointAdapters(tx *gorm.DB) error {
 			return err
 		}
 		for _, row := range rows {
+			// Scanning into a projection skips PlatformChannel.AfterFind, so
+			// PostgreSQL CHAR(36) padding must be removed before indexing IDs.
+			channelID := strings.TrimSpace(row.ID)
 			protocol := strings.ToLower(strings.TrimSpace(row.Protocol))
 			if protocol == "doubao" {
 				protocol = "volcengine"
@@ -35,7 +38,7 @@ func migrateExplicitEndpointAdapters(tx *gorm.DB) error {
 				}
 			}
 			if protocol == removedProtocol || protocol == "51" {
-				removedChannels[row.ID] = true
+				removedChannels[channelID] = true
 				updates := map[string]any{"protocol": "openai"}
 				if strings.TrimSpace(row.BaseURL) == "" {
 					updates["base_url"] = removedDefaultURL
@@ -75,7 +78,7 @@ func migrateExplicitEndpointAdapters(tx *gorm.DB) error {
 			if protocol == "" {
 				protocol = "openai"
 			}
-			protocols[row.ID] = protocol
+			protocols[channelID] = protocol
 		}
 	}
 	for _, table := range []string{PersonalChannelsTableName, PublisherServicesTableName} {
@@ -97,8 +100,18 @@ func migrateExplicitEndpointAdapters(tx *gorm.DB) error {
 		}
 		for _, row := range rows {
 			adapter := NormalizeChannelEndpointAdapter(row.Adapter)
-			protocol, ok := protocols[row.ChannelId]
+			channelID := strings.TrimSpace(row.ChannelId)
+			protocol, ok := protocols[channelID]
 			if !ok {
+				var owners int64
+				if tx.Migrator().HasTable(&PlatformChannel{}) {
+					if err := tx.Model(&PlatformChannel{}).Where("TRIM(id) = ?", channelID).Count(&owners).Error; err != nil {
+						return err
+					}
+				}
+				if owners > 0 {
+					return fmt.Errorf("refusing to delete endpoint for existing channel %q: channel lookup is inconsistent", channelID)
+				}
 				// Endpoint records can outlive a deleted channel. They cannot
 				// serve requests and no longer have a connection to migrate.
 				if err := tx.Where("channel_id = ? AND model = ? AND endpoint = ?", row.ChannelId, row.Model, row.Endpoint).Delete(&ChannelModelEndpoint{}).Error; err != nil {
@@ -109,12 +122,12 @@ func migrateExplicitEndpointAdapters(tx *gorm.DB) error {
 			if adapter != "" && adapter != "legacy" {
 				continue
 			}
-			adapter = relaychannel.InitialEndpointAdapter(relaychannel.TypeByProtocol(protocol))
+			adapter = initialChannelModelEndpointAdapter(relaychannel.TypeByProtocol(protocol), row.Endpoint)
 			if adapter == "" {
 				return fmt.Errorf("channel %s has unsupported protocol %q", row.ChannelId, protocol)
 			}
 			updates := map[string]any{"adapter": adapter}
-			if removedChannels[row.ChannelId] && strings.TrimSpace(row.UpstreamPath) == "" {
+			if removedChannels[channelID] && strings.TrimSpace(row.UpstreamPath) == "" {
 				updates["upstream_path"] = strings.TrimPrefix(row.Endpoint, "/v1")
 			}
 			if err := tx.Model(&ChannelModelEndpoint{}).Where("channel_id = ? AND model = ? AND endpoint = ?", row.ChannelId, row.Model, row.Endpoint).UpdateColumns(updates).Error; err != nil {

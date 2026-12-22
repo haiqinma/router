@@ -676,12 +676,19 @@ const ChannelDetailTestsTab = ({
               render: (_, row) => {
                 const normalizedEndpoint = getRowEndpoint(row);
                 return (
-                  <span
-                    className='router-cell-truncate'
-                    title={normalizedEndpoint || '-'}
-                  >
-                    {normalizedEndpoint || '-'}
-                  </span>
+                  <div className='router-inline-actions'>
+                    <span
+                      className='router-cell-truncate'
+                      title={normalizedEndpoint || '-'}
+                    >
+                      {normalizedEndpoint || '-'}
+                    </span>
+                    {row.endpoint_enabled === false ? (
+                      <AppTag color='grey' className='router-tag'>
+                        {t('channel.edit.model_tester.endpoint_disabled')}
+                      </AppTag>
+                    ) : null}
+                  </div>
                 );
               },
             },

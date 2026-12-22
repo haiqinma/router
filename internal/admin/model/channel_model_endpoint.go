@@ -357,7 +357,7 @@ func BuildChannelModelEndpointRowsWithProviderEndpoints(existing []ChannelModelE
 				item.DisabledBy = existingRow.DisabledBy
 			}
 			if item.Adapter == "" {
-				item.Adapter = relaychannel.InitialEndpointAdapter(channelProtocol)
+				item.Adapter = initialChannelModelEndpointAdapter(channelProtocol, normalizedEndpoint)
 			}
 			if item.Enabled {
 				item.DisabledReason = ""
@@ -741,7 +741,7 @@ func replaceChannelModelEndpointRowsWithDB(db *gorm.DB, channelID string, rows [
 			if err != nil {
 				return err
 			}
-			normalized.Adapter = relaychannel.InitialEndpointAdapter(protocol)
+			normalized.Adapter = initialChannelModelEndpointAdapter(protocol, normalized.Endpoint)
 		}
 		if err := ValidateChannelModelEndpointBinding(normalized); err != nil {
 			return err
@@ -792,6 +792,18 @@ func replaceChannelModelEndpointRowsWithDB(db *gorm.DB, channelID string, rows [
 		}
 		return tx.Table(ChannelModelEndpointsTableName).Create(&payloads).Error
 	})
+}
+
+func initialChannelModelEndpointAdapter(protocol int, endpoint string) string {
+	adapter := relaychannel.InitialEndpointAdapter(protocol)
+	if adapter == "" {
+		return ""
+	}
+	if NormalizeRequestedChannelModelEndpoint(endpoint) == ChannelModelEndpointMessages &&
+		!isMessagesEndpointRouteSupported(protocol) {
+		return ChannelEndpointAdapterMessages
+	}
+	return adapter
 }
 
 func IsChannelModelRequestEndpointSupportedByEndpointMap(endpointMap map[string]bool, requestPath string) (supported bool, explicit bool) {

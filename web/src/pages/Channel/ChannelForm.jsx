@@ -128,6 +128,7 @@ import {
   validateProtocolSpecificChannelConfig,
   VOLCENGINE_STANDARD_PROTOCOL,
 } from './ChannelForm.helpers';
+import { buildChannelModelTestRows } from './channel-model-test-rows.mjs';
 
 const CHANNEL_PROCUREMENT_PAGE_SIZE = 20;
 
@@ -630,36 +631,11 @@ const ChannelForm = ({ mode = 'auto' } = {}) => {
     return index;
   }, [modelTestResults]);
   const modelTestRows = useMemo(() => {
-    const modelByName = new Map();
-    visibleChannelModels
-      .filter((row) => row.selected === true)
-      .forEach((row) => {
-        const modelName = (row.model || '').toString().trim();
-        if (modelName !== '') {
-          modelByName.set(modelName, row);
-        }
-      });
-    return channelEndpoints
-      .filter((endpointRow) => endpointRow.enabled === true)
-      .map((endpointRow) => {
-        const modelName = (endpointRow.model || '').toString().trim();
-        const endpoint = (endpointRow.endpoint || '').toString().trim();
-        const modelRow = modelByName.get(modelName);
-        if (!modelRow || endpoint === '') {
-          return null;
-        }
-        return {
-          ...modelRow,
-          endpoint,
-          test_key: buildChannelEndpointKey(modelName, endpoint),
-          endpoint_base_url: endpointRow.base_url || '',
-          endpoint_updated_at: endpointRow.updated_at || 0,
-          endpoint_last_test_status: endpointRow.last_test_status || '',
-          endpoint_last_tested_at: endpointRow.last_tested_at || 0,
-          endpoint_last_test_error: endpointRow.last_test_error || '',
-        };
-      })
-      .filter(Boolean);
+    return buildChannelModelTestRows(
+      channelEndpoints,
+      visibleChannelModels,
+      buildChannelEndpointKey
+    );
   }, [channelEndpoints, visibleChannelModels]);
   const modelTestingTargetSet = useMemo(
     () => new Set(modelTestingTargets),
