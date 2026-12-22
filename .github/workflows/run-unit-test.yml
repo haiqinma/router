@@ -31,12 +31,5 @@ jobs:
         with:
           node-version: 24
 
-      - name: Install frontend dependencies
-        run: npm --prefix web install
-
-      - name: Run frontend checks
-        run: npm --prefix web run check
-
-      - name: Run backend tests
-        run: |
-          go test ./...
+      - name: Run unit tests
+        run: ./scripts/unit-test.sh

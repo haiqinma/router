@@ -34,15 +34,5 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Install frontend dependencies
-        working-directory: web
-        run: npm install
-
-      - name: Build frontend
-        working-directory: web
-        run: npm run build
-
-      - name: Build backend
-        run: |
-          mkdir -p build
-          go build -o build/router ./cmd/router
+      - name: Compile project
+        run: ./scripts/compile.sh
